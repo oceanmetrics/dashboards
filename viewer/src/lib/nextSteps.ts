@@ -11,12 +11,17 @@ export const ERDDAP_PLACES_HREF = 'https://oceanmetrics.io/erddap-places/'
 // ids keep their colons (NMS:CINMS), spaces are %20 (erddap-places reads + and %20 as a space)
 const enc = (s: string) => encodeURIComponent(s).replace(/%3A/gi, ':')
 
+// erddap-places forwards every visit to Indicators since 2026-10-24 (its index.html -> redirect/redirect.html), which
+// sent "compute it now" straight back to the empty cell; `?noredirect=1` is its switch to stay and compute
+export const ERDDAP_PLACES_STAY = '?noredirect=1'
+
 /**
  * the erddap-places Statistics lens for a place and one variable of a dataset (its URL grammar: place, dataset, variable).
- * `collection` is the dataset's STAC collection id (`erddap/dhw_5km`), the name erddap-places gives it; its slash stays literal
+ * `collection` is the dataset's STAC collection id (`erddap/dhw_5km`), the name erddap-places gives it; its slash stays literal.
+ * the query `?noredirect=1` keeps erddap-places from redirecting back to Indicators
  */
 export function erddapPlacesHref(placeId: string, collection: string, variable: string): string {
-  return `${ERDDAP_PLACES_HREF}#place=${enc(placeId)}&dataset=${enc(collection).replace(/%2F/gi, '/')}&variable=${enc(variable)}`
+  return `${ERDDAP_PLACES_HREF}${ERDDAP_PLACES_STAY}#place=${enc(placeId)}&dataset=${enc(collection).replace(/%2F/gi, '/')}&variable=${enc(variable)}`
 }
 
 /**
