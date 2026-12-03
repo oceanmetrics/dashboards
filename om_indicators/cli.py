@@ -50,7 +50,8 @@ def _add_erddap_places(sub: argparse._SubParsersAction) -> None:
   p.add_argument("--out", type=Path, default=Path("catalog"))
   p.add_argument("--only", nargs="+", metavar="dataset/variable", help="limit to these variables")
   p.add_argument("--extra-items", metavar="JSON", help="a JSON list of item hrefs (items/<id>.json) computed on request, "
-                 "which the stats collection does not link (a path or URL; a missing URL is an empty list)")
+                 "which the stats collection does not link (a path, a URL, or store:<key> for the published list straight "
+                 "from the store; a list that is not published yet is an empty list)")
 
   def func(a: argparse.Namespace) -> int:
     extra = erddap_places.read_extra_items(a.extra_items) if a.extra_items else []

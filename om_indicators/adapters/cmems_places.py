@@ -1,7 +1,7 @@
 """cmems-places adapter: the Copernicus Marine place producer's published output -> values files per indicator x collection.
 
 reads what om_indicators/producers/cmems_place.py published (a maintainer accepted a request with the `run` label) under
-s3://oceanmetrics.io-public/indicators/producers/cmems/:
+indicators/producers/cmems/ of the public bucket (https://storage.oceanmetrics.io/indicators/producers/cmems/):
 
   index.json                                 every place x indicator published, with the sha256 of its data file
   <dataset>/<var>/<place>/data.parquet       the contract rows of one place (month and year), sd included
@@ -16,7 +16,7 @@ places of that pair together, e.g. `cmems:cmems_mod_glo_bgc_my_0.25deg_P1M-m:no3
               left alone, so the producer can never overwrite another producer's values.
   sources     om:provenance.sources lists the exact producer files read (href, sha256), provenance.dataset the Copernicus
               Marine product as the producer states it.
-  no index    a producer folder that does not exist yet is an empty run, not an error (S3 answers 403 or 404).
+  no index    a producer folder that does not exist yet is an empty run, not an error (the host answers 404, a bucket host 403).
 """
 from __future__ import annotations
 

@@ -31,10 +31,17 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from om_extract.storage import storage_host_from_env, storage_url
+
 from om_indicators.producers import geometry_kind
 
-GAZETTEER = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/gazetteer/"
-CATALOG = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/indicators/"
+# what the triage reads to classify a request (public, never diffed): the storage host over https, so it runs on a
+# GitHub runner without the publisher's credentials (OM_STORAGE overrides the host)
+GAZETTEER = storage_url("gazetteer/", host=storage_host_from_env())
+CATALOG = storage_url("indicators/", host=storage_host_from_env())
+# the requested-items list add-item adds to: read from the store itself (om_indicators/store.py), because the list is
+# published again with the item in it; a copy that is behind would drop the items published since
+REQUESTED_ITEMS = "store:indicators/requests/items.json"
 VIEWER = "https://oceanmetrics.io/indicators/"
 # the mockup's rule for a job that may run without a maintainer (Ben, 2026-10-19)
 MAX_AUTO_VALUES = 50_000_000
@@ -330,9 +337,10 @@ def main(argv: list[str] | None = None) -> int:
                  help="a maintainer (write access, checked by the workflow) added the `run` label: an `already` ERDDAP request becomes a refresh")
   c = sub.add_parser("check-job", help="re-check a job JSON; prints KEY=value lines for $GITHUB_ENV")
   c.add_argument("job", type=Path)
-  ai = sub.add_parser("add-item", help="add a job's stats item to the requested-items list (read from --list, a path or URL)")
+  ai = sub.add_parser("add-item", help="add a job's stats item to the requested-items list (read from --list: a path, a URL, "
+                                       "or store:<key>, the published list straight from the store, the default)")
   ai.add_argument("job", type=Path)
-  ai.add_argument("--list", default=CATALOG + "requests/items.json")
+  ai.add_argument("--list", default=REQUESTED_ITEMS)
   ai.add_argument("--out", type=Path, required=True)
   a = ap.parse_args(argv)
   if a.cmd == "add-item":

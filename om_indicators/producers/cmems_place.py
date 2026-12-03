@@ -6,7 +6,7 @@ mean, the month and year rows, the provenance), and this module is the request a
 polygon, the output folder, index.json and the upload. it exists because
 noaa-onms/eco-indicators runs by hand over the sanctuaries only; a maintainer accepts a request for any other place
 (issue label `run`, .github/workflows/requests.yml) and this runs on the Mac mini with the maintainer's own Copernicus
-Marine login. the output folder is published under s3://oceanmetrics.io-public/indicators/producers/cmems/ and the
+Marine login. the output folder is published under indicators/producers/cmems/ of the public bucket (om-publish.sh) and the
 adapter om_indicators/adapters/cmems_places.py reads it into the catalog.
 
   polygon   fetched at run time, never stored in this repo: a vector collection's one row of the published

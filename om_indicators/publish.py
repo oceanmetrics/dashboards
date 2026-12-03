@@ -1,7 +1,7 @@
 """where the catalog is published, and keeping published values of producers a run does not rebuild.
 
-the catalog lives at s3://oceanmetrics.io-public/indicators/, read by browsers at the bucket host (path-style, which
-saves the storage.oceanmetrics.io redirect per request). the daily job rebuilds what it can from published inputs
+the catalog lives at indicators/ of the public bucket, written by om-publish.sh and read by browsers and builds at the
+storage host (https://storage.oceanmetrics.io/indicators/). the daily job rebuilds what it can from published inputs
 (erddap-places) and pulls the rest (the SDG series, rebuilt by hand from the places prototype) from the published
 catalog, so a run never drops an indicator it did not rebuild.
 """

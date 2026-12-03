@@ -1,8 +1,9 @@
 # build the indicator catalog from what the producers publish and publish it to indicators/ of the bucket (om-publish.sh)
 #
 # runs on the self-hosted `macmini` runner (the oceanmetrics org runner that also runs erddap-places `stats` and
-# places `sync`, one job at a time): uv, node and the aws cli come from Homebrew, and the sync uses the host's AWS
-# profile (~/.aws); the repository holds no secrets. Triggers are schedule and dispatch only, never a pull request,
+# places `sync`, one job at a time): uv and node come from Homebrew, and every read and write of the bucket goes
+# through om-publish.sh with the host's own credentials (the store it uses is the runner's OM_STORE, set on the host,
+# never here); the repository holds no secrets. Triggers are schedule and dispatch only, never a pull request,
 # so no fork's code reaches the runner.
 name: catalog
 
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: 'sync to S3 when the catalog validates'
+        description: 'publish (om-publish.sh) when the catalog validates'
         type: boolean
         default: true
 
@@ -30,13 +31,12 @@ jobs:
     runs-on: [self-hosted, macmini-quick]
     timeout-minutes: 60
     env:
-      AWS_DEFAULT_REGION: us-east-1
       OM_PUBLISH: ${{ github.workspace }}/.om-platform/scripts/om-publish.sh
     steps:
       - uses: actions/checkout@v4
-      # the one publisher of the bucket, oceanmetrics/platform scripts/om-publish.sh at main (both stores, R2 then S3;
-      # never deletes), found by the publish scripts through OM_PUBLISH; the R2 keys stay on the host like the AWS profile
-      # (~/.config/oceanmetrics/rclone-r2.sh sources r2.env)
+      # the one publisher of the bucket, oceanmetrics/platform scripts/om-publish.sh at main (never deletes), found by
+      # the publish scripts and by the store reads (om_indicators/store.py: `om-publish.sh get`) through OM_PUBLISH; its
+      # keys stay on the host (~/.config/oceanmetrics/rclone-r2.sh sources r2.env)
       - uses: actions/checkout@v4
         with:
           repository: oceanmetrics/platform
@@ -46,7 +46,7 @@ jobs:
       - name: host tools
         run: |
           export PATH=/opt/homebrew/bin:$PATH
-          uv --version; node --version; aws --version
+          uv --version; node --version
       # cmems: the Copernicus Marine place producer's scientific stack, so its tests run here too (they skip without it)
       - run: uv sync --group dev --group cmems
       - run: npm ci
@@ -56,15 +56,17 @@ jobs:
           npx vitest run src
       - name: build the catalog (erddap-places, eco-indicators and obis rebuilt, SDG pulled from the published catalog)
         run: scripts/build_catalog.sh catalog
-      # the change feed (build week 5): the built coverage against the PUBLISHED one (read over HTTPS before the publish
-      # replaces it; the build wiped the folder), through @oceanmetrics/catalog/changes: catalog/changes/<date>.json and
+      # the change feed (build week 5): the built coverage against the PUBLISHED one (read straight from the store before
+      # the publish replaces it, `om-publish.sh get` through om_indicators/store.py: the diff needs what the store holds
+      # now, not a copy; the build wiped the folder), through @oceanmetrics/catalog/changes: catalog/changes/<date>.json and
       # .parquet, changes/latest.json and the Atom feeds catalog/feeds/*.xml, published by publish_catalog.sh. a failure
       # here never blocks the catalog; a missed day is recovered from the bucket's versions (scripts/backfill_changes.mjs)
       - name: change files and feeds (diff against the published coverage)
         continue-on-error: true
         run: |
           export PATH=/opt/homebrew/bin:$PATH
-          npm run -s changes:build -- catalog --prev https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/indicators/coverage.parquet
+          uv run python -m om_indicators.store get indicators/coverage.parquet "$RUNNER_TEMP/published_coverage.parquet"
+          npm run -s changes:build -- catalog --prev "$RUNNER_TEMP/published_coverage.parquet"
       # the SanctuaryWatch pilot figures (plan §7): the bundle for CINMS, its PNGs drawn by the deployed embed route,
       # published under indicators/sanctuarywatch/ so each figure.png keeps a stable URL. a failure here never blocks
       # the catalog

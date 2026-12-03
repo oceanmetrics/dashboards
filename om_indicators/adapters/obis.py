@@ -38,11 +38,13 @@ from collections import defaultdict
 from pathlib import Path
 
 import pyarrow.parquet as pq
+from om_extract.storage import storage_host_from_env, storage_url
 
 from om_indicators import __version__, contract
 from om_indicators.adapters import erddap_places as ep
 
-ROOT = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/obis-h3/"
+# the obis-h3 releases on the storage host (OM_STORAGE overrides the host): a release folder is immutable, read over https
+ROOT = storage_url("obis-h3/", host=storage_host_from_env())
 PRODUCER = {"name": "obisindicators", "url": "https://github.com/marinebon/obisindicators"}
 LICENSE = "CC-BY-4.0"
 ADAPTER = "om_indicators.adapters.obis"

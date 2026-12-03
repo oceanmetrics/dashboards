@@ -52,10 +52,17 @@ from typing import Any, Callable, Iterable, Sequence
 
 import pyarrow.parquet as pq
 import requests
+from om_extract.storage import storage_host_from_env, storage_url
 
-from om_indicators import __version__, contract, manifest
+from om_indicators import __version__, contract, manifest, store
 
-DEFAULT_BASE = "https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/gazetteer/stats/collection.json"
+# the producer's published stats on the storage host (OM_STORAGE overrides the host): public inputs read over https, not
+# diffed against. the host reads the store on every request for these keys (only immutable keys are kept at its edge)
+DEFAULT_BASE = storage_url("gazetteer/stats/collection.json", host=storage_host_from_env())
+# the storage host limits keyless reads per client and minute (429 with Retry-After): how often a read waits as told
+# before it gives up, and the longest single wait in seconds
+LIMIT_WAITS = 3
+LIMIT_WAIT_MAX = 90.0
 COLL = "places"
 MONTHLY_STEP = 28.0
 PRODUCER = {"name": "erddap-places", "url": "https://github.com/oceanmetrics/erddap-places", "version": None}
@@ -207,13 +214,20 @@ def table_rows(table: Any, place_id: str, indicator: str, unit: str, categorical
 
 
 def read_extra_items(loc: str) -> list[str]:
-  """the requested items list (a JSON list of hrefs); a URL that is not there yet is an empty list"""
-  if _is_url(loc) and not loc.startswith("file://"):
+  """the requested items list (a JSON list of hrefs) from a path, a URL or `store:<key>` (the published list straight
+  from the store, om_indicators/store.py: what a build that adds to the list, or reads it right after publishing it,
+  must use); a list that is not published yet is an empty list, any other failure of the store is an error"""
+  if store.is_store(loc):
+    try:
+      data = json.loads(store.read(loc))
+    except store.NotPublished:
+      return []
+  elif _is_url(loc) and not loc.startswith("file://"):
     try:
       with urllib.request.urlopen(loc, timeout=60) as r:
         data = json.loads(r.read())
     except urllib.error.HTTPError as e:
-      if e.code in (403, 404):     # S3 answers 403 for a key that does not exist
+      if e.code in (403, 404):     # a bucket host answers 403 for a key that does not exist
         return []
       raise
   else:
@@ -257,30 +271,48 @@ def _local(loc: str) -> Path | None:
   return None if _is_url(loc) else Path(loc)
 
 
-class Fetcher:
-  """reads URLs and local paths politely: a timeout, one retry, at most `workers` requests at once; data files are
-  cached under `cache` keyed by their published checksum, so a changed `file:checksum` refetches."""
+def retry_after(value: str | None, default: float = 60.0, most: float = LIMIT_WAIT_MAX) -> float:
+  """how long a 429 asks to wait, in seconds: its Retry-After when that is a number of seconds, else `default`; at
+  least 1 and at most `most`"""
+  try:
+    s = float(value) if value is not None else default
+  except ValueError:
+    s = default
+  return min(max(s, 1.0), most)
 
-  def __init__(self, cache: Path, timeout: float = 60.0, workers: int = 4):
-    self.cache, self.timeout, self.workers = Path(cache), timeout, workers
+
+class Fetcher:
+  """reads URLs and local paths politely: a timeout, one retry, at most `workers` requests at once; a 429 (the storage
+  host's limit on keyless reads) waits as its Retry-After says, up to LIMIT_WAITS times, without spending the retry;
+  data files are cached under `cache` keyed by their published checksum, so a changed `file:checksum` refetches."""
+
+  def __init__(self, cache: Path, timeout: float = 60.0, workers: int = 4, sleep: Callable[[float], None] = _time.sleep):
+    self.cache, self.timeout, self.workers, self.sleep = Path(cache), timeout, workers, sleep
 
   def read_bytes(self, loc: str) -> bytes:
     p = _local(loc)
     if p is not None:
       return p.read_bytes()
     last: Exception | None = None
-    for attempt in range(2):
+    attempt = limited = 0
+    while attempt < 2:
       try:
         r = requests.get(loc, timeout=self.timeout)
+        if r.status_code == 429 and limited < LIMIT_WAITS:
+          limited += 1
+          self.sleep(retry_after(r.headers.get("Retry-After")))
+          continue
         if r.status_code >= 500 and attempt == 0:
-          _time.sleep(1.0)
+          attempt += 1
+          self.sleep(1.0)
           continue
         r.raise_for_status()
         return r.content
       except requests.RequestException as e:
         last = e
         if attempt == 0:
-          _time.sleep(1.0)
+          self.sleep(1.0)
+        attempt += 1
     raise RuntimeError(f"cannot fetch {loc}: {last}")
 
   def read_json(self, loc: str) -> dict:

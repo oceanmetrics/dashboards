@@ -14,8 +14,11 @@ rm -rf "$OUT/values" "$OUT/indicators.json" "$OUT/coverage.parquet"
 mkdir -p "$OUT"
 
 # the places computed on request (any public gazetteer collection) are not linked by the stats collection: their items
-# are listed by the requests workflow in the published indicators/requests/items.json (REQUESTED_ITEMS overrides)
-uv run om-ind erddap-places --out "$OUT" --extra-items "${REQUESTED_ITEMS:-https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/indicators/requests/items.json}"
+# are listed by the requests workflow in the published indicators/requests/items.json, read straight from the store
+# (store:<key> is `om-publish.sh get`, om_indicators/store.py: the requests job publishes the list just before this
+# build; a list not published yet is empty, a store that cannot be read stops the build). REQUESTED_ITEMS overrides it
+# with a path or a URL
+uv run om-ind erddap-places --out "$OUT" --extra-items "${REQUESTED_ITEMS:-store:indicators/requests/items.json}"
 uv run om-ind eco-indicators --out "$OUT" ${ECO_REF:+--ref "$ECO_REF"}
 # places a maintainer accepted from a request (Copernicus Marine means over any gazetteer place, om_indicators/producers/cmems_place.py):
 # the producer's published folder is read (CMEMS_PLACES_BASE overrides); an empty or missing folder is an empty step

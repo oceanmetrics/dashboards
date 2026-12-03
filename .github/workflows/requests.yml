@@ -189,7 +189,6 @@ jobs:
       cancel-in-progress: false
     timeout-minutes: 180
     env:
-      AWS_DEFAULT_REGION: us-east-1
       NUM: ${{ github.event.issue.number }}
       GH_TOKEN: ${{ github.token }}
       ACTION: ${{ github.event.action }}
@@ -197,9 +196,10 @@ jobs:
       OM_PUBLISH: ${{ github.workspace }}/.om-platform/scripts/om-publish.sh
     steps:
       - uses: actions/checkout@v4
-      # the one publisher of the bucket, oceanmetrics/platform scripts/om-publish.sh at main (both stores, R2 then S3;
-      # never deletes), found by the publish scripts through OM_PUBLISH; the R2 keys stay on the host like the AWS profile
-      # (~/.config/oceanmetrics/rclone-r2.sh sources r2.env)
+      # the one publisher of the bucket, oceanmetrics/platform scripts/om-publish.sh at main (never deletes), found by
+      # the publish scripts and by the store reads (om_indicators/store.py: `om-publish.sh get`) through OM_PUBLISH; its
+      # keys stay on the host (~/.config/oceanmetrics/rclone-r2.sh sources r2.env) and the store it uses is the runner's
+      # OM_STORE, set on the host, never here
       - uses: actions/checkout@v4
         with:
           repository: oceanmetrics/platform
@@ -340,8 +340,10 @@ jobs:
             "$OM_PUBLISH" --really --cache-control "public, max-age=300" requested_items.json indicators/requests --as items.json
           fi
           scripts/build_catalog.sh
-          # the change feed, as in catalog.yml: a computed place is a change (its first values); a failure never blocks the publish
-          npm run -s changes:build -- catalog --prev https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/indicators/coverage.parquet \
+          # the change feed, as in catalog.yml (the published coverage straight from the store): a computed place is a
+          # change (its first values); a failure never blocks the publish
+          { uv run python -m om_indicators.store get indicators/coverage.parquet "$RUNNER_TEMP/published_coverage.parquet" \
+            && npm run -s changes:build -- catalog --prev "$RUNNER_TEMP/published_coverage.parquet"; } \
             || echo "::warning::the change files were not written; recover them with scripts/backfill_changes.mjs"
           scripts/publish_catalog.sh
       - name: answer the issue
@@ -409,7 +411,6 @@ jobs:
     # 18 IMERG units in 10 min; the upstreams are frozen), so up to about 3 h more on the 1st
     timeout-minutes: 600
     env:
-      AWS_DEFAULT_REGION: us-east-1
       OM_PUBLISH: ${{ github.workspace }}/.om-platform/scripts/om-publish.sh
     steps:
       - uses: actions/checkout@v4
@@ -472,6 +473,7 @@ jobs:
           [ -s requested_items.json ] || { echo "error: no published unit's item on the list" >&2; exit 1; }
           "$OM_PUBLISH" --really --cache-control "public, max-age=300" requested_items.json indicators/requests --as items.json
           scripts/build_catalog.sh
-          npm run -s changes:build -- catalog --prev https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/indicators/coverage.parquet \
+          { uv run python -m om_indicators.store get indicators/coverage.parquet "$RUNNER_TEMP/published_coverage.parquet" \
+            && npm run -s changes:build -- catalog --prev "$RUNNER_TEMP/published_coverage.parquet"; } \
             || echo "::warning::the change files were not written; recover them with scripts/backfill_changes.mjs"
           scripts/publish_catalog.sh

@@ -437,6 +437,66 @@ def test_cache_is_keyed_by_the_checksum(tmp_path, monkeypatch):
   assert len(calls) == 4                                                        # no checksum: always refetched
 
 
+# the storage host: where the published stats are read, and its limit on keyless reads ----
+class _Resp:
+  def __init__(self, status, content=b"", headers=None):
+    self.status_code, self.content, self.headers = status, content, headers or {}
+
+  def raise_for_status(self):
+    if self.status_code >= 400:
+      raise requests.HTTPError(f"{self.status_code} for url")
+
+
+def _answers(monkeypatch, *resps):
+  """requests.get answers `resps` in order (the last one for every later call); returns the list of urls asked"""
+  asked, left = [], list(resps)
+  def get(url, timeout=None):
+    asked.append(url)
+    return left.pop(0) if len(left) > 1 else left[0]
+  monkeypatch.setattr(ep.requests, "get", get)
+  return asked
+
+
+def test_the_published_stats_are_read_from_the_storage_host_not_a_bucket_host():
+  assert ep.DEFAULT_BASE == "https://storage.oceanmetrics.io/gazetteer/stats/collection.json"
+
+
+def test_a_429_waits_as_retry_after_says_then_reads(tmp_path, monkeypatch):
+  # the storage host limits keyless reads per client and minute; the catalog build reads several hundred files
+  slept = []
+  f = ep.Fetcher(tmp_path / "cache", sleep=slept.append)
+  asked = _answers(monkeypatch, _Resp(429, headers={"Retry-After": "60"}), _Resp(429, headers={"Retry-After": "7"}), _Resp(200, b"ok"))
+  assert f.read_bytes("https://storage.oceanmetrics.io/gazetteer/stats/items/a.json") == b"ok"
+  assert slept == [60.0, 7.0] and len(asked) == 3
+
+
+def test_a_429_that_never_lifts_is_an_error_after_the_waits(tmp_path, monkeypatch):
+  slept = []
+  f = ep.Fetcher(tmp_path / "cache", sleep=slept.append)
+  asked = _answers(monkeypatch, _Resp(429, headers={"Retry-After": "60"}))
+  with pytest.raises(RuntimeError, match="cannot fetch .*: 429"):
+    f.read_bytes("https://storage.oceanmetrics.io/gazetteer/stats/items/a.json")
+  # LIMIT_WAITS waits as told, then the usual one retry (1 s apart)
+  assert slept == [60.0] * ep.LIMIT_WAITS + [1.0] and len(asked) == ep.LIMIT_WAITS + 2
+
+
+def test_a_5xx_is_retried_once_as_before(tmp_path, monkeypatch):
+  slept = []
+  f = ep.Fetcher(tmp_path / "cache", sleep=slept.append)
+  asked = _answers(monkeypatch, _Resp(503), _Resp(200, b"ok"))
+  assert f.read_bytes("https://example.org/a.json") == b"ok" and slept == [1.0] and len(asked) == 2
+  asked = _answers(monkeypatch, _Resp(503))
+  with pytest.raises(RuntimeError, match="cannot fetch .*: 503"):
+    f.read_bytes("https://example.org/a.json")
+  assert len(asked) == 2
+
+
+def test_retry_after_is_seconds_within_bounds():
+  assert ep.retry_after("60") == 60.0 and ep.retry_after("0") == 1.0 and ep.retry_after(None) == 60.0
+  assert ep.retry_after("Wed, 21 Oct 2026 07:28:00 GMT") == 60.0             # an http date: the default
+  assert ep.retry_after("2592000") == ep.LIMIT_WAIT_MAX                      # a monthly cap's wait is not sat out
+
+
 # network ----
 def _bucket_reachable() -> bool:
   try:

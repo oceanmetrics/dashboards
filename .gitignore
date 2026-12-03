@@ -1,4 +1,4 @@
-# build output: published to s3://oceanmetrics.io-public/indicators/, never committed
+# build output: published to indicators/ of the public bucket (https://storage.oceanmetrics.io/indicators/), never committed
 catalog/
 cache/
 # python

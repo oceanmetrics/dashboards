@@ -145,7 +145,7 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   `auto`: it uses a personal Copernicus Marine login) and it computes one gazetteer place (polygon fetched at run time,
   never stored; the Toolbox subset of the surface layer; the mean of the cells whose centres fall inside, as
   eco-indicators' `terra::extract`) and publishes `<dataset>/<var>/<place>/{data.parquet,provenance.json}` plus
-  `index.json` under `s3://oceanmetrics.io-public/indicators/producers/cmems/`. The ERDDAP path of `requests.yml` is
+  `index.json` under `indicators/producers/cmems/` of the public bucket. The ERDDAP path of `requests.yml` is
   `om-extract run --chunks --stats-dir` (the chunked engine and its stats item, in erddap-places' `stats/` layout); its
   upload to `gazetteer/stats/` runs only when the repository variable `OM_STATS_PUBLISH` is `publish` (`publish` since Ben
   accepted the parity criterion, ledger 2026-10-23; else a dry run with the files as an artifact) AND the compare gate

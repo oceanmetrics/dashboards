@@ -324,3 +324,10 @@ def test_a_refresh_is_for_erddap_requests_only_and_never_over_the_size_limit():
   t = run({"place": "BIG:1", "indicator": "erddap:dhw_5km:CRW_SST:mean"}, has=True, run_label=True)
   assert t.label == "already" and t.job is None and not t.refresh and not t.approvable
   assert any(r.startswith("not refreshed: about") for r in t.reasons)
+
+
+def test_the_triage_reads_the_storage_host_which_needs_no_credentials():
+  # the triage job runs on a GitHub runner: public reads over https, never the publisher's store read
+  from om_indicators import requests as rq
+  assert rq.GAZETTEER == "https://storage.oceanmetrics.io/gazetteer/"
+  assert rq.CATALOG == "https://storage.oceanmetrics.io/indicators/"

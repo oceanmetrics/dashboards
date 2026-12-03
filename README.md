@@ -32,7 +32,7 @@ schemas are `values-row` and `values-provenance` in [oceanmetrics/platform](http
 ```sql
 -- every SST value for every sanctuary, straight from the bucket (published daily)
 SELECT place_id, time, value FROM read_parquet(
-  'https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/indicators/values/indicator=erddap:dhw_5km:CRW_SST:mean/coll=places/data.parquet')
+  'https://storage.oceanmetrics.io/indicators/values/indicator=erddap:dhw_5km:CRW_SST:mean/coll=places/data.parquet')
 WHERE time_grain = 'year' ORDER BY place_id, time;
 ```
 
@@ -73,7 +73,7 @@ uv run om-ind manifest --out catalog         # catalog/indicators.json
 npm run coverage:build -- catalog            # catalog/coverage.parquet (statuses from `@oceanmetrics/status`; place_coll from the gazetteer index, see `--gazetteer-index`, `--layers`)
 uv run om-ind validate catalog               # every values file and coverage.parquet against the schemas
 npm run changes:build -- catalog             # catalog/changes/<date>.{json,parquet}, changes/latest.json, feeds/*.xml: the build against the published coverage (--prev, --published <url|folder|none>, --date)
-node --experimental-strip-types scripts/backfill_changes.mjs [out] [--publish]   # the past change files from the bucket's coverage.parquet versions (AWS profile)
+node --experimental-strip-types scripts/backfill_changes.mjs [out] [--publish]   # the past change files from the old S3 bucket's coverage.parquet versions (AWS profile; only while that bucket exists)
 
 npm run dev                                  # the viewer on http://localhost:5181/, reading catalog/
 node viewer/scripts/shoot.mjs                # screenshots -> docs/shots/ (both themes, both brands, 390 px)
@@ -261,13 +261,18 @@ back to the Place view; `?theme=` and `?brand=` work as in the app, and `main.em
   `OM_PUBLISH`; by hand, a platform checkout beside this repo is found (`scripts/om_publish_path.sh`); `--dry-run` runs
   om-publish's dry run (read-only listings of both stores). Tested against a fake om-publish in
   `tests/test_publish_scripts.py`. Read it at https://storage.oceanmetrics.io/indicators/
-  (a 302 to the bucket, with CORS; since 2026-10-20) or straight from the bucket host
-  https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/indicators/, which the viewer uses (one round trip fewer).
+  (the storage host over R2, with CORS; no redirect since the cutover of 2026-10-23), which the viewer and the builds use.
+  A build step that diffs or merges against what is published (the coverage the change feed is diffed against, the
+  requested-items list) reads the store itself instead, `om-publish.sh get` through `om_indicators/store.py`
+  (`python -m om_indicators.store get <key> [<dest>]`; exit 4 when the key is not published yet, any other failure stops
+  the step; tested against a fake om-publish in `tests/test_store.py`). No code here names the old S3 bucket or calls
+  `aws s3` (`tests/test_no_s3.py`, with its short allow-list).
   To refresh the SDG series from the places prototype:
   `SDG_VALUES=../places/proto/eez_indicators/data/values.json scripts/build_catalog.sh && scripts/publish_catalog.sh`.
 - **Changes and feeds** (build week 5): after the build, the step "change files and feeds" (`npm run changes:build`,
-  `src/coverage/changes.ts`) diffs the built `coverage.parquet` against the **published** one (read over HTTPS before
-  the publish replaces it: the build wipes `catalog/`) with `@oceanmetrics/catalog/changes` `diffCoverage`: one row per
+  `src/coverage/changes.ts`) diffs the built `coverage.parquet` against the **published** one (read straight from
+  the store before the publish replaces it, `python -m om_indicators.store get indicators/coverage.parquet <file>` then
+  `--prev <file>`: the build wipes `catalog/`, and the diff needs what the store holds now) with `@oceanmetrics/catalog/changes` `diffCoverage`: one row per
   place × indicator at the card's row whose status word changed (`status`), whose latest period advanced (`period`) or
   that gained its first value (`new`). It writes `catalog/changes/<YYYY-MM-DD>.json` and `.parquet` (only on a day with
   changes; merged with the day's published file, so a re-run adds only what is new), `catalog/changes/latest.json` (every

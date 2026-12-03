@@ -244,3 +244,8 @@ def test_published_all_grain_records_sum_to_records_in_of_release_json(tmp_path)
     assert sum(r["value"] for r in rows) == info["records_in"]
     assert sum(r["n"] for r in rows) == info["records_in"]
   assert c.validate_tree(tmp_path / "out") == {}
+
+
+def test_the_releases_are_read_from_the_storage_host():
+  assert obis.ROOT == "https://storage.oceanmetrics.io/obis-h3/"
+  assert obis.GAZETTEER_INDEX == "https://storage.oceanmetrics.io/gazetteer/index/places_index.parquet"

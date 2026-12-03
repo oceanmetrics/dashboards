@@ -29,7 +29,7 @@ def place(pid, name, g):
     dec[d] = {"records": s.get("records", 0), "species": s.get("species", 0)}
   f.write_text(json.dumps({"place_id": pid, "name": name, "tolerance": tol, "years": years, "total": tot, "decades": dec}))
   print(pid, name, tot.get("records"), tot.get("species"), "tol", tol, flush=True)
-nms = pq.read_table(io.BytesIO(urllib.request.urlopen("https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/gazetteer/noaa_sanctuaries/places.parquet").read()), columns=["place_id", "name", "geometry"]).to_pylist()
+nms = pq.read_table(io.BytesIO(urllib.request.urlopen("https://storage.oceanmetrics.io/gazetteer/noaa_sanctuaries/places.parquet").read()), columns=["place_id", "name", "geometry"]).to_pylist()
 want_nms = set(sys.argv[2].split(","))
 for r in nms:
   if r["place_id"] in want_nms: place(r["place_id"], r["name"], shapely.from_wkb(r["geometry"]))

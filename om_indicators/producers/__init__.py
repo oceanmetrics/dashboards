@@ -2,7 +2,7 @@
 
 an adapter (om_indicators/adapters/) only reads what a producer has already published and never changes it; a producer
 (this package) runs on a maintainer's machine, computes, writes contract rows and publishes its own output folder under
-s3://oceanmetrics.io-public/indicators/producers/<name>/. an adapter then reads that folder into the catalog like any
+indicators/producers/<name>/ of the public bucket (through om-publish.sh). an adapter then reads that folder into the catalog like any
 other producer's output.
 
 this module holds the stdlib-only rules that the triage (om_indicators/requests.py, which runs on a GitHub runner with

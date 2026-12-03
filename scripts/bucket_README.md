@@ -2,8 +2,8 @@
 
 Any place × any indicator × time, as values only (no geometry). Built daily by
 [oceanmetrics/indicators](https://github.com/oceanmetrics/indicators) from what the producers publish; shown by the
-viewer at https://oceanmetrics.io/indicators/. This folder is https://storage.oceanmetrics.io/indicators/ (each file a
-redirect to the bucket, CORS open) and https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/indicators/.
+viewer at https://oceanmetrics.io/indicators/. This folder is https://storage.oceanmetrics.io/indicators/ (CORS open,
+Range requests served).
 
 - `indicators.json`: the manifest: every indicator, its category tags (ONMS sections, NaMES themes, GOOS EOVs),
   series, method, dataset, licence, citation and the place collections it covers.
@@ -14,7 +14,7 @@ redirect to the bucket, CORS open) and https://s3.us-east-1.amazonaws.com/oceanm
 
 ```sql
 SELECT place_id, time, value
-FROM read_parquet('https://s3.us-east-1.amazonaws.com/oceanmetrics.io-public/indicators/values/indicator=erddap:dhw_5km:CRW_SST:mean/coll=places/data.parquet')
+FROM read_parquet('https://storage.oceanmetrics.io/indicators/values/indicator=erddap:dhw_5km:CRW_SST:mean/coll=places/data.parquet')
 WHERE time_grain = 'year' ORDER BY place_id, time;
 ```
 
