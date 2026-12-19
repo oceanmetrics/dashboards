@@ -327,12 +327,42 @@ export function readoutPlace(x: number, y: number, width: number, height: number
   return { left: Math.round(x), top: Math.round(y), flipX: x > width * 0.6, flipY: y > height * 0.7 }
 }
 
+/** what the legend says of a server that does not hold the dataset asked for, after its host */
+export const MISSING_DATASET = 'does not have this dataset right now'
+
+/**
+ * whether a failure says the server does not hold the dataset: ERDDAP's 404 "Currently unknown datasetID", as the engine's
+ * ERDDAP error words it or as it reads after the engine's own tries ("HTTP 404 Not Found (unknown datasetID), 6 tries").
+ * the mirror answers it for as long as its pointer to the source ERDDAP is down, so asking again from the page does not help
+ */
+export function datasetMissing(e: unknown): boolean {
+  return /unknown datasetID/i.test(String((e as Error)?.message ?? e))
+}
+
+/** whether a legend's problem line is that one (the Map then offers another layer: startLayer.ts `fallbackLayer`) */
+export const saysDatasetMissing = (problem: string | null | undefined): boolean => !!problem?.includes(MISSING_DATASET)
+
+/**
+ * `run` once more after a pause when it fails (a server that drops one request answers the same one a moment later),
+ * unless the failure says the dataset is not there: every try already said so, and a second round only doubles the wait
+ * (15.9 s before the legend said anything, measured 2026-12-19)
+ */
+export async function retryOnce<T>(run: () => Promise<T>, pauseMs: number, wait: (ms: number) => Promise<unknown> = ms => new Promise(r => setTimeout(r, ms))): Promise<T> {
+  try { return await run() } catch (e) {
+    if (datasetMissing(e)) throw e
+    await wait(pauseMs)
+    return run()
+  }
+}
+
 /**
  * a slice's failure as the legend says it after "no data: ": the host and the status, never the server's HTML page or the
- * whole request url ("erddap.oceanmetrics.io answered HTTP 404 Not Found")
+ * whole request url ("erddap.oceanmetrics.io answered HTTP 500 Internal Server Error"); a server without the dataset is
+ * said as that (`MISSING_DATASET`), not as a status
  */
 export function problemText(e: unknown, host: string): string {
   const m = String((e as Error)?.message ?? e)
+  if (datasetMissing(e)) return `${host} ${MISSING_DATASET}`
   const erddap = /^(\d{3})\s*([^:]*?)\s*from ERDDAP/.exec(m)
   if (erddap) return `${host} answered HTTP ${erddap[1]}${erddap[2] ? ` ${erddap[2]}` : ''}`
   const url = /https?:\/\/([^/\s]+)\S*/.exec(m)

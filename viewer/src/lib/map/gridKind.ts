@@ -12,7 +12,7 @@ import { anomalyDomain, isYearRange, parseYearRange, rangeMonth, unionRange, yea
 import type { MeanInfo } from './compare.ts'
 import { sharedSlices } from './sliceCache.ts'
 import type { LayerSlot, SlotFactory } from './layerSlot.ts'
-import { clampStep, collectionUrl, gridCredit, gridTitle, gridVia, hostOf, problemText, producersOf, SLICE_OPACITY, unitLabel } from './gridLayer.ts'
+import { clampStep, collectionUrl, gridCredit, gridTitle, gridVia, hostOf, problemText, producersOf, retryOnce, SLICE_OPACITY, unitLabel } from './gridLayer.ts'
 import type { PlaceCells, SlicePlaces } from './gridLayer.ts'
 import type { GridSource } from './gridSource.ts'
 
@@ -103,7 +103,8 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
     }
     // the axes and polygons are read once a slot; a server that drops one of those requests (the mirror answered 404 to a
     // lobe's longitude axis on 2026-10-23, then the same request again) is asked once more after a pause before the slot says so
-    const source = async () => { try { return await prepare() } catch { await new Promise(r => setTimeout(r, RETRY_MS)); return prepare() } }
+    // (a server that does not hold the dataset is not asked a second round: gridLayer.ts retryOnce)
+    const source = () => retryOnce(prepare, RETRY_MS)
     let left: string[] = []
     let perPlace: PlaceCells[] | null = null
     // a period outside the dataset's record asks for its last (or first) step: the day drawn, by the period asked

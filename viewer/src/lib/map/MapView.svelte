@@ -48,7 +48,7 @@
   import { compareToggle, shortcutFor } from '../keys.ts'
   import { defaultWindow } from './timeWindow.ts'
   import TimeScrubber from './TimeScrubber.svelte'
-  import { COMPARE_HINT, DEFAULT_LAYER, EMPTY_LAYER_LINE, withDefaultLayer } from './startLayer.ts'
+  import { COMPARE_HINT, DEFAULT_LAYER, EMPTY_LAYER_LINE, FALLBACK_LABEL, fallbackLayer, withDefaultLayer } from './startLayer.ts'
   import SwipeHandle from './SwipeHandle.svelte'
   import { compareLegendLine, defaultT2, isYearRange, parseYearRange, rangeLabel, rangeMonth, yearRangeChoices } from './compare.ts'
   import { loadGazetteer } from './gazetteer.ts'
@@ -327,6 +327,11 @@
   // ---- a failed slice: Retry asks for it again (the slot itself, when it did not load) ----
   const noData = (l: { problem?: string | null } | null) => !!l?.problem?.startsWith('no data')
   const canRetry = $derived(!!slotError || noData(slotLegend) || noData(slot2Legend))
+  // the default layer's server without the dataset: another SST layer one press away (startLayer.ts fallbackLayer)
+  const altLayer = $derived.by(() => {
+    const v = fallbackLayer(view.layer, slotLegend?.problem)
+    return v ? { label: FALLBACK_LABEL, onclick: () => onpatch({ layer: v }) } : null
+  })
   function retry() {
     if (slotError) { slotTry++; return }
     if (noData(slotLegend)) (slot as GridSlot | null)?.retry?.()
@@ -539,7 +544,7 @@
 
     <aside class="side">
       <MapLegend {model} unit={ind.unit_label ?? ''} layer={slotLine} ramp={(anomOn ? slot2Legend?.ramp : slotLegend?.ramp) ?? null} rampUnit={slotLegend?.units ?? ''}
-        counts={countLine} rows={countRows} cell={readout ? `Cell: ${readout.join(' · ')}` : ''} onretry={canRetry ? retry : null} />
+        counts={countLine} rows={countRows} cell={readout ? `Cell: ${readout.join(' · ')}` : ''} onretry={canRetry ? retry : null} alt={altLayer} />
       <section class="pick" aria-labelledby="pick-h" aria-live="polite">
         <h2 id="pick-h" class="mbon-label">Selected place</h2>
         {#if selectedId}
