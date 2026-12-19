@@ -14,6 +14,7 @@
   import type { ViewState } from './lib/hash.ts'
   import { indexCoverage, pickRow } from './lib/matrix.ts'
   import { placeCoverage } from './lib/place.ts'
+  import { catalogNames, renameState } from './lib/names.ts'
   import { licenceText } from './lib/delivery.ts'
   import { pageTitle } from './lib/brand/brand.ts'
   import type { Brand } from './lib/brand/brand.ts'
@@ -39,11 +40,14 @@
   let settled = $state(false)
 
   const ind = $derived<Indicator | undefined>(catalog && want ? catalog.manifest.indicators.find(i => i.id === want!.indicator) : undefined)
-  const found = $derived(catalog && want ? placeCoverage(catalog.coverage, want.place) : null)
+  // the card's place under the id this catalog has for it (a catalog from before the one sanctuary collection: lib/names.ts)
+  const names = $derived(catalog ? catalogNames(catalog.coverage.map(r => r.place_id), catalog.coverage.flatMap(r => [r.place_coll || r.coll, r.coll])) : null)
+  const found = $derived(catalog && want ? placeCoverage(catalog.coverage, renameState(want, names).place) : null)
+  const mapNamed = $derived(mapView ? renameState(mapView, names) : null)
   const place = $derived(found?.place ?? null)
   const idx = $derived(catalog && found ? indexCoverage(found.rows) : null)
   const term = $derived(catalog && ind && want ? catalog.manifest.vocabularies[want.vocab].terms.find(t => t.id === ind.category[want!.vocab]) ?? { id: 'other', label: 'Other' } : null)
-  const missing = $derived(mapView ? '' : !want ? 'Name a card as #card=<place_id>|<indicator>, for example #card=NMS:CINMS|erddap:dhw_5km:CRW_SST:mean.'
+  const missing = $derived(mapView ? '' : !want ? 'Name a card as #card=<place_id>|<indicator>, for example #card=ONMS:CINMS|erddap:dhw_5km:CRW_SST:mean.'
     : catalog && !ind ? `No indicator ${want.indicator} in this catalog.`
     : catalog && !place ? `No values for ${want.place} in this catalog.`
     : '')
@@ -88,7 +92,7 @@
     <Notice kind="warn">{missing}</Notice>
   {:else if catalog && mapView}
     {#if MapView}
-      <MapView {catalog} view={mapView} titles={c => collTitle(c, {}, catalog?.manifest.place_sets)} onpatch={patchMap} />
+      <MapView {catalog} view={mapNamed ?? mapView} titles={c => collTitle(c, {}, catalog?.manifest.place_sets)} onpatch={patchMap} />
       <p class="credit om-note"><a href={mapHome} target="_top">View in Ocean Metrics Indicators</a></p>
     {:else}
       <p class="status" role="status">Loading the map…</p>

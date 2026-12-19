@@ -1,7 +1,7 @@
 // the URL hash is the view's state, so every view is a permalink. keys: view (matrix | place | map | report; the matrix is the
 // default and leaves it out), the selection every view shares, and per view:
 // - the selection (Matrix, Map, Report and Place all write it; src/lib/selection.ts): pi and px (the places included and
-//   excluded: `coll:<slug>`, `set:<id>`, a place id; none = `coll:places`, the sanctuaries), ii and ix (the indicators:
+//   excluded: `coll:<slug>`, `set:<id>`, a place id; none = `coll:noaa_sanctuaries`, the sanctuaries), ii and ix (the indicators:
 //   `*` = each series' lead, the default, `all`, `cat:<term>`, `series:<id>`, `series:<id>:*`, ids). the old keys (colls, xp,
 //   xi, ai, leads, and the Map's coll) are read as the same selection and dropped on the next write.
 // - the order the selection is shown in (src/report/order.ts), shared like the selection: ps (place sort: az, the default, ns, sn,
@@ -30,6 +30,9 @@
 // - Report: the report spec's own flat keys after the selection (src/report/spec.ts: ctx, layout, status, recent, base,
 //   grain, from, to, asof, title).
 // defaults are left out. `?brand=` and `?theme=` are query switches, never hash keys.
+// every place id and collection slug of the hash (place, cell, coll, pi, px, po, and the old colls, xp and Map coll) is read
+// and written in its canonical form (names.ts `CANONICAL`, the alias of @oceanmetrics/catalog): `place=NMS:FKNMS` is
+// `ONMS:FKNMS` and `pi=coll:places` the default, so a link from before the one sanctuary collection opens the same place.
 import type { VocabId } from './data.ts'
 import type { Grain, MethodId } from '@oceanmetrics/status'
 import { DEFAULT_SPEC, specFromParams, specParams } from '../../../src/report/spec.ts'
@@ -37,6 +40,7 @@ import type { ReportSpec } from '../../../src/report/spec.ts'
 import { ORDER_KEYS, ORDER_LISTS } from '../../../src/report/order.ts'
 import { migrateSelectionKeys, selectionSpec, withSelection } from './selection.ts'
 import { formatLayerKey, parseLayerKey } from './map/layerSlot.ts'
+import { CANONICAL, renameState } from './names.ts'
 
 export type Depth = 'skim' | 'swim' | 'dive'
 export const DEPTHS: Depth[] = ['skim', 'swim', 'dive']
@@ -110,7 +114,7 @@ const swipeOf = (v: string | undefined): number | null => {
   return f === 0.5 ? null : f
 }
 
-// keep the readable characters of ids (NMS:FKNMS, erddap:dhw_5km:CRW_SST:mean, a|b) out of percent-encoding
+// keep the readable characters of ids (ONMS:FKNMS, erddap:dhw_5km:CRW_SST:mean, a|b) out of percent-encoding
 const enc = (s: string) => encodeURIComponent(s).replace(/%3A/gi, ':').replace(/%7C/gi, '|')
 const dec = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
 
@@ -135,7 +139,8 @@ export function parseHash(hash: string): ViewState {
   // a Place view without a place is the matrix; a Map view picks its indicator when it has none
   const view: ViewKind = kv.get('view') === 'place' && place ? 'place' : kv.get('view') === 'map' ? 'map' : kv.get('view') === 'report' ? 'report' : 'matrix'
   const spec = specFromParams(kv, depth === 'skim' || depth === 'dive' ? depth : 'swim')
-  return {
+  // the names of the state in their canonical form (the selection's rules already are: rulesFromParams)
+  return renameState({
     view,
     q: kv.get('q') ?? '',
     vocab: vocab === 'names' || vocab === 'eov' || vocab === 'onms' ? vocab : DEFAULT_STATE.vocab,
@@ -163,7 +168,7 @@ export function parseHash(hash: string): ViewState {
     unfold: view === 'matrix' ? [...new Set((kv.get('unfold') ?? '').split(',').map(x => x.trim()).filter(Boolean))] : [],
     // outside the Report only the selection is read; the Report's other keys are its own
     spec: view === 'report' ? spec : selectionSpec(spec),
-  }
+  }, CANONICAL)
 }
 
 const SPEC_LISTS = new Set(['pi', 'px', 'ii', 'ix'])
@@ -174,8 +179,9 @@ function selectionParts(spec: ReportSpec): string[] {
   return specParams(spec).filter(([k]) => SPEC_LISTS.has(k) || ORDER_KEYS.has(k)).map(([k, v]) => k + '=' + listValue(k, v))
 }
 
-/** the hash of a state; each view writes only its own keys */
-export function serializeHash(s: ViewState): string {
+/** the hash of a state; each view writes only its own keys. names are written canonical, whichever the state holds (names.ts) */
+export function serializeHash(state: ViewState): string {
+  const s = renameState(state, CANONICAL)
   const parts: string[] = []
   const shared = () => {
     if (s.vocab !== DEFAULT_STATE.vocab) parts.push('vocab=' + s.vocab)

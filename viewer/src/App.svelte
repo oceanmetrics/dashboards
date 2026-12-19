@@ -25,6 +25,7 @@
   import { loadGazetteerPlaces, placeUniverse, selectionNeedsGazetteer } from './lib/gazetteerPlaces.ts'
   import type { GazetteerPlaces } from './lib/gazetteerPlaces.ts'
   import { groupSelection, includeIndicator, includePlace, namedIndicators, selectionOf, withSelection } from './lib/selection.ts'
+  import { catalogNames, renameState } from './lib/names.ts'
   import { SOURCE_HREF } from './lib/credits.ts'
   import { SHORTCUTS } from './lib/keys.ts'
   import { TRY_THESE, tryHref } from './lib/tryThese.ts'
@@ -97,12 +98,16 @@
   // a new selection, order or search starts the Matrix on its first page (a removal or a move keeps the page: they pass it)
   const patch = (p: Partial<ViewState>) => {
     const reset = view.view === 'matrix' && !('page' in p) && ('spec' in p || 'q' in p)
-    view = { ...view, ...p, ...(reset ? { page: 1 } : {}) }
+    view = renameState({ ...view, ...p, ...(reset ? { page: 1 } : {}) }, names)
   }
 
   // ---- the selection: places and indicators as rules (the hash's pi, px, ii, ix) expanded against this catalog ----
   const sets = $derived(catalog?.manifest.place_sets ?? [])
   const idx = $derived(catalog ? indexCoverage(catalog.coverage) : null)
+  // a catalog built before the one sanctuary collection holds those places under their old ids and slug: the state is kept
+  // in the catalog's own names (lib/names.ts), so every lookup below is exact. null for a catalog of today
+  const names = $derived(idx ? catalogNames(idx.places.map(p => p.id), idx.places.flatMap(p => [p.coll, ...(p.valuesColls ?? [])])) : null)
+  $effect(() => { if (names) view = renameState(untrack(() => view), names) })
   // the gazetteer's places (the whole gazetteer in the place picker, rows for places no one has computed) are read the first
   // time the selection or the picker needs them, never for the default selection
   let gaz = $state.raw<GazetteerPlaces | null>(null)
@@ -160,7 +165,7 @@
     written = view
   })
   function onHashChange() {
-    const next = parseHash(location.hash)
+    const next = renameState(parseHash(location.hash), names)
     written = next
     if (serializeHash(next) === serializeHash(view)) return
     const was = view

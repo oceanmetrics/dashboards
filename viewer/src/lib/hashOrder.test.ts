@@ -21,8 +21,8 @@ describe('the order of places and indicators (ps pg po is ig io)', () => {
     expect(serializeHash({ ...s, spec: { ...s.spec, places: { ...s.spec.places, include: ['coll:mr_eez'] } } })).toBe('pi=coll:mr_eez&ps=ns&pg=0&is=vocab')
   })
   it('a custom order is a comma list: group entries g:<id>, then ids, colons readable', () => {
-    const s = ordered({ sort: 'custom', custom: ['g:places', 'NMS:FKNMS', 'NMS:CINMS'] }, { sort: 'custom', group: false, custom: ['erddap:dhw_5km:CRW_SST:mean', 'sdg:x'] })
-    expect(serializeHash(s)).toBe('ps=custom&po=g:places,NMS:FKNMS,NMS:CINMS&is=custom&ig=0&io=erddap:dhw_5km:CRW_SST:mean,sdg:x')
+    const s = ordered({ sort: 'custom', custom: ['g:noaa_sanctuaries', 'ONMS:FKNMS', 'ONMS:CINMS'] }, { sort: 'custom', group: false, custom: ['erddap:dhw_5km:CRW_SST:mean', 'sdg:x'] })
+    expect(serializeHash(s)).toBe('ps=custom&po=g:noaa_sanctuaries,ONMS:FKNMS,ONMS:CINMS&is=custom&ig=0&io=erddap:dhw_5km:CRW_SST:mean,sdg:x')
     expect(parseHash(serializeHash(s))).toEqual(s)
   })
   it('round-trips each key on its own, in every view', () => {
@@ -32,12 +32,12 @@ describe('the order of places and indicators (ps pg po is ig io)', () => {
         const s = { ...o, view }
         expect(parseHash(serializeHash(s))).toEqual(s)
       }
-      const p = { ...o, view: 'place' as const, place: 'NMS:A' }
+      const p = { ...o, view: 'place' as const, place: 'ONMS:A' }
       expect(parseHash(serializeHash(p))).toEqual(p)
     }
   })
   it('a custom list without the custom sort is dropped; an unknown sort is the default', () => {
-    expect(parseHash('#ps=ns&po=NMS:A').spec.order.places).toEqual({ sort: 'ns', group: true, custom: [] })
+    expect(parseHash('#ps=ns&po=ONMS:A').spec.order.places).toEqual({ sort: 'ns', group: true, custom: [] })
     expect(parseHash('#ps=diagonal&is=we').spec.order).toEqual(DEFAULT_SPEC.order)
   })
   it('a view switch carries the order with the selection', () => {
@@ -46,7 +46,7 @@ describe('the order of places and indicators (ps pg po is ig io)', () => {
     const orderOf = (href: string) => parseHash(href).spec.order
     expect(orderOf(reportHref(c, s.spec))).toEqual(s.spec.order)
     expect(orderOf(mapHref(c, null))).toEqual(s.spec.order)
-    expect(orderOf(placeHref(c, 'NMS:A'))).toEqual(s.spec.order)
+    expect(orderOf(placeHref(c, 'ONMS:A'))).toEqual(s.spec.order)
     expect(orderOf(groupHref(c, 'mr_eez'))).toEqual(s.spec.order)
     expect(orderOf(matrixHref(null, c))).toEqual(s.spec.order)
     expect(carryOver(DEFAULT_STATE, c).spec.order).toEqual(s.spec.order)

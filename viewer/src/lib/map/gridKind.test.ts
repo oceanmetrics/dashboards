@@ -14,7 +14,7 @@ const broken = new Set<string>()
 const asked: (string | null)[] = []
 vi.mock('./gridSource.ts', () => ({
   prepareGridSource: async () => fail.next-- > 0 ? Promise.reject(new Error('jplMURSST41mday.json?longitude[...]: 404')) : ({
-    left: [], cells: 2, lobes: 1, perPlace: [{ id: 'NMS:CINMS', cells: 2, boundary: 0 }], extent: { start: '2002-06-16T00:00:00Z', end: '2026-09-16T00:00:00Z' },
+    left: [], cells: 2, lobes: 1, perPlace: [{ id: 'ONMS:CINMS', cells: 2, boundary: 0 }], extent: { start: '2002-06-16T00:00:00Z', end: '2026-09-16T00:00:00Z' },
     source: {
       slice: async (t: string | null) => {
         asked.push(t)
@@ -47,7 +47,7 @@ function strictMap() {
   }
 }
 const settle = () => new Promise(r => setTimeout(r, 20))
-const make = async () => (await gridKind(() => ({ places: [{ coll: 'places', id: 'NMS:CINMS' }], without: [] }))({ kind: 'grid', id: 'mur', variable: 'sst' }, { fetch: fetchJson })) as GridLayerSlot
+const make = async () => (await gridKind(() => ({ places: [{ coll: 'noaa_sanctuaries', id: 'ONMS:CINMS' }], without: [] }))({ kind: 'grid', id: 'mur', variable: 'sst' }, { fetch: fetchJson })) as GridLayerSlot
 
 describe('the compare slot of the grid kind', () => {
   it('mounts beside the first with its own ids, and both draw on one scale: the union of the two periods', async () => {
@@ -158,7 +158,7 @@ describe('the year range Then (row 32), the counts, the palette and the retry', 
     expect(first.perPlace()).toBeNull()
     first.mount(m as never, null, '2024-07-01')
     await settle()
-    expect(first.perPlace()).toEqual([{ id: 'NMS:CINMS', cells: 2, boundary: 0 }])
+    expect(first.perPlace()).toEqual([{ id: 'ONMS:CINMS', cells: 2, boundary: 0 }])
     expect(first.counts()).toEqual({ cells: 2, withValue: 2, boundary: 0 })
     expect(first.defaultRamp).toBe('thermal')
     first.setRamp('viridis')

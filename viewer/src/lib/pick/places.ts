@@ -1,9 +1,10 @@
 // the place picker's rules that the page needs before the panel opens, in plain functions: the groups (the gazetteer's polygon
 // collections, computed or not), the place sets and the words on the picker's button. the panel's own rules (search, tree,
 // ticks as rules) are in placesTree.ts, loaded with the panel.
-import { collTitle, GROUP_ORDER } from '../data.ts'
+import { collTitle, groupRank } from '../data.ts'
 import type { Layers, PlaceSet } from '../data.ts'
 import { isPolygonLayer } from '../gazetteerPlaces.ts'
+import { canonicalColl } from '@oceanmetrics/catalog/report'
 import { setRef } from '../sets.ts'
 import { orderGroups, shortPlaceName } from '../matrix.ts'
 import { orderPlaces } from '../../../../src/report/order.ts'
@@ -36,7 +37,9 @@ export interface GroupOpts {
 
 /**
  * the groups the picker lists, in the index's group order, then (with `all`) the gazetteer's other polygon collections by
- * their place in the group order and title; each with its places from the universe, computed first
+ * their place in the group order and title; each with its places from the universe, computed first. a gazetteer
+ * collection that is a listed group under another slug (the sanctuaries' superseded `places` beside `noaa_sanctuaries`)
+ * is the same collection and is not listed again.
  */
 export function placeGroups(universe: Place[], idx: CoverageIndex, layers: Layers = {}, opts: GroupOpts = {}): GroupInfo[] {
   const computedIds = new Set(idx.places.map(p => p.id))
@@ -44,10 +47,13 @@ export function placeGroups(universe: Place[], idx: CoverageIndex, layers: Layer
   for (const p of universe) by.set(p.coll, [...(by.get(p.coll) ?? []), p])
   const nComputed = new Map<string, number>()
   for (const p of idx.places) nComputed.set(p.coll, (nComputed.get(p.coll) ?? 0) + 1)
-  const rank = new Map(GROUP_ORDER.map((c, n) => [c, n]))
+  const listed = new Set(idx.colls.map(canonicalColl))
   const others = opts.all
     ? Object.keys(layers).filter(c => isPolygonLayer(layers[c].geom) && !idx.colls.includes(c))
-      .sort((a, b) => (rank.get(a) ?? 1e9) - (rank.get(b) ?? 1e9) || collTitle(a, layers).localeCompare(collTitle(b, layers)))
+      // the canonical slug of a renamed collection first, so its superseded one is the copy dropped
+      .sort((a, b) => Number(canonicalColl(a) !== a) - Number(canonicalColl(b) !== b))
+      .filter(c => !listed.has(canonicalColl(c)) && !!listed.add(canonicalColl(c)))
+      .sort((a, b) => groupRank(a) - groupRank(b) || collTitle(a, layers).localeCompare(collTitle(b, layers)))
     : []
   return [...orderGroups(idx.colls), ...others].map(coll => {
     const mine = by.get(coll) ?? []

@@ -21,7 +21,7 @@ describe('the layer', () => {
   })
   it('a place id carries the mrgid only on the MRGID authority', () => {
     expect(mrgidOf('MRGID:8456')).toBe('8456')
-    expect(mrgidOf('NMS:FKNMS')).toBeNull()
+    expect(mrgidOf('ONMS:FKNMS')).toBeNull()
     expect(mrgidOf('MRGID:abc')).toBeNull()
   })
 })

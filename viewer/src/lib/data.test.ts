@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { absoluteBase, collTitle, gazetteerHref, gazetteerPlaceHref, loadCatalog, placesPageHref, normalizeRow, parseLayers, resolveDataBase } from './data.ts'
+import { absoluteBase, collTitle, GROUP_ORDER, GROUP_TITLES, groupRank, groupTitle, gazetteerHref, gazetteerPlaceHref, loadCatalog, placesPageHref, normalizeRow, parseLayers, resolveDataBase } from './data.ts'
 
 describe('resolveDataBase', () => {
   it('?data= wins and always ends in a slash', () => {
@@ -29,6 +29,15 @@ describe('collection titles', () => {
     expect(collTitle('places')).toBe('National Marine Sanctuaries')
     expect(collTitle('boem_wind_leases', g)).toBe('BOEM offshore wind lease outlines')
     expect(collTitle('mystery', g)).toBe('mystery')
+  })
+  it('the sanctuaries are one group: the superseded slug `places` has its title and its rank through the alias, never an entry of its own', () => {
+    expect(Object.keys(GROUP_TITLES)).not.toContain('places')
+    expect(GROUP_ORDER).not.toContain('places')
+    expect(GROUP_ORDER[0]).toBe('noaa_sanctuaries')
+    expect([groupTitle('places'), groupTitle('noaa_sanctuaries'), groupTitle('mystery')]).toEqual(['National Marine Sanctuaries', 'National Marine Sanctuaries', undefined])
+    expect([groupRank('places'), groupRank('noaa_sanctuaries'), groupRank('noaa_nerrs'), groupRank('mystery')]).toEqual([0, 0, 1, 1e9])
+    // the gazetteer's own title of the old collection ("erddap-places statistics places") never wins over the group's
+    expect(collTitle('places', { places: { title: 'erddap-places statistics places', n: 18, geom: 'MultiPolygon' } })).toBe('National Marine Sanctuaries')
   })
   it('layers.json gives the title and the number of places of each collection', () => {
     expect(g.noaa_nerrs).toEqual({ title: 'NOAA National Estuarine Research Reserves', n: 30, geom: 'MultiPolygon' })

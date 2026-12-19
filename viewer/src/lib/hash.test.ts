@@ -25,12 +25,12 @@ describe('the hash is the view state', () => {
     expect(serializeHash(DEFAULT_STATE)).toBe('')
   })
   it('the default selection is the sanctuaries and each series lead, written as nothing', () => {
-    expect(DEFAULT_STATE.spec.places).toEqual({ include: ['coll:places'], exclude: [], context: false })
+    expect(DEFAULT_STATE.spec.places).toEqual({ include: ['coll:noaa_sanctuaries'], exclude: [], context: false })
     expect(DEFAULT_STATE.spec.indicators).toEqual({ include: ['*'], exclude: [] })
   })
   it('serializes only what differs from the default, in a fixed key order', () => {
-    const s = st({ pi: ['coll:places', 'coll:mr_eez'], ii: ['all'], q: 'florida keys', vocab: 'eov', depth: 'dive', cell: { place: 'NMS:FKNMS', indicator: 'erddap:dhw_5km:CRW_SST:mean' } })
-    expect(serializeHash(s)).toBe('pi=coll:places,coll:mr_eez&ii=all&q=florida%20keys&vocab=eov&depth=dive&cell=NMS:FKNMS|erddap:dhw_5km:CRW_SST:mean')
+    const s = st({ pi: ['coll:noaa_sanctuaries', 'coll:mr_eez'], ii: ['all'], q: 'florida keys', vocab: 'eov', depth: 'dive', cell: { place: 'ONMS:FKNMS', indicator: 'erddap:dhw_5km:CRW_SST:mean' } })
+    expect(serializeHash(s)).toBe('pi=coll:noaa_sanctuaries,coll:mr_eez&ii=all&q=florida%20keys&vocab=eov&depth=dive&cell=ONMS:FKNMS|erddap:dhw_5km:CRW_SST:mean')
   })
   it('round-trips a full state', () => {
     const s = st({ pi: ['coll:mr_eez', 'set:political'], px: ['MRGID:1'], ii: ['*', 'sdg:ER_MRN_MPA'], ix: ['erddap:dhw_5km:CRW_SST:mean'], q: 'a&b=c, d', vocab: 'names', depth: 'skim', cell: { place: 'MRGID:8371', indicator: 'sdg:ER_MRN_MPA' } })
@@ -39,7 +39,7 @@ describe('the hash is the view state', () => {
   it('round-trips each default-differing key on its own', () => {
     for (const s of [
       st({ vocab: 'eov' }), st({ ii: ['all'] }), st({ depth: 'dive' }), st({ q: 'ré' }), st({ pi: ['coll:noaa_nerrs'] }),
-      st({ px: ['NMS:TBNMS'] }), st({ ix: ['sdg:x'] }), st({ axes: 'places' }), st({ showEmpty: true }),
+      st({ px: ['ONMS:TBNMS'] }), st({ ix: ['sdg:x'] }), st({ axes: 'places' }), st({ showEmpty: true }),
     ]) expect(parseHash(serializeHash(s))).toEqual(s)
   })
   it('an unknown vocab, depth or a malformed cell falls back to the default', () => {
@@ -52,12 +52,12 @@ describe('the hash is the view state', () => {
     expect(serializeHash(st({ pi, ii }))).toBe('pi=coll:noaa_nerrs&ii=cat:water-quality')
     expect(serializeHash(st({ view: 'map', ind: 'a:b', pi, ii }))).toBe('view=map&ind=a:b&pi=coll:noaa_nerrs&ii=cat:water-quality')
     expect(serializeHash(st({ view: 'report', pi, ii }))).toBe('view=report&pi=coll:noaa_nerrs&ii=cat:water-quality')
-    expect(serializeHash(st({ view: 'place', place: 'NMS:A', pi, ii }))).toBe('view=place&place=NMS:A&pi=coll:noaa_nerrs&ii=cat:water-quality')
+    expect(serializeHash(st({ view: 'place', place: 'ONMS:A', pi, ii }))).toBe('view=place&place=ONMS:A&pi=coll:noaa_nerrs&ii=cat:water-quality')
   })
   it('a selection written in one view is read back unchanged in another', () => {
-    const base = st({ pi: ['set:political', 'NMS:CINMS'], px: ['MRGID:2'], ii: ['*', 'series:obis-all:*'], ix: ['obis:records'] })
+    const base = st({ pi: ['set:political', 'ONMS:CINMS'], px: ['MRGID:2'], ii: ['*', 'series:obis-all:*'], ix: ['obis:records'] })
     for (const view of ['matrix', 'map', 'report', 'place'] as const) {
-      const s = { ...base, view, place: view === 'place' ? 'NMS:CINMS' : null }
+      const s = { ...base, view, place: view === 'place' ? 'ONMS:CINMS' : null }
       const back = parseHash('#' + serializeHash(s))
       expect(back.spec.places).toEqual(base.spec.places)
       expect(back.spec.indicators).toEqual(base.spec.indicators)
@@ -73,15 +73,15 @@ describe('old links read as the same selection (migration on parse)', () => {
   const places = (h: string) => parseHash('#' + h).spec.places
   const inds = (h: string) => parseHash('#' + h).spec.indicators
   it('colls=a,b is pi=coll:a,coll:b; a set: entry stays set:', () => {
-    expect(places('colls=places,mr_eez').include).toEqual(['coll:places', 'coll:mr_eez'])
-    expect(places('colls=set:political,places').include).toEqual(['set:political', 'coll:places'])
-    expect(serializeHash(parseHash('#colls=places,mr_eez&vocab=eov'))).toBe('pi=coll:places,coll:mr_eez&vocab=eov')
+    expect(places('colls=places,mr_eez').include).toEqual(['coll:noaa_sanctuaries', 'coll:mr_eez'])
+    expect(places('colls=set:political,places').include).toEqual(['set:political', 'coll:noaa_sanctuaries'])
+    expect(serializeHash(parseHash('#colls=places,mr_eez&vocab=eov'))).toBe('pi=coll:noaa_sanctuaries,coll:mr_eez&vocab=eov')
   })
   it('xp is px and xi is ix', () => {
     const s = parseHash('#colls=places&xp=NMS:TBNMS,NMS:LONMS&xi=sdg:ER_MRN_MPA')
-    expect(s.spec.places).toEqual({ include: ['coll:places'], exclude: ['NMS:TBNMS', 'NMS:LONMS'], context: false })
+    expect(s.spec.places).toEqual({ include: ['coll:noaa_sanctuaries'], exclude: ['ONMS:TBNMS', 'ONMS:LONMS'], context: false })
     expect(s.spec.indicators).toEqual({ include: ['*'], exclude: ['sdg:ER_MRN_MPA'] })
-    expect(serializeHash(s)).toBe('px=NMS:TBNMS,NMS:LONMS&ix=sdg:ER_MRN_MPA')
+    expect(serializeHash(s)).toBe('px=ONMS:TBNMS,ONMS:LONMS&ix=sdg:ER_MRN_MPA')
   })
   it('ai is appended to ii, keeping the leads (*)', () => {
     expect(inds('ai=erddap:dhw_5km:CRW_DHW:mean,sdg:x').include).toEqual(['*', 'erddap:dhw_5km:CRW_DHW:mean', 'sdg:x'])
@@ -89,16 +89,16 @@ describe('old links read as the same selection (migration on parse)', () => {
   })
   it('leads=0 is ii=all', () => {
     expect(inds('leads=0').include).toEqual(['all'])
-    expect(serializeHash(parseHash('#colls=places,mr_eez&vocab=eov&leads=0&depth=dive'))).toBe('pi=coll:places,coll:mr_eez&ii=all&vocab=eov&depth=dive')
+    expect(serializeHash(parseHash('#colls=places,mr_eez&vocab=eov&leads=0&depth=dive'))).toBe('pi=coll:noaa_sanctuaries,coll:mr_eez&ii=all&vocab=eov&depth=dive')
   })
   it('an old Matrix link opens on the same places and indicators, then writes only the new keys', () => {
     const old = 'colls=places,mr_eez&q=florida&vocab=eov&leads=0&depth=dive&cell=NMS:FKNMS|erddap:dhw_5km:CRW_SST:mean&axes=p&empty=1&xp=NMS:TBNMS&xi=sdg:x'
     const s = parseHash('#' + old)
     expect(s.view).toBe('matrix')
-    expect(s.spec.places).toEqual({ include: ['coll:places', 'coll:mr_eez'], exclude: ['NMS:TBNMS'], context: false })
+    expect(s.spec.places).toEqual({ include: ['coll:noaa_sanctuaries', 'coll:mr_eez'], exclude: ['ONMS:TBNMS'], context: false })
     expect(s.spec.indicators).toEqual({ include: ['all'], exclude: ['sdg:x'] })
-    expect([s.q, s.vocab, s.depth, s.axes, s.showEmpty, s.cell]).toEqual(['florida', 'eov', 'dive', 'places', true, { place: 'NMS:FKNMS', indicator: 'erddap:dhw_5km:CRW_SST:mean' }])
-    expect(serializeHash(s)).toBe('pi=coll:places,coll:mr_eez&px=NMS:TBNMS&ii=all&ix=sdg:x&q=florida&vocab=eov&depth=dive&cell=NMS:FKNMS|erddap:dhw_5km:CRW_SST:mean&axes=p&empty=1')
+    expect([s.q, s.vocab, s.depth, s.axes, s.showEmpty, s.cell]).toEqual(['florida', 'eov', 'dive', 'places', true, { place: 'ONMS:FKNMS', indicator: 'erddap:dhw_5km:CRW_SST:mean' }])
+    expect(serializeHash(s)).toBe('pi=coll:noaa_sanctuaries,coll:mr_eez&px=ONMS:TBNMS&ii=all&ix=sdg:x&q=florida&vocab=eov&depth=dive&cell=ONMS:FKNMS|erddap:dhw_5km:CRW_SST:mean&axes=p&empty=1')
   })
   it('a Map link\'s coll=<group> is pi=coll:<group>; its indicator joins ii (the indicator the link opened on)', () => {
     const s = parseHash('#view=map&ind=obis:species&coll=mr_eez&grain=decade')
@@ -110,7 +110,7 @@ describe('old links read as the same selection (migration on parse)', () => {
   })
   it('a Map link\'s coll=set:political is pi=set:political, and a values collection slug still resolves as a group rule', () => {
     expect(parseHash('#view=map&ind=obis:species&coll=set:political&grain=decade').spec.places.include).toEqual(['set:political'])
-    expect(parseHash('#view=map&ind=a:b&coll=places').spec.places.include).toEqual(['coll:places'])
+    expect(parseHash('#view=map&ind=a:b&coll=places').spec.places.include).toEqual(['coll:noaa_sanctuaries'])
   })
   it('a Map link of the Place view\'s time (place=, color=, t=) keeps them; its coll is gone from the state', () => {
     const s = parseHash('#view=map&ind=sdg:x&coll=mr_eez&place=MRGID:8371&color=value')
@@ -122,7 +122,7 @@ describe('old links read as the same selection (migration on parse)', () => {
     expect(s.spec.places.include).toEqual(['*'])
     expect(serializeHash(s)).toBe('view=report&pi=*&layout=scorecard')
     const named = parseHash('#view=report&pi=coll:places&layout=scorecard')
-    expect(named.spec.places.include).toEqual(['coll:places'])
+    expect(named.spec.places.include).toEqual(['coll:noaa_sanctuaries'])
     expect(serializeHash(named)).toBe('view=report&layout=scorecard')
   })
   it('a link with both the old and the new keys keeps the new ones', () => {
@@ -132,17 +132,17 @@ describe('old links read as the same selection (migration on parse)', () => {
   it('regression: the real old permalinks of keys.mjs, shoot.mjs and the README open on the same places and indicators', () => {
     const cases: [string, string[], string[], string[]][] = [
       // [old hash, place include, place exclude, indicator include]
-      ['axes=p', ['coll:places'], [], ['*']],
-      ['colls=noaa_nerrs,places', ['coll:noaa_nerrs', 'coll:places'], [], ['*']],
+      ['axes=p', ['coll:noaa_sanctuaries'], [], ['*']],
+      ['colls=noaa_nerrs,places', ['coll:noaa_nerrs', 'coll:noaa_sanctuaries'], [], ['*']],
       ['colls=set:political&axes=p', ['set:political'], [], ['*']],
-      ['xp=NMS:NMSAS,NMS:FKNMS&xi=erddap:IMERG_monthly_global_precip:precipitation:mean', ['coll:places'], ['NMS:NMSAS', 'NMS:FKNMS'], ['*']],
-      ['cell=NERRS:WEL|sdg:ER_MRN_MPA&colls=places,noaa_nerrs&empty=1', ['coll:places', 'coll:noaa_nerrs'], [], ['*']],
-      ['view=map&ind=erddap:dhw_5km:CRW_SST:mean&coll=places', ['coll:places'], [], ['*', 'erddap:dhw_5km:CRW_SST:mean']],
+      ['xp=NMS:NMSAS,NMS:FKNMS&xi=erddap:IMERG_monthly_global_precip:precipitation:mean', ['coll:noaa_sanctuaries'], ['ONMS:NMSAS', 'ONMS:FKNMS'], ['*']],
+      ['cell=NERRS:WEL|sdg:ER_MRN_MPA&colls=places,noaa_nerrs&empty=1', ['coll:noaa_sanctuaries', 'coll:noaa_nerrs'], [], ['*']],
+      ['view=map&ind=erddap:dhw_5km:CRW_SST:mean&coll=places', ['coll:noaa_sanctuaries'], [], ['*', 'erddap:dhw_5km:CRW_SST:mean']],
       ['view=map&ind=obis:species&coll=mr_eez', ['coll:mr_eez'], [], ['*', 'obis:species']],
       ['view=map&ind=erddap:IMERG_monthly_global_precip:precipitation:mean&coll=noaa_nerrs&place=NERRS:WEL', ['coll:noaa_nerrs'], [], ['*', 'erddap:IMERG_monthly_global_precip:precipitation:mean']],
       ['view=map&ind=obis:species:fish&coll=mr_eez&grain=decade&t=2010', ['coll:mr_eez'], [], ['*', 'obis:species:fish']],
-      ['view=report&pi=coll:places&layout=scorecard&title=Sanctuary%20condition', ['coll:places'], [], ['*']],
-      ['view=report&pi=NMS:CINMS&title=One%20sanctuary%3A%20Channel%20Islands', ['NMS:CINMS'], [], ['*']],
+      ['view=report&pi=coll:places&layout=scorecard&title=Sanctuary%20condition', ['coll:noaa_sanctuaries'], [], ['*']],
+      ['view=report&pi=NMS:CINMS&title=One%20sanctuary%3A%20Channel%20Islands', ['ONMS:CINMS'], [], ['*']],
     ]
     for (const [h, pi, px, ii] of cases) {
       const s = parseHash('#' + h)
@@ -154,10 +154,10 @@ describe('old links read as the same selection (migration on parse)', () => {
 })
 
 describe('the Place view hash', () => {
-  const place = st({ view: 'place', place: 'NMS:FKNMS', coll: 'places', vocab: 'eov', depth: 'dive', method: 'names-pct', ind: 'erddap:dhw_5km:CRW_SST:mean' })
+  const place = st({ view: 'place', place: 'ONMS:FKNMS', coll: 'noaa_sanctuaries', vocab: 'eov', depth: 'dive', method: 'names-pct', ind: 'erddap:dhw_5km:CRW_SST:mean' })
   it('writes view first, then place, coll, the selection, the shared keys, method and ind', () => {
-    expect(serializeHash(place)).toBe('view=place&place=NMS:FKNMS&coll=places&vocab=eov&depth=dive&method=names-pct&ind=erddap:dhw_5km:CRW_SST:mean')
-    expect(serializeHash({ ...place, spec: sel(['coll:mr_eez'], ['all']) })).toBe('view=place&place=NMS:FKNMS&coll=places&pi=coll:mr_eez&ii=all&vocab=eov&depth=dive&method=names-pct&ind=erddap:dhw_5km:CRW_SST:mean')
+    expect(serializeHash(place)).toBe('view=place&place=ONMS:FKNMS&coll=noaa_sanctuaries&vocab=eov&depth=dive&method=names-pct&ind=erddap:dhw_5km:CRW_SST:mean')
+    expect(serializeHash({ ...place, spec: sel(['coll:mr_eez'], ['all']) })).toBe('view=place&place=ONMS:FKNMS&coll=noaa_sanctuaries&pi=coll:mr_eez&ii=all&vocab=eov&depth=dive&method=names-pct&ind=erddap:dhw_5km:CRW_SST:mean')
   })
   it('round-trips, and leaves the defaults out', () => {
     expect(parseHash('#' + serializeHash(place))).toEqual(place)
@@ -167,16 +167,16 @@ describe('the Place view hash', () => {
   })
   it('a Place view without a place is the matrix, and an unknown method is no override', () => {
     expect(parseHash('#view=place').view).toBe('matrix')
-    expect(parseHash('#view=place&place=NMS:CINMS&method=anomaly').method).toBeNull()
-    expect(parseHash('#view=bogus&place=NMS:CINMS').view).toBe('matrix')
+    expect(parseHash('#view=place&place=ONMS:CINMS&method=anomaly').method).toBeNull()
+    expect(parseHash('#view=bogus&place=ONMS:CINMS').view).toBe('matrix')
   })
   it('the Matrix keys do not leak into a Place hash, nor the Place keys into a Matrix hash', () => {
     expect(serializeHash({ ...place, q: 'x', cell: { place: 'a:b', indicator: 'c:d' } })).toBe(serializeHash(place))
-    expect(serializeHash({ ...DEFAULT_STATE, place: 'NMS:FKNMS', method: 'values', ind: 'x:y' })).toBe('')
+    expect(serializeHash({ ...DEFAULT_STATE, place: 'ONMS:FKNMS', method: 'values', ind: 'x:y' })).toBe('')
   })
   it('placeHref carries the selection, the vocabulary, the detail level and the method into the place', () => {
-    expect(placeHref({ ...from, vocab: 'names' }, 'NMS:CINMS', 'places')).toBe('#view=place&place=NMS:CINMS&coll=places&vocab=names')
-    expect(placeHref({ ...from, depth: 'dive', method: 'values' }, 'NMS:CINMS', null, 'sdg:ER_MRN_MPA')).toBe('#view=place&place=NMS:CINMS&depth=dive&method=values&ind=sdg:ER_MRN_MPA')
+    expect(placeHref({ ...from, vocab: 'names' }, 'ONMS:CINMS', 'noaa_sanctuaries')).toBe('#view=place&place=ONMS:CINMS&coll=noaa_sanctuaries&vocab=names')
+    expect(placeHref({ ...from, depth: 'dive', method: 'values' }, 'ONMS:CINMS', null, 'sdg:ER_MRN_MPA')).toBe('#view=place&place=ONMS:CINMS&depth=dive&method=values&ind=sdg:ER_MRN_MPA')
     expect(placeHref({ ...from, spec: sel(['coll:mr_eez'], ['all'], [], ['sdg:x']), axes: 'places' }, 'MRGID:8371', 'mr_eez'))
       .toBe('#view=place&place=MRGID:8371&coll=mr_eez&pi=coll:mr_eez&ii=all&ix=sdg:x&axes=p')
   })
@@ -190,21 +190,22 @@ describe('the Place view hash', () => {
   })
   it('groupHref opens the Matrix on one place group, keeping the indicators, vocabulary and detail it is shown in', () => {
     expect(groupHref({ ...from, vocab: 'eov', depth: 'dive' }, 'mr_eez')).toBe('#pi=coll:mr_eez&vocab=eov&depth=dive')
-    expect(groupHref(from, 'places')).toBe('#')
-    expect(groupHref({ ...from, spec: sel(['coll:places'], ['all'], ['NMS:A']) }, 'set:political')).toBe('#pi=set:political&ii=all')
+    expect(groupHref(from, 'noaa_sanctuaries')).toBe('#')
+    expect(groupHref(from, 'places')).toBe('#')                  // a catalog that still calls the group `places`: the same default
+    expect(groupHref({ ...from, spec: sel(['coll:noaa_sanctuaries'], ['all'], ['ONMS:A']) }, 'set:political')).toBe('#pi=set:political&ii=all')
   })
   it('matrixHref with a cell reopens the drawer on it, from the state it came from or from a cold permalink', () => {
-    const cell = { place: 'NMS:CINMS', indicator: 'erddap:dhw_5km:CRW_SST:mean' }
+    const cell = { place: 'ONMS:CINMS', indicator: 'erddap:dhw_5km:CRW_SST:mean' }
     const came = st({ pi: ['coll:mr_eez'], axes: 'places' })
-    expect(matrixHref(came, { ...from, axes: 'places', spec: came.spec }, cell)).toBe('#pi=coll:mr_eez&cell=NMS:CINMS|erddap:dhw_5km:CRW_SST:mean&axes=p')
-    expect(matrixHref(null, from, cell)).toBe('#cell=NMS:CINMS|erddap:dhw_5km:CRW_SST:mean')
+    expect(matrixHref(came, { ...from, axes: 'places', spec: came.spec }, cell)).toBe('#pi=coll:mr_eez&cell=ONMS:CINMS|erddap:dhw_5km:CRW_SST:mean&axes=p')
+    expect(matrixHref(null, from, cell)).toBe('#cell=ONMS:CINMS|erddap:dhw_5km:CRW_SST:mean')
   })
 })
 
 describe('the Matrix edit keys (flip, show empty)', () => {
   it('writes the selection, then axes and empty, and round-trips them', () => {
-    const s = st({ pi: ['coll:noaa_nerrs'], px: ['NMS:TBNMS', 'NMS:LONMS'], ix: ['sdg:ER_MRN_MPA'], ii: ['*', 'erddap:dhw_5km:CRW_DHW:mean'], axes: 'places', showEmpty: true })
-    expect(serializeHash(s)).toBe('pi=coll:noaa_nerrs&px=NMS:TBNMS,NMS:LONMS&ii=*,erddap:dhw_5km:CRW_DHW:mean&ix=sdg:ER_MRN_MPA&axes=p&empty=1')
+    const s = st({ pi: ['coll:noaa_nerrs'], px: ['ONMS:TBNMS', 'ONMS:LONMS'], ix: ['sdg:ER_MRN_MPA'], ii: ['*', 'erddap:dhw_5km:CRW_DHW:mean'], axes: 'places', showEmpty: true })
+    expect(serializeHash(s)).toBe('pi=coll:noaa_nerrs&px=ONMS:TBNMS,ONMS:LONMS&ii=*,erddap:dhw_5km:CRW_DHW:mean&ix=sdg:ER_MRN_MPA&axes=p&empty=1')
     expect(parseHash('#' + serializeHash(s))).toEqual(s)
   })
   it('indicators in rows is the default and leaves axes out; an unknown axes value is the default', () => {
@@ -216,7 +217,7 @@ describe('the Matrix edit keys (flip, show empty)', () => {
   it('the old axes=t (the flipped matrix) reads as the default and is dropped on the next write', () => {
     const old = parseHash('#colls=places&axes=t&xp=NMS:TBNMS')
     expect(old.axes).toBe('indicators')
-    expect(serializeHash(old)).toBe('px=NMS:TBNMS')
+    expect(serializeHash(old)).toBe('px=ONMS:TBNMS')
   })
   it('empty=1 shows the indicators without values; it is absent by default and for any other value', () => {
     expect(parseHash('#empty=1').showEmpty).toBe(true)
@@ -227,12 +228,12 @@ describe('the Matrix edit keys (flip, show empty)', () => {
   it('axes and empty are shared: the Map, Report and Place views carry them', () => {
     expect(serializeHash(st({ view: 'map', ind: 'x:y', axes: 'places', showEmpty: true }))).toBe('view=map&ind=x:y&axes=p&empty=1')
     expect(serializeHash(st({ view: 'report', axes: 'places' }))).toBe('view=report&axes=p')
-    expect(serializeHash(st({ view: 'place', place: 'NMS:A', axes: 'places' }))).toBe('view=place&place=NMS:A&axes=p')
+    expect(serializeHash(st({ view: 'place', place: 'ONMS:A', axes: 'places' }))).toBe('view=place&place=ONMS:A&axes=p')
     expect(parseHash('#view=report&axes=p').axes).toBe('places')
   })
   it('the page and the unfolded series: written after the cell, read back; page 1 and none are left out', () => {
-    const s = st({ cell: { place: 'NMS:A', indicator: 'x:y' }, page: 3, unfold: ['obis-fish', 'obis-all'], ps: undefined } as Partial<ViewState>)
-    expect(serializeHash(s)).toBe('cell=NMS:A|x:y&page=3&unfold=obis-fish,obis-all')
+    const s = st({ cell: { place: 'ONMS:A', indicator: 'x:y' }, page: 3, unfold: ['obis-fish', 'obis-all'], ps: undefined } as Partial<ViewState>)
+    expect(serializeHash(s)).toBe('cell=ONMS:A|x:y&page=3&unfold=obis-fish,obis-all')
     expect(parseHash('#' + serializeHash(s))).toEqual(s)
     expect(serializeHash(st({ page: 1, unfold: [] }))).toBe('')
   })
@@ -250,10 +251,10 @@ describe('the Matrix edit keys (flip, show empty)', () => {
   it('the page and the unfolded series are the Matrix\'s: no other view reads or writes them', () => {
     expect(parseHash('#view=map&ind=x:y&page=2&unfold=a').page).toBe(1)
     expect(serializeHash({ ...st({ view: 'map', ind: 'x:y' }), page: 2, unfold: ['a'] })).toBe('view=map&ind=x:y')
-    expect(serializeHash({ ...st({ view: 'place', place: 'NMS:A' }), page: 2 })).toBe('view=place&place=NMS:A')
+    expect(serializeHash({ ...st({ view: 'place', place: 'ONMS:A' }), page: 2 })).toBe('view=place&place=ONMS:A')
   })
   it('the Matrix-only keys (q, cell) do not leak into a Place or a Map hash', () => {
-    expect(serializeHash({ ...st({ view: 'place', place: 'NMS:CINMS' }), q: 'x', cell: { place: 'a:b', indicator: 'c:d' } })).toBe('view=place&place=NMS:CINMS')
+    expect(serializeHash({ ...st({ view: 'place', place: 'ONMS:CINMS' }), q: 'x', cell: { place: 'a:b', indicator: 'c:d' } })).toBe('view=place&place=ONMS:CINMS')
     expect(serializeHash({ ...st({ view: 'map', ind: 'x:y' }), q: 'x' })).toBe('view=map&ind=x:y')
   })
 })
@@ -330,7 +331,7 @@ describe('the context a view switch carries', () => {
     expect(mapToMatrixHref(from, null, null)).toBe('#')
   })
   it('Place to Map opens the same selection and the indicator opened, with the place selected', () => {
-    expect(placeToMapHref(from, 'NMS:FKNMS', 'sdg:x')).toBe('#view=map&ind=sdg:x&place=NMS:FKNMS')
+    expect(placeToMapHref(from, 'ONMS:FKNMS', 'sdg:x')).toBe('#view=map&ind=sdg:x&place=ONMS:FKNMS')
     expect(placeToMapHref(eez, 'MRGID:8371', null)).toBe('#view=map&pi=coll:mr_eez&px=MRGID:1&ii=all&place=MRGID:8371')
   })
   it('carryOver gives another view\'s state this one\'s selection and shared keys, and keeps its own keys', () => {
@@ -348,13 +349,13 @@ describe('a place set in a link (set:<id>)', () => {
     expect(serializeHash(map)).toBe('view=map&ind=obis:species&pi=set:political&grain=decade')
     expect(parseHash('#view=map&ind=obis:species&pi=set:political&grain=decade')).toEqual(map)
     expect(mapHref({ ...from, spec: sel(['set:political']) }, 'obis:species')).toBe('#view=map&ind=obis:species&pi=set:political')
-    const matrix = st({ pi: ['set:political', 'coll:places'] })
-    expect(serializeHash(matrix)).toBe('pi=set:political,coll:places')
-    expect(parseHash('#pi=set:political,coll:places')).toEqual(matrix)
+    const matrix = st({ pi: ['set:political', 'coll:noaa_sanctuaries'] })
+    expect(serializeHash(matrix)).toBe('pi=set:political,coll:noaa_sanctuaries')
+    expect(parseHash('#pi=set:political,coll:noaa_sanctuaries')).toEqual(matrix)
   })
   it('regression: an old Map or Matrix link (a group by name) opens on that group and writes the new keys', () => {
     expect(serializeHash(parseHash('#view=map&ind=obis:species&coll=mr_eez&grain=decade'))).toBe('view=map&ind=obis:species&pi=coll:mr_eez&ii=*,obis:species&grain=decade')
-    expect(serializeHash(parseHash('#colls=places,mr_eez&vocab=eov'))).toBe('pi=coll:places,coll:mr_eez&vocab=eov')
+    expect(serializeHash(parseHash('#colls=places,mr_eez&vocab=eov'))).toBe('pi=coll:noaa_sanctuaries,coll:mr_eez&vocab=eov')
   })
 })
 
@@ -375,7 +376,7 @@ describe('the Map projection (proj)', () => {
   })
   it('is never written by the Matrix or the Place view', () => {
     expect(serializeHash({ ...DEFAULT_STATE, proj: 'globe' })).toBe('')
-    expect(serializeHash({ ...DEFAULT_STATE, view: 'place', place: 'NMS:CINMS', proj: 'globe' })).toBe('view=place&place=NMS:CINMS')
+    expect(serializeHash({ ...DEFAULT_STATE, view: 'place', place: 'ONMS:CINMS', proj: 'globe' })).toBe('view=place&place=ONMS:CINMS')
   })
 })
 
@@ -384,12 +385,12 @@ describe('t is shared by every view (one period for the Map, its layer and, from
     expect(serializeHash(st({ t: '2020' }))).toBe('t=2020')
     expect(serializeHash(st({ t: '2024-07', axes: 'places', vocab: 'eov' }))).toBe('vocab=eov&axes=p&t=2024-07')
     expect(serializeHash(st({ view: 'report', t: '2020' }))).toBe('view=report&t=2020')
-    expect(serializeHash(st({ view: 'place', place: 'NMS:A', t: '2020', ind: 'a:b' }))).toBe('view=place&place=NMS:A&t=2020&ind=a:b')
+    expect(serializeHash(st({ view: 'place', place: 'ONMS:A', t: '2020', ind: 'a:b' }))).toBe('view=place&place=ONMS:A&t=2020&ind=a:b')
     expect(serializeHash(st({ view: 'map', t: '2020' }))).toBe('view=map&t=2020')
   })
   it('is dropped when null, in every view', () => {
     for (const view of ['matrix', 'map', 'report'] as const) expect(serializeHash(st({ view, t: null }))).not.toContain('t=')
-    expect(serializeHash(st({ view: 'place', place: 'NMS:A', t: null }))).toBe('view=place&place=NMS:A')
+    expect(serializeHash(st({ view: 'place', place: 'ONMS:A', t: null }))).toBe('view=place&place=ONMS:A')
   })
   it('round-trips outside the Map, and a malformed period is still dropped', () => {
     expect(parseHash('#t=2024-07').t).toBe('2024-07')
@@ -398,9 +399,9 @@ describe('t is shared by every view (one period for the Map, its layer and, from
   })
   it('survives a switch of views: Map to Matrix, Matrix to Map, the Place view and carryOver', () => {
     const at = { ...from, t: '2024-07' }
-    expect(mapToMatrixHref(at, 'sdg:x', 'NMS:A')).toBe('#cell=NMS:A|sdg:x&t=2024-07')
+    expect(mapToMatrixHref(at, 'sdg:x', 'ONMS:A')).toBe('#cell=ONMS:A|sdg:x&t=2024-07')
     expect(matrixToMapHref(at, null)).toBe('#view=map&t=2024-07')
-    expect(placeHref(at, 'NMS:A')).toBe('#view=place&place=NMS:A&t=2024-07')
+    expect(placeHref(at, 'ONMS:A')).toBe('#view=place&place=ONMS:A&t=2024-07')
     expect(serializeHash(carryOver(st({ view: 'map', ind: 'a:b', t: '2010' }), { ...from, t: '2024' }))).toBe('view=map&ind=a:b&t=2024')
     expect(serializeHash(carryOver(st({ view: 'map', ind: 'a:b', t: '2010' }), from))).toBe('view=map&ind=a:b')
   })
@@ -457,10 +458,10 @@ describe('the compare mode: t2 (shared like t) and anom=1 (the Map\'s)', () => {
   it('t2 is written in every view and carried by a switch of views, as t is; anom is the Map\'s alone', () => {
     expect(serializeHash(st({ t: '2024', t2: '2016' }))).toBe('t=2024&t2=2016')
     expect(serializeHash(st({ view: 'report', t2: '2016' }))).toBe('view=report&t2=2016')
-    expect(serializeHash(st({ view: 'place', place: 'NMS:A', t2: '2016', anom: true }))).toBe('view=place&place=NMS:A&t2=2016')
+    expect(serializeHash(st({ view: 'place', place: 'ONMS:A', t2: '2016', anom: true }))).toBe('view=place&place=ONMS:A&t2=2016')
     const at = { ...from, t: '2024-07', t2: '2016-07' }
     expect(mapToMatrixHref(at, null, null)).toBe('#t=2024-07&t2=2016-07')
-    expect(placeHref(at, 'NMS:A')).toBe('#view=place&place=NMS:A&t=2024-07&t2=2016-07')
+    expect(placeHref(at, 'ONMS:A')).toBe('#view=place&place=ONMS:A&t=2024-07&t2=2016-07')
     expect(matrixToMapHref(at, null)).toBe('#view=map&t=2024-07&t2=2016-07')
     expect(serializeHash(carryOver(st({ view: 'map', t2: '2010' }), from))).toBe('view=map')
   })
@@ -534,6 +535,67 @@ describe('the Map\'s basemap: bm=carto (CARTO\'s own style; absent = the GEBCO t
     expect(parseHash('#view=map&bm=gebco').bm).toBeNull()
     expect(serializeHash(parseHash('#view=map&bm=osm'))).toBe('view=map')
     expect(parseHash('#bm=carto').bm).toBeNull()
-    expect(serializeHash(st({ view: 'place', place: 'NMS:A', bm: 'carto' }))).toBe('view=place&place=NMS:A')
+    expect(serializeHash(st({ view: 'place', place: 'ONMS:A', bm: 'carto' }))).toBe('view=place&place=ONMS:A')
+  })
+})
+
+// the one sanctuary collection (2026-12-19): `places` / `NMS:<CODE>` became `noaa_sanctuaries` / `ONMS:<CODE>`. every key of
+// the hash that carries a place id or a collection slug is read in its canonical form, one test per key
+describe('an old name in a hash is read as the place or collection it is now', () => {
+  it('place: #view=place&place=NMS:FKNMS opens ONMS:FKNMS, and the next write says so', () => {
+    const s = parseHash('#view=place&place=NMS:FKNMS')
+    expect([s.view, s.place]).toEqual(['place', 'ONMS:FKNMS'])
+    expect(serializeHash(s)).toBe('view=place&place=ONMS:FKNMS')
+    expect(parseHash('#view=map&ind=a:b&place=NMS:CINMS').place).toBe('ONMS:CINMS')         // the Map's selected place
+  })
+  it('coll: the Place view\'s group, places, is noaa_sanctuaries', () => {
+    const s = parseHash('#view=place&place=NMS:FKNMS&coll=places&ind=erddap:dhw_5km:CRW_SST:mean')
+    expect([s.place, s.coll]).toEqual(['ONMS:FKNMS', 'noaa_sanctuaries'])
+    expect(serializeHash(s)).toBe('view=place&place=ONMS:FKNMS&coll=noaa_sanctuaries&ind=erddap:dhw_5km:CRW_SST:mean')
+  })
+  it('cell: the open drawer\'s place', () => {
+    const s = parseHash('#cell=NMS:FKNMS|erddap:dhw_5km:CRW_SST:mean')
+    expect(s.cell).toEqual({ place: 'ONMS:FKNMS', indicator: 'erddap:dhw_5km:CRW_SST:mean' })
+    expect(serializeHash(s)).toBe('cell=ONMS:FKNMS|erddap:dhw_5km:CRW_SST:mean')
+  })
+  it('pi: coll:places is the default selection (written as nothing); an id is its new id', () => {
+    expect(parseHash('#pi=coll:places')).toEqual(DEFAULT_STATE)
+    expect(serializeHash(parseHash('#pi=coll:places'))).toBe('')
+    expect(parseHash('#pi=coll:places,NMS:CINMS,coll:mr_eez').spec.places.include).toEqual(['coll:noaa_sanctuaries', 'ONMS:CINMS', 'coll:mr_eez'])
+    expect(serializeHash(parseHash('#view=report&pi=NMS:CINMS'))).toBe('view=report&pi=ONMS:CINMS')
+  })
+  it('px: an excluded place by its old id stays excluded', () => {
+    const s = parseHash('#px=NMS:TBNMS,NMS:LONMS')
+    expect(s.spec.places).toEqual({ include: ['coll:noaa_sanctuaries'], exclude: ['ONMS:TBNMS', 'ONMS:LONMS'], context: false })
+    expect(serializeHash(s)).toBe('px=ONMS:TBNMS,ONMS:LONMS')
+  })
+  it('colls and xp (the Matrix\'s keys before the shared selection): colls=places is the default, xp an exclusion', () => {
+    expect(parseHash('#colls=places')).toEqual(DEFAULT_STATE)
+    const s = parseHash('#colls=places,noaa_nerrs&xp=NMS:TBNMS')
+    expect(s.spec.places).toEqual({ include: ['coll:noaa_sanctuaries', 'coll:noaa_nerrs'], exclude: ['ONMS:TBNMS'], context: false })
+    expect(serializeHash(s)).toBe('pi=coll:noaa_sanctuaries,coll:noaa_nerrs&px=ONMS:TBNMS')
+  })
+  it('coll of an old Map link: coll=places is the sanctuaries', () => {
+    const s = parseHash('#view=map&ind=erddap:dhw_5km:CRW_SST:mean&coll=places&place=NMS:CINMS')
+    expect([s.spec.places.include, s.place, s.coll]).toEqual([['coll:noaa_sanctuaries'], 'ONMS:CINMS', null])
+    expect(serializeHash(s)).toBe('view=map&ind=erddap:dhw_5km:CRW_SST:mean&ii=*,erddap:dhw_5km:CRW_SST:mean&place=ONMS:CINMS')
+  })
+  it('po: a custom order\'s group and place entries', () => {
+    const s = parseHash('#ps=custom&po=g:places,g:mr_eez,NMS:FKNMS,NMS:CINMS,MRGID:1')
+    expect(s.spec.order.places.custom).toEqual(['g:noaa_sanctuaries', 'g:mr_eez', 'ONMS:FKNMS', 'ONMS:CINMS', 'MRGID:1'])
+    expect(serializeHash(s)).toBe('ps=custom&po=g:noaa_sanctuaries,g:mr_eez,ONMS:FKNMS,ONMS:CINMS,MRGID:1')
+  })
+  it('a state that holds an old name (a catalog from before the cut, names.ts) is written canonical all the same', () => {
+    const s = st({ view: 'place', place: 'NMS:FKNMS', coll: 'places', pi: ['coll:places', 'NMS:CINMS'], px: ['NMS:TBNMS'] })
+    expect(serializeHash(s)).toBe('view=place&place=ONMS:FKNMS&coll=noaa_sanctuaries&pi=coll:noaa_sanctuaries,ONMS:CINMS&px=ONMS:TBNMS')
+    expect(serializeHash(st({ cell: { place: 'NMS:FKNMS', indicator: 'a:b' } }))).toBe('cell=ONMS:FKNMS|a:b')
+    expect(placeHref(from, 'NMS:FKNMS', 'places')).toBe('#view=place&place=ONMS:FKNMS&coll=noaa_sanctuaries')
+    expect(mapToMatrixHref(from, 'a:b', 'NMS:FKNMS')).toBe('#cell=ONMS:FKNMS|a:b')
+  })
+  it('the retired long ids of the collection\'s first version and every other id are left as they are', () => {
+    const long = 'ONMS:florida-keys-national-marine-sanctuary'
+    expect(parseHash(`#view=place&place=${long}&coll=noaa_sanctuaries`).place).toBe(long)
+    expect(parseHash('#view=place&place=MRGID:8371&coll=mr_eez')).toMatchObject({ place: 'MRGID:8371', coll: 'mr_eez' })
+    expect(parseHash('#cell=NERRS:WEL|sdg:x').cell?.place).toBe('NERRS:WEL')
   })
 })
