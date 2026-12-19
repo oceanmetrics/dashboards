@@ -459,7 +459,9 @@ check(await page.evaluate(() => [...document.querySelectorAll('nav.views a')].ev
 
 // ---- build week 2: `l` (erddap-places' lens key) turns the Map's compare mode on and off; Help ▾ → Keyboard shortcuts lists it ----
 await page.goto('about:blank')
-await page.goto(`${URL_BASE}${Q}#view=map&ind=erddap:dhw_5km:CRW_SST:mean&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst`, { waitUntil: 'networkidle0' })
+// the step waits on the app (the map's own state), never on the network going quiet: the layer is sliced from a remote ERDDAP,
+// and while that server was out the page never went idle and this script timed out here (audit 2026-12-19, IND-17)
+await page.goto(`${URL_BASE}${Q}#view=map&ind=erddap:dhw_5km:CRW_SST:mean&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst`, { waitUntil: 'domcontentloaded' })
 await page.waitForSelector('.map[data-state]', { timeout: 60000 })
 await page.evaluate(() => document.activeElement?.blur())
 await page.keyboard.press('l')
@@ -491,7 +493,8 @@ await page.waitForSelector('.map[data-state]', { timeout: 60000 })
 await page.keyboard.press('l')
 check(await page.evaluate(() => document.activeElement?.tagName === 'SELECT' && /Layer under the map/.test(document.activeElement?.closest('.group')?.textContent ?? '')), 'l without a layer: focus on the "Layer under the map" select')
 // the Keyboard list
-await page.evaluate(() => document.querySelector('header .mbon-menu button')?.click())
+// the Help menu sits in the shared bar's slot (<om-nav>, Ocean Metrics) or in the kit Header (MBON)
+await page.evaluate(() => document.querySelector('om-nav .mbon-menu button, header .mbon-menu button')?.click())
 const kb = await page.waitForFunction(() => [...document.querySelectorAll('.mbon-menu .panel button')].find(b => /Keyboard/.test(b.textContent ?? '')), { timeout: 5000 }).then(() => true, () => false)
 check(kb, 'Help ▾ has "Keyboard shortcuts"')
 if (kb) {
