@@ -662,6 +662,95 @@ def test_regression_the_sanctuaries_are_in_the_catalog_once_when_only_some_units
   assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:FKNMS", TEMP) == pytest.approx(legacy_year() + 4.0)
 
 
+# the pending units of a rebuilt collection: the Item of the place's earlier id is read from the store ----
+def relink(base, pending, keep=lambda href: "_ONMS-" in href):
+  """the collection as om-extract stats-collection rebuilds it from the engine's units (`ONMS:` ids): the Items `keep`
+  takes stay linked, every other Item stays in the store with no link, and `pending` (dataset, variable, place) are
+  the units with no Item yet"""
+  path = Path(base)
+  coll = json.loads(path.read_text())
+  coll["links"] = [lk for lk in coll["links"] if keep(lk["href"])]
+  coll["erddap-places:pending"] = [{"id": f"{ds}_{var}_{pid.replace(':', '-')}", "dataset_id": ds, "variable": var, "place_id": pid}
+                                   for ds, var, pid in pending]
+  path.write_text(json.dumps(coll))
+
+
+def test_earlier_place_ids_are_the_inverse_of_the_packages_alias():
+  assert ep.earlier_place_ids("ONMS:CINMS") == ["NMS:CINMS"]
+  assert [canonical_place_id(i) for i in ep.earlier_place_ids("ONMS:CINMS")] == ["ONMS:CINMS"]
+  for never_renamed in ("NMS:CINMS", "MRGID:8371", "NERRS:WEL", "ONMS", "ONMS:"):
+    assert ep.earlier_place_ids(never_renamed) == []
+
+
+def test_earlier_items_are_the_items_of_the_pending_units_earlier_ids():
+  coll = {"erddap-places:pending": [
+    {"id": "cmems_phy_thetao_ONMS-CINMS", "dataset_id": "cmems_phy", "variable": "thetao", "place_id": "ONMS:CINMS"},
+    {"id": "ds_v_MRGID-1", "dataset_id": "ds", "variable": "v", "place_id": "MRGID:1"}]}                  # never renamed
+  assert ep.earlier_items(coll) == {"items/cmems_phy_thetao_NMS-CINMS.json": "cmems_phy/thetao/ONMS:CINMS"}
+  assert ep.earlier_items({}) == {} and ep.earlier_items({"erddap-places:pending": []}) == {}
+  with pytest.raises(ValueError, match="not an item path under the stats folder"):
+    ep.earlier_items({"erddap-places:pending": [{"dataset_id": "../x", "variable": "v", "place_id": "ONMS:A"}]})
+
+
+def test_read_json_if_there_is_none_for_a_missing_file_and_raises_for_any_other_failure(tmp_path):
+  f = ep.Fetcher(tmp_path / "cache")
+  assert ep.read_json_if_there(f, str(tmp_path / "nothing.json")) is None
+  (tmp_path / "x.json").write_text('{"a": 1}')
+  assert ep.read_json_if_there(f, str(tmp_path / "x.json")) == {"a": 1}
+
+  class Answers:
+    def __init__(self, status):
+      self.status = status
+
+    def read_json(self, loc):
+      raise RuntimeError(f"cannot fetch {loc}: {self.status} for url: {loc}")
+
+  assert ep.read_json_if_there(Answers("404 Client Error: Not Found"), "https://h/items/a.json") is None
+  assert ep.read_json_if_there(Answers("403 Client Error: Forbidden"), "https://h/items/a.json") is None
+  with pytest.raises(RuntimeError, match="503 Server Error"):                    # there, perhaps: never taken for absent
+    ep.read_json_if_there(Answers("503 Server Error: Service Unavailable"), "https://h/items/ds_404_x.json")
+
+
+def test_regression_a_pending_unit_keeps_its_series_in_the_catalog_from_the_item_of_the_earlier_id(tmp_path):
+  # 2026-12-19: om-extract stats-collection links the Items of the engine's units alone, and those are ONMS: ids now.
+  # after its first rebuild the unit that was re-keyed is linked, the units not recomputed are pending, and the NMS:
+  # Items, still in the store, are linked no more: read from the links alone, their series left the catalog
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), temp("NMS:CINMS"), temp("NMS:FKNMS", 10.0)],
+                   index={**AFTER, "ONMS:MBNMS": ["noaa_sanctuaries"]})
+  relink(base, pending=[("cmems_phy", "thetao", "ONMS:CINMS"), ("cmems_phy", "thetao", "ONMS:FKNMS"), ("cmems_phy", "thetao", "ONMS:MBNMS")])
+  assert [lk["href"] for lk in json.loads(Path(base).read_text())["links"]] == ["./items/dhw_5km_CRW_SST_ONMS-CINMS.json"]
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["carried"] == ["cmems_phy/thetao/NMS:CINMS", "cmems_phy/thetao/NMS:FKNMS"] and summary["items"] == 3
+  assert summary["pending"] == ["cmems_phy/thetao/ONMS:MBNMS"]                   # no Item of either id: nothing to read
+  assert sorted((f["indicator"], f["coll"], f["places"]) for f in summary["files"]) == [
+    (TEMP, "noaa_sanctuaries", 2), (SST, "noaa_sanctuaries", 1)]
+  assert summary["places"] == ["ONMS:CINMS", "ONMS:FKNMS"] and summary["retired"] == [] and summary["superseded"] == []
+  _, prov = values(tmp_path, TEMP, "noaa_sanctuaries")
+  assert [Path(x["href"]).name for x in prov["sources"]] == ["cmems_phy_thetao_NMS-CINMS.json", "cmems_phy_thetao_NMS-FKNMS.json"]
+  assert prov["method"].endswith(OUTLINE_NOTES["ONMS:FKNMS"]) and "ONMS:CINMS (as NMS:CINMS in places)" in prov["method"]
+  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:FKNMS", TEMP) == pytest.approx(legacy_year() + 10.0)
+
+
+def test_a_pending_unit_whose_earlier_item_is_linked_is_read_once_and_only_limits_the_pending_too(tmp_path):
+  base = make_tree(tmp_path / "pub", [temp("NMS:CINMS"), sst("NMS:CINMS")], index=AFTER)
+  relink(base, pending=[("cmems_phy", "thetao", "ONMS:CINMS"), ("dhw_5km", "CRW_SST", "ONMS:CINMS"), ("dhw_5km", "CRW_SST", "ONMS:FKNMS")],
+         keep=lambda href: "thetao" in href)                                     # the collection still links one of the two
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["items"] == 2 and summary["carried"] == ["cmems_phy/thetao/NMS:CINMS", "dhw_5km/CRW_SST/NMS:CINMS"]
+  assert summary["pending"] == ["dhw_5km/CRW_SST/ONMS:FKNMS"]
+  only = ep.run(tmp_path / "one", base=base, cache=tmp_path / "cache", only=["cmems_phy/thetao"])
+  assert only["items"] == 1 and only["carried"] == ["cmems_phy/thetao/NMS:CINMS"] and only["pending"] == []
+
+
+def test_a_collection_with_nothing_pending_reads_its_links_alone(tmp_path):
+  # an Item in the store that the collection neither links nor lists as pending is not looked for
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), temp("NMS:CINMS")], index=AFTER)
+  relink(base, pending=[])
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["items"] == 1 and summary["carried"] == [] and summary["pending"] == []
+  assert [f["indicator"] for f in summary["files"]] == [SST]
+
+
 def test_published_items_point_one_level_too_high_and_the_documented_path_is_used(tmp_path):
   # regression: the published item hrefs are ../../<dataset>/<variable>/<place>.parquet, which leaves stats/
   base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")], href="../../{dataset}/{variable}/{place}.parquet")

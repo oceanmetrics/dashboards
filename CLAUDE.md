@@ -73,7 +73,9 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   `mergeRenamed`, `inFeedNames`), the adapters (`unit_names()` in `adapters/erddap_places.py`, decided per unit (dataset, variable, place), never per place:
   a legacy Item with a canonical twin is `superseded`; one without, of a place the gazetteer index holds as `ONMS:<CODE>`, is
   `carried`: read AS that place, rows written `ONMS:<CODE>` under `noaa_sanctuaries`, its own Item in `sources` and one sentence in
-  `method`; under `places` only while the index does not hold the canonical place; the Copernicus producer's entries by the same
+  `method`; under `places` only while the index does not hold the canonical place; a unit the stats collection lists as
+  `erddap-places:pending` (om-extract `stats-collection` links the Items of the engine's `ONMS:` units alone) is read from the Item of
+  the place's earlier id where the store still holds it, `earlier_items()`; the Copernicus producer's entries by the same
   function; OBIS merges a release's two collections into one file) and the request triage (`canonical_place`). **A sanctuary is in
   the catalog once, under one id**, whichever of its units are re-keyed: the manifest refuses values that hold a place under both ids
   (`places_under_two_ids()`). A place whose outline changed since its values were computed (Florida Keys) has one sentence in
