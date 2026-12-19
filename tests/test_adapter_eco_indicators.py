@@ -12,6 +12,7 @@ import requests
 
 from om_indicators import contract as c
 from om_indicators.adapters import eco_indicators as eco
+from om_indicators.outlines import OUTLINE_NOTES
 
 D = dt.date
 SHA = "0dbf817bfc54c644315e1f4ba97d4d43498f5527"
@@ -54,14 +55,14 @@ def year_of_means(nms, dataset, var, year, base, skip=()):
 
 # places ----
 def test_codes_map_to_gazetteer_ids_and_cpnms_is_chumash_heritage():
-  assert eco.place_id("CINMS") == "NMS:CINMS"
-  assert eco.place_id("CPNMS") == "NMS:CHNMS"      # "Chumash Proposed Action" in eco-indicators' sanctuaries.geojson
-  assert eco.place_id("NMSAS") == "NMS:NMSAS"
+  assert eco.place_id("CINMS") == "ONMS:CINMS"
+  assert eco.place_id("CPNMS") == "ONMS:CHNMS"      # "Chumash Proposed Action" in eco-indicators' sanctuaries.geojson
+  assert eco.place_id("NMSAS") == "ONMS:NMSAS"
 
 
 def test_monterey_bay_sub_areas_are_dropped():
   assert eco.place_id("MBNMS-david") is None and eco.place_id("MBNMS-main") is None
-  assert eco.place_id("MBNMS") == "NMS:MBNMS"
+  assert eco.place_id("MBNMS") == "ONMS:MBNMS"
 
 
 def test_an_unknown_code_raises_rather_than_vanish():
@@ -70,7 +71,7 @@ def test_an_unknown_code_raises_rather_than_vanish():
 
 
 def test_place_mapping_constants_are_consistent():
-  assert all(v.startswith("NMS:") for v in eco.PLACE_IDS.values())
+  assert all(v.startswith("ONMS:") for v in eco.PLACE_IDS.values())
   assert len(set(eco.PLACE_IDS.values())) == len(eco.PLACE_IDS)
   assert not set(eco.PLACE_IDS) & eco.DROPPED
   assert len(eco.PLACE_IDS) == 13
@@ -116,18 +117,18 @@ def test_a_timestamp_inside_a_month_is_that_months_first_day():
 def test_month_rows_are_the_monthly_mean_with_n_one_and_the_spatial_sd():
   mean = {D(2020, 1, 1): 10.0, D(2020, 2, 1): None, D(2020, 3, 1): 12.0}
   sd = {D(2020, 1, 1): 0.5, D(2020, 2, 1): 0.6, D(2020, 3, 1): None}
-  assert eco.month_rows("NMS:A", THETAO, "degrees_C", mean, sd) == [
-    {"place_id": "NMS:A", "coll": "places", "indicator": THETAO, "time_grain": "month", "time": D(2020, 1, 1), "class": None,
+  assert eco.month_rows("ONMS:A", THETAO, "degrees_C", mean, sd) == [
+    {"place_id": "ONMS:A", "coll": "noaa_sanctuaries", "indicator": THETAO, "time_grain": "month", "time": D(2020, 1, 1), "class": None,
      "value": 10.0, "n": 1.0, "unit": "degrees_C", "sd": 0.5},
-    {"place_id": "NMS:A", "coll": "places", "indicator": THETAO, "time_grain": "month", "time": D(2020, 3, 1), "class": None,
+    {"place_id": "ONMS:A", "coll": "noaa_sanctuaries", "indicator": THETAO, "time_grain": "month", "time": D(2020, 3, 1), "class": None,
      "value": 12.0, "n": 1.0, "unit": "degrees_C", "sd": None}]       # a month without a mean has no row
 
 
 def test_year_rows_need_all_12_months_and_average_the_monthly_means():
   m = {D(2020, k, 1): float(k) for k in range(1, 13)} | {D(2021, k, 1): 1.0 for k in range(1, 12)}
-  months = eco.month_rows("NMS:A", THETAO, "degrees_C", m, {})
-  assert eco.year_rows("NMS:A", THETAO, "degrees_C", months) == [
-    {"place_id": "NMS:A", "coll": "places", "indicator": THETAO, "time_grain": "year", "time": D(2020, 1, 1), "class": None,
+  months = eco.month_rows("ONMS:A", THETAO, "degrees_C", m, {})
+  assert eco.year_rows("ONMS:A", THETAO, "degrees_C", months) == [
+    {"place_id": "ONMS:A", "coll": "noaa_sanctuaries", "indicator": THETAO, "time_grain": "year", "time": D(2020, 1, 1), "class": None,
      "value": 6.5, "n": 12.0, "unit": "degrees_C", "sd": None}]       # 2021 has 11 months: no row
 
 
@@ -209,9 +210,9 @@ def make_raw(tmp_path, rows, variables=None):
   return raw
 
 
-def make_index(tmp_path, ids=("NMS:CINMS", "NMS:CHNMS", "NMS:MBNMS")):
+def make_index(tmp_path, ids=("ONMS:CINMS", "ONMS:CHNMS", "ONMS:MBNMS"), coll="noaa_sanctuaries"):
   p = tmp_path / "places_index.parquet"
-  pq.write_table(pa.table({"place_id": list(ids), "collection": ["places"] * len(ids)}), p)
+  pq.write_table(pa.table({"place_id": list(ids), "collection": [coll] * len(ids)}), p)
   return p
 
 
@@ -235,12 +236,12 @@ def test_run_writes_exact_rows_for_kept_places_and_variables(tmp_path):
               index=make_index(tmp_path), resolve=resolver)
   assert [f["indicator"] for f in s["files"]] == [THETAO, f"cmems:{PLK}:CHL:mean"]       # no myint, no uncertainty, no flags
   assert s["ref"] == SHA and s["commit_date"] == "2026-04-18T15:55:40Z"
-  table, _ = c.read_values(c.values_path(tmp_path / "out", THETAO, "places"))
+  table, _ = c.read_values(c.values_path(tmp_path / "out", THETAO, "noaa_sanctuaries"))
   rows = table.to_pylist()
-  assert sorted({r["place_id"] for r in rows}) == ["NMS:CHNMS", "NMS:CINMS"]              # CPNMS -> CHNMS; sub-areas dropped
-  chnms = [r for r in rows if r["place_id"] == "NMS:CHNMS"]
+  assert sorted({r["place_id"] for r in rows}) == ["ONMS:CHNMS", "ONMS:CINMS"]              # CPNMS -> CHNMS; sub-areas dropped
+  chnms = [r for r in rows if r["place_id"] == "ONMS:CHNMS"]
   assert len(chnms) == 13 and chnms[0]["time_grain"] == "year"
-  assert chnms[0] == {"place_id": "NMS:CHNMS", "coll": "places", "indicator": THETAO, "time_grain": "year",
+  assert chnms[0] == {"place_id": "ONMS:CHNMS", "coll": "noaa_sanctuaries", "indicator": THETAO, "time_grain": "year",
                       "time": D(2000, 1, 1), "class": None, "value": pytest.approx(14.0 + 0.065), "n": 12.0,
                       "unit": "degrees_C", "sd": None}
   jan = chnms[1]
@@ -252,7 +253,7 @@ def test_run_provenance_pins_the_commit_and_checksums_every_source(tmp_path):
   raw = make_raw(tmp_path, fixture_rows())
   eco.run(tmp_path / "out", cache=tmp_path / "cache", raw=str(raw), index=make_index(tmp_path), resolve=resolver)
   assert c.validate_tree(tmp_path / "out") == {}
-  _, p = c.read_values(c.values_path(tmp_path / "out", THETAO, "places"))
+  _, p = c.read_values(c.values_path(tmp_path / "out", THETAO, "noaa_sanctuaries"))
   assert p["producer"] == {"name": "noaa-onms/eco-indicators", "url": "https://github.com/noaa-onms/eco-indicators", "version": SHA}
   assert [s["href"] for s in p["sources"]] == [str(raw / SHA / "data" / "copernicus.csv"),
                                                str(raw / SHA / "data" / "copernicus_variables.csv")]
@@ -261,15 +262,53 @@ def test_run_provenance_pins_the_commit_and_checksums_every_source(tmp_path):
   assert p["source_version"] == "noaa-onms/eco-indicators 0dbf817, 2026-04-18"
   assert p["dataset"]["id"] == "GLOBAL_MULTIYEAR_PHY_001_030" and p["dataset"]["license"] == "other"
   assert "https://marine.copernicus.eu/user-corner/service-commitments-and-licence" in p["method"]
-  assert "sanctuaries.rds" in p["method"] and "NMS:CHNMS" in p["method"]
+  assert "sanctuaries.rds" in p["method"] and "ONMS:CHNMS" in p["method"]
   assert p["license"] == "CC-BY-4.0" and p["code"]["adapter"] == "om_indicators.adapters.eco_indicators"
 
 
 def test_run_refuses_a_place_the_gazetteer_does_not_have(tmp_path):
-  with pytest.raises(ValueError, match=r"place_id 'NMS:CHNMS' resolves to 0 rows"):
+  with pytest.raises(ValueError, match=r"place_id 'ONMS:CHNMS' resolves to 0 rows"):
     eco.run(tmp_path / "out", cache=tmp_path / "cache", raw=str(make_raw(tmp_path, fixture_rows())),
-            index=make_index(tmp_path, ids=("NMS:CINMS",)), resolve=resolver)
+            index=make_index(tmp_path, ids=("ONMS:CINMS",)), resolve=resolver)
   assert not (tmp_path / "out").exists()
+
+
+def test_regression_the_sanctuaries_are_written_as_noaa_sanctuaries_and_onms_ids(tmp_path):
+  # the one sanctuary collection (2026-12-19): never `places` / `NMS:<CODE>` again
+  assert eco.COLL == "noaa_sanctuaries"
+  s = eco.run(tmp_path / "out", cache=tmp_path / "cache", raw=str(make_raw(tmp_path, fixture_rows())),
+              index=make_index(tmp_path), resolve=resolver)
+  assert {f["coll"] for f in s["files"]} == {"noaa_sanctuaries"}
+  assert not c.values_path(tmp_path / "out", THETAO, "places").exists()
+  rows = c.read_values(c.values_path(tmp_path / "out", THETAO, "noaa_sanctuaries"))[0].to_pylist()
+  assert {r["coll"] for r in rows} == {"noaa_sanctuaries"} and all(r["place_id"].startswith("ONMS:") for r in rows)
+
+
+def test_an_index_that_holds_the_sanctuaries_only_as_places_is_refused(tmp_path):
+  # the gazetteer's cut comes first: with an index of the legacy collection alone nothing is written under a new id
+  with pytest.raises(ValueError, match=r"place_id 'ONMS:CHNMS' resolves to 0 rows"):
+    eco.run(tmp_path / "out", cache=tmp_path / "cache", raw=str(make_raw(tmp_path, fixture_rows())),
+            index=make_index(tmp_path, ids=("NMS:CINMS", "NMS:CHNMS"), coll="places"), resolve=resolver)
+  assert not (tmp_path / "out").exists()
+
+
+# outlines ----
+def test_a_file_that_holds_florida_keys_says_its_values_are_of_the_older_outline(tmp_path):
+  rows = fixture_rows() + year_of_means("FKNMS", PHY, "thetao_depth=0.49402499", 2000, 25.0)
+  eco.run(tmp_path / "out", cache=tmp_path / "cache", raw=str(make_raw(tmp_path, rows)),
+          index=make_index(tmp_path, ids=("ONMS:CINMS", "ONMS:CHNMS", "ONMS:FKNMS")), resolve=resolver)
+  _, p = c.read_values(c.values_path(tmp_path / "out", THETAO, "noaa_sanctuaries"))
+  assert p["method"] == eco.METHOD + ". " + OUTLINE_NOTES["ONMS:FKNMS"]      # its own sentence, after the method's last
+  # the chlorophyll file of the same run holds only Channel Islands: no sentence
+  _, q = c.read_values(c.values_path(tmp_path / "out", f"cmems:{PLK}:CHL:mean", "noaa_sanctuaries"))
+  assert q["method"] == eco.METHOD
+
+
+def test_a_file_without_florida_keys_keeps_the_method_as_it_is(tmp_path):
+  eco.run(tmp_path / "out", cache=tmp_path / "cache", raw=str(make_raw(tmp_path, fixture_rows())),
+          index=make_index(tmp_path), resolve=resolver)
+  _, p = c.read_values(c.values_path(tmp_path / "out", THETAO, "noaa_sanctuaries"))
+  assert p["method"] == eco.METHOD and "outline" not in p["method"]
 
 
 def test_the_cache_is_keyed_by_the_commit_and_reused(tmp_path):
@@ -310,7 +349,7 @@ def test_published_products_match_their_dois_and_titles(tmp_path):
 def test_year_rows_have_no_sd_and_month_rows_carry_the_spatial_sd_in_the_core_column(tmp_path):
   raw = make_raw(tmp_path, fixture_rows())
   eco.run(tmp_path / "out", cache=tmp_path / "cache", raw=str(raw), index=make_index(tmp_path), resolve=resolver)
-  t, p = c.read_values(c.values_path(tmp_path / "out", THETAO, "places"))
+  t, p = c.read_values(c.values_path(tmp_path / "out", THETAO, "noaa_sanctuaries"))
   assert "x_sd" not in t.schema.names and t.schema.names.index("sd") == t.schema.names.index("n") + 1
   rows = t.to_pylist()
   assert {r["sd"] for r in rows if r["time_grain"] == "year"} == {None}

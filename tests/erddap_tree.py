@@ -37,16 +37,26 @@ def categorical_table(rows: list[tuple[dt.date, int, float]]) -> pa.Table:
                    "frac_area": pa.array([f for _, _, f in rows], pa.float64())})
 
 
+def own_coll(place: str) -> str | None:
+  """the collection an Item of `place` names in `gazetteer:collection` when the test gives none: a sanctuary of the
+  one sanctuary collection (`ONMS:<CODE>`) names `noaa_sanctuaries`, as the engine writes it; any other id names
+  nothing, as the Items written before 2026-10-20 did (the adapter reads those as the legacy `places`)."""
+  return "noaa_sanctuaries" if place.startswith("ONMS:") else None
+
+
 def entry(dataset: str, variable: str, place: str, table: pa.Table, categorical: bool = False,
-          status: str | None = "complete", link_status: str | None = "complete", **kw) -> dict:
+          status: str | None = "complete", link_status: str | None = "complete", coll: str | None = "", **kw) -> dict:
+  """one Item and its stats file. `coll` is the Item's `gazetteer:collection`: None writes none, the default is
+  `own_coll(place)`."""
   return {"dataset": dataset, "variable": variable, "place": place, "table": table, "categorical": categorical,
-          "status": status, "link_status": link_status, **kw}
+          "status": status, "link_status": link_status, "coll": own_coll(place) if coll == "" else coll, **kw}
 
 
 def make_tree(root: Path, entries: list[dict], index: dict[str, list[str]] | None = None,
               href: str = "../{dataset}/{variable}/{place}.parquet") -> str:
   """write the tree and return the path of stats/collection.json. `index` maps place_id -> the collections it is in
-  (default: every entry's place in 'places'); `href` is the data asset href template."""
+  (default: every entry's place in its Item's collection, 'places' for an Item that names none); `href` is the data
+  asset href template."""
   g = Path(root) / "gazetteer"
   stats = g / "stats"
   links, datasets = [], {}
@@ -62,6 +72,8 @@ def make_tree(root: Path, entries: list[dict], index: dict[str, list[str]] | Non
              "erddap-places:categorical": e["categorical"]}
     if e["status"]:
       props["erddap-places:status"] = e["status"]
+    if e.get("coll"):
+      props["gazetteer:collection"] = e["coll"]
     item = {"type": "Feature", "stac_version": "1.1.0", "id": f"{ds}_{var}_{place.replace(':', '-')}", "properties": props,
             "assets": {"data": {"href": href.format(dataset=ds, variable=var, place=place),
                                 "file:checksum": checksum}}}
@@ -83,7 +95,11 @@ def make_tree(root: Path, entries: list[dict], index: dict[str, list[str]] | Non
                                                          "links": [{"rel": "via", "href": f"https://erddap/info/{ds}/index.html"}],
                                                          "cube:variables": cube}))
   if index is None:
-    index = {e["place"]: ["places"] for e in entries}
+    index = {}
+    for e in entries:
+      index.setdefault(e["place"], [])
+      if (e.get("coll") or "places") not in index[e["place"]]:
+        index[e["place"]].append(e.get("coll") or "places")
   rows = [(pid, coll) for pid, colls in index.items() for coll in colls]
   (g / "index").mkdir(parents=True, exist_ok=True)
   pq.write_table(pa.table({"place_id": [r[0] for r in rows], "collection": [r[1] for r in rows]}),

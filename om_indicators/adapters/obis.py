@@ -28,6 +28,16 @@ rules (each one a named function below, each tested):
             records_in + records_out - records_total).
   pin       the release is `latest.json` unless `--release` names one; its files are immutable, cached under
             cache/obis/<release>/, and listed with their sha256 in om:provenance.sources.
+  names     a release is cut once and the gazetteer moves on. `release_targets()`: a release collection is written under
+            its canonical collection and its places under their canonical ids (om_extract.places: the release's `places`,
+            ids `NMS:<CODE>`, is `noaa_sanctuaries`, `ONMS:<CODE>`, since 2026-12-19), and two release collections of one
+            canonical collection go into one values file, whose provenance lists every file read. `merge_places()`: a
+            place the gazetteer index does not list under its canonical names is retired (skipped, named), and where the
+            same canonical place comes from both release collections the canonical collection's rows win and the legacy
+            ones are superseded (skipped, named). `renamed_note()` says so in the method of such a file.
+  outlines  the release's polygons are those of its day. where the gazetteer's outline has since changed (Florida Keys,
+            the 2025 expansion) the values are still those of the older outline: om_indicators/outlines.py holds the
+            sentence, appended to the provenance `method` of a values file that holds the place.
 """
 from __future__ import annotations
 
@@ -36,12 +46,15 @@ import hashlib
 import json
 from collections import defaultdict
 from pathlib import Path
+from typing import Callable
 
 import pyarrow.parquet as pq
+from om_extract.places import canonical_coll, canonical_place_id
 from om_extract.storage import storage_host_from_env, storage_url
 
 from om_indicators import __version__, contract
 from om_indicators.adapters import erddap_places as ep
+from om_indicators.outlines import with_outline_notes
 
 # the obis-h3 releases on the storage host (OM_STORAGE overrides the host): a release folder is immutable, read over https
 ROOT = storage_url("obis-h3/", host=storage_host_from_env())
@@ -102,24 +115,80 @@ def place_rows(years: list[dict], indicators: list[dict], coll: str, snapshot_ye
   return dict(out)
 
 
-def overlap_note(coll: str, info: dict) -> str:
-  """the double-counting rule with the numbers of release.json's place_exact entry for `coll`."""
+def overlap_where(coll: str, info: dict) -> str:
+  """the overlaps of one release collection, with the numbers of its release.json entry."""
   # records_in counts a record once per place it falls in: the surplus over the distinct records is what the
   # overlaps add to a sum of place totals (a record in three places adds two)
   surplus = info["records_in"] + info["records_out"] - info["records_total"]
-  where = (f"{info['overlaps']:,} locations fall in more than one place, adding {surplus:,} to a sum of the place totals in {coll}" if info["overlaps"]
-           else f"no overlaps in {coll}")
+  return (f"{info['overlaps']:,} locations fall in more than one place, adding {surplus:,} to a sum of the place totals in {coll}" if info["overlaps"]
+          else f"no overlaps in {coll}")
+
+
+def overlap_note(coll: str, info: dict, *more: tuple[str, dict]) -> str:
+  """the double-counting rule with the numbers of release.json's place_exact entry for `coll` (and for each further
+  release collection of `more` that the same values file holds rows of)."""
+  where = "; ".join(overlap_where(c, i) for c, i in ((coll, info), *more))
   return ("a record counts in every place whose polygon contains it (Marine Regions joint regimes overlap their parties' "
           f"200 NM zones; {where}); totals across places therefore exceed the distinct records and are never summed")
 
 
-def method(coll: str, info: dict, snapshot: str) -> str:
+def renamed_note(colls: list[str], target: str, some: bool = False) -> str:
+  """what a values file of `target` says when rows of it (`some`: not all of them) come from release collections of
+  another name."""
+  names = " and ".join(colls)
+  return (f"The release holds {'some of ' if some else ''}these places as its collection {names}, under that collection's "
+          f"place ids; they are written here under the collection that replaced it in the gazetteer, {target}, and its "
+          "place ids (the same places)")
+
+
+def method(coll: str, info: dict, snapshot: str, *more: tuple[str, dict], target: str | None = None) -> str:
+  """the method of a values file whose rows come from the release collection `coll` (and those of `more`), written
+  under `target` (default: `coll` itself)."""
   year = snapshot[:4]
+  held = [c for c, _ in ((coll, info), *more)]
+  renamed = [c for c in held if c != (target or coll)]
   return (f"exact point-in-polygon on the OBIS snapshot of {snapshot}: each place's indicators are computed from the "
           "occurrence records inside its true polygon (no H3 binning), per year, per decade and over all years; EOV "
           "membership follows the IOOS Marine Life Data Network taxonomy seeds. "
-          f"{overlap_note(coll, info)}. The snapshot year {year} is incomplete and is not published as a year; the "
-          "decade containing it runs to the snapshot date")
+          f"{overlap_note(coll, info, *more)}. The snapshot year {year} is incomplete and is not published as a year; the "
+          "decade containing it runs to the snapshot date"
+          + (f". {renamed_note(renamed, target, some=len(renamed) < len(held))}" if renamed else ""))
+
+
+# names (pure) ----
+def release_targets(colls: list[str]) -> dict[str, list[str]]:
+  """the release's place collections by the collection they are written under (its canonical slug), the canonical
+  collection of the release first, then the superseded ones: {"noaa_sanctuaries": ["noaa_sanctuaries", "places"]}."""
+  out: dict[str, list[str]] = defaultdict(list)
+  for c in colls:
+    out[canonical_coll(c)].append(c)
+  return {t: sorted(cs, key=lambda c: (c != t, c)) for t, cs in sorted(out.items())}
+
+
+def merge_places(sources: list[tuple[str, set[str]]], listed: Callable[[set[str]], set[str]]) -> tuple[dict[str, dict[str, str]], list[str], list[str]]:
+  """which places of each release collection of one target are written. `sources` are (release collection, its place
+  ids) in the order of `release_targets()`; `listed(canonical ids)` gives those the gazetteer index lists in the target.
+  returns ({release collection: {its place id: the canonical id it is written under}}, retired, superseded), the last
+  two as `<release collection>/<its place id>`: a place the index does not list is retired, and a place an earlier
+  (canonical) release collection already gave is superseded."""
+  keep: dict[str, dict[str, str]] = {}
+  retired: list[str] = []
+  superseded: list[str] = []
+  taken: set[str] = set()
+  for coll, ids in sources:
+    names = {pid: canonical_place_id(pid) for pid in sorted(ids)}
+    have = listed(set(names.values()))
+    keep[coll] = {}
+    for pid, cid in names.items():
+      if cid not in have:
+        retired.append(f"{coll}/{pid}")
+      elif cid in taken:
+        superseded.append(f"{coll}/{pid}")
+      else:
+        keep[coll][pid] = cid
+    # two ids of one release collection never share a canonical id (the alias is a prefix change): each is written once
+    taken |= set(keep[coll].values())
+  return keep, retired, superseded
 
 
 def dataset_meta() -> dict:
@@ -161,8 +230,9 @@ def _fetch(f: ep.Fetcher, url: str, dest: Path) -> tuple[Path, str]:
 
 def run(out: Path, release: str | None = None, cache: Path = Path("cache/obis"), root: str = ROOT,
         index: str | Path | None = None, only: list[str] | None = None) -> dict:
-  """write one values file per (indicator, place collection) of the release's place_exact layer under `out`; `only`
-  limits the run to these indicator ids."""
+  """write one values file per (indicator, place collection) of the release's place_exact layer under `out`, each
+  release collection under its canonical collection and ids (the header's `names`); `only` limits the run to these
+  indicator ids."""
   f = ep.Fetcher(Path(cache))
   rel, base, latest = resolve_release(release, f, root)
   rel_path, rel_sha = _fetch(f, base + "release.json", Path(cache) / rel / "release.json")
@@ -177,43 +247,52 @@ def run(out: Path, release: str | None = None, cache: Path = Path("cache/obis"),
                  "end_datetime": snapshot, "checksum": "sha256:" + rel_sha, "item": None, "role": "manifest"}
   index_path = Path(index) if index else f.cached(GAZETTEER_INDEX, "places_index", None)
 
-  summary: dict = {"files": [], "retired": [], "release": rel, "obis_snapshot": snapshot,
+  summary: dict = {"files": [], "retired": [], "superseded": [], "release": rel, "obis_snapshot": snapshot,
                    "worms_version": rj.get("worms_version")}
   resolved = 0
-  for coll, info in sorted(layer["collections"].items()):
+  for target, colls in release_targets(list(layer["collections"])).items():
+    # every file of the target's release collections is read and listed, whether or not its places are still listed
     srcs, tables = [src_release], {}
-    for name in ("years", "indicators"):
-      url = f"{base}place_exact/coll={coll}/{name}.parquet"
-      path, sha = _fetch(f, url, Path(cache) / rel / f"{coll}_{name}.parquet")
-      tables[name] = pq.read_table(path).to_pylist()
-      srcs.append({"href": url, "title": f"obis-h3 {rel} place_exact {coll} {name}", "updated": None,
-                   "end_datetime": snapshot, "checksum": "sha256:" + sha, "item": None, "role": "data"})
-    # a release is cut once and the gazetteer moves on: a place the gazetteer no longer lists in this collection (the 47
-    # unit rows of noaa_sanctuaries before its 2.0.0, 2026-12-19) is retired, its rows skipped and named in the summary,
-    # as the stats adapter does; a place listed more than once still raises
-    ids = {r["place_id"] for name in tables for r in tables[name]}
-    retired = ep.resolve_places(index_path, ids, coll, retire=True)
-    resolved += len(ids - retired)
-    if retired:
-      summary["retired"] += sorted(f"{coll}/{pid}" for pid in retired)
-      tables = {name: [r for r in rows if r["place_id"] not in retired] for name, rows in tables.items()}
-    if not tables["years"] and not tables["indicators"]:
+    for coll in colls:
+      tables[coll] = {}
+      for name in ("years", "indicators"):
+        url = f"{base}place_exact/coll={coll}/{name}.parquet"
+        path, sha = _fetch(f, url, Path(cache) / rel / f"{coll}_{name}.parquet")
+        tables[coll][name] = pq.read_table(path).to_pylist()
+        srcs.append({"href": url, "title": f"obis-h3 {rel} place_exact {coll} {name}", "updated": None,
+                     "end_datetime": snapshot, "checksum": "sha256:" + sha, "item": None, "role": "data"})
+    # a release is cut once and the gazetteer moves on: a place the gazetteer no longer lists under its canonical names
+    # (the 47 unit rows of noaa_sanctuaries before its 2.0.0, 2026-12-19) is retired, its rows skipped and named in the
+    # summary, as the stats adapter does; a place listed more than once still raises
+    keep, retired, superseded = merge_places(
+      [(coll, {r["place_id"] for rows in tables[coll].values() for r in rows}) for coll in colls],
+      lambda ids: ids - ep.resolve_places(index_path, ids, target, retire=True))
+    resolved += sum(len(k) for k in keep.values()) + len(superseded)
+    summary["retired"] += retired
+    summary["superseded"] += superseded
+    rows = {name: [{**r, "place_id": keep[coll][r["place_id"]]} for coll in colls for r in tables[coll][name]
+                   if r["place_id"] in keep[coll]] for name in ("years", "indicators")}
+    if not rows["years"] and not rows["indicators"]:
       continue
-    by_ind = place_rows(tables["years"], tables["indicators"], coll, int(snapshot[:4]))
+    by_ind = place_rows(rows["years"], rows["indicators"], target, int(snapshot[:4]))
+    held = [(coll, layer["collections"][coll]) for coll in colls if keep[coll]]
+    text = method(*held[0], snapshot, *held[1:], target=target)
     prov = {"producer": {**PRODUCER, "version": rel}, "sources": srcs,
             "source_version": f"OBIS snapshot {snapshot}, WoRMS {rj.get('worms_version')}, obis-h3 {rel}",
-            "method": method(coll, info, snapshot), "dataset": dataset_meta(),
+            "method": text, "dataset": dataset_meta(),
             "code": {"name": "om-indicators", "version": __version__, "commit": ep._commit(), "adapter": ADAPTER},
             "license": LICENSE, "created": contract.utc_now()}
     for ind in only or all_indicator_ids():
-      rows = by_ind.get(ind)
-      if not rows:
+      got = by_ind.get(ind)
+      if not got:
         continue
-      path = contract.write_values(rows, out, prov)
-      summary["files"].append({"indicator": ind, "coll": coll, "path": str(path), "rows": len(rows),
-                               "places": len({r["place_id"] for r in rows})})
+      path = contract.write_values(got, out, {**prov, "method": with_outline_notes(text, {r["place_id"] for r in got})})
+      summary["files"].append({"indicator": ind, "coll": target, "path": str(path), "rows": len(got),
+                               "places": len({r["place_id"] for r in got})})
   # nothing resolved at all is a broken index or a wrong release, never a retirement
   if not resolved:
     raise ValueError(f"no place of release {rel} is in the gazetteer index {index_path}: nothing written "
                      f"({len(summary['retired'])} place(s) not found)")
+  summary["retired"].sort()
+  summary["superseded"].sort()
   return summary

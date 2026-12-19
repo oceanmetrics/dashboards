@@ -9,8 +9,10 @@ becomes a label and a comment, and a small known job runs by itself on the macmi
 - **approvable:** a `needs-review` request that a maintainer can accept with the `run` label because a producer exists
   for it: a Copernicus Marine (`cmems:`) indicator of the manifest at a place whose polygon can be fetched at run time
   (a vector collection, or a reference collection with a feature service) and a job under 10 M grid values. It is never
-  run by itself (the producer uses a maintainer's own Copernicus Marine login); the sanctuaries (`places`) are
-  noaa-onms/eco-indicators' and stay with a maintainer.
+  run by itself (the producer uses a maintainer's own Copernicus Marine login); the sanctuaries (`noaa_sanctuaries`, and
+  their legacy collection `places`) are noaa-onms/eco-indicators' and stay with a maintainer.
+- **names:** a place asked for by a superseded id (`NMS:CINMS`) is the place of its canonical id (`ONMS:CINMS`) once the
+  gazetteer index lists that one (`canonical_place()`), so no request computes a unit under a name the gazetteer replaced.
 - **refresh:** a maintainer's `run` label on an `already` ERDDAP request is a refresh (how the 36 existing sanctuary
   units can be recomputed through `requests.yml`): the triage makes the job it would make for a new request, with
   `approvable` and `refresh` true, and the label stays `already`. Without the `run` label an `already` request has no job.
@@ -31,6 +33,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from om_extract.places import SANCTUARIES_COLLECTION, canonical_coll, canonical_place_id
 from om_extract.storage import storage_host_from_env, storage_url
 
 from om_indicators.producers import geometry_kind
@@ -88,7 +91,7 @@ class Triage:
 
 
 def _first_token(s: str) -> str:
-  """the first word of a field, without backticks: people paste `NMS:CINMS` or "NMS:CINMS (Channel Islands)" """
+  """the first word of a field, without backticks: people paste `ONMS:CINMS` or "ONMS:CINMS (Channel Islands)" """
   s = (s or "").strip().strip("`").split()
   return s[0].strip("`,;") if s else ""
 
@@ -161,7 +164,7 @@ def _classify_cmems(ind: dict, ind_id: str, place: str, coll: str, row: dict, la
     return Triage("needs-review", reasons + [f"{ind_id} is not a cmems:dataset:variable:mean id"], links=links)
   why = (f"{ind['short']} is a Copernicus Marine dataset: its run uses a personal Copernicus Marine login, so it is not "
          "started automatically")
-  if coll == "places":
+  if canonical_coll(coll) == SANCTUARIES_COLLECTION:
     return Triage("needs-review", reasons + [why, f"the sanctuaries' Copernicus Marine values come from {CMEMS_PRODUCER}, "
                                                   "which a maintainer reruns"], links=links)
   layer = next((l for l in layers.get("layers", []) if (l.get("collection") or l.get("slug")) == coll), None)
@@ -181,6 +184,19 @@ def _classify_cmems(ind: dict, ind_id: str, place: str, coll: str, row: dict, la
                                                 "place producer"], job=job, estimate=est, links=links, approvable=True)
 
 
+def canonical_place(place: str, place_row: Callable[[str], dict | None]) -> tuple[str, dict | None, list[str]]:
+  """the place a request means: (place id, its gazetteer index row or None, what to tell the requester). an id the
+  gazetteer has superseded (`NMS:CINMS`) is its canonical id (`ONMS:CINMS`) when the index lists that one, and the
+  request is told so; while the index lists only the id as asked (the canonical collection is not published yet), or
+  the id is not a superseded one, it is the place as asked."""
+  canon = canonical_place_id(place)
+  if canon != place:
+    row = place_row(canon)
+    if row is not None:
+      return canon, row, [f"{place} is {canon} in the gazetteer now; using {canon}"]
+  return place, place_row(place), []
+
+
 def classify(form: dict[str, str], manifest: dict, layers: dict, place_row: Callable[[str], dict | None],
              dims: Callable[[str], dict], coverage_has: Callable[[str, str, str], bool], today: dt.date,
              run_label: bool = False) -> Triage:
@@ -192,13 +208,14 @@ def classify(form: dict[str, str], manifest: dict, layers: dict, place_row: Call
   ind_id = _first_token(form.get("indicator", ""))
   reasons: list[str] = []
   if not PLACE_RE.match(place):
-    return Triage("needs-review", [f"the place {place!r} is not a gazetteer place_id (like NMS:CINMS)"])
+    return Triage("needs-review", [f"the place {place!r} is not a gazetteer place_id (like ONMS:CINMS)"])
   if not INDICATOR_RE.match(ind_id):
     return Triage("needs-review", [f"the indicator {ind_id!r} is not an indicator id of the manifest; a maintainer will look at the dataset you describe"])
-  row = place_row(place)
+  place, row, renamed = canonical_place(place, place_row)
+  reasons += renamed
   if row is None:
     return Triage("needs-review", [f"{place} is not in the gazetteer index"])
-  if coll and coll != row["collection"]:
+  if coll and canonical_coll(coll) != canonical_coll(row["collection"]):
     reasons.append(f"{place} is in the collection {row['collection']}, not {coll}; using {row['collection']}")
   coll = row["collection"]
   if not SLUG_RE.match(coll):

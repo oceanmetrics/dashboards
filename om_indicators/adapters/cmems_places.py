@@ -12,8 +12,11 @@ places of that pair together, e.g. `cmems:cmems_mod_glo_bgc_my_0.25deg_P1M-m:no3
 
   integrity   a data file whose sha256 differs from the index's is an error (a half-published folder), not a skip.
   one owner   a (indicator, coll) whose values file already exists in the catalog under construction belongs to the
-              adapter that wrote it (eco-indicators owns `places`, the sanctuaries): it is listed under `skipped` and
-              left alone, so the producer can never overwrite another producer's values.
+              adapter that wrote it (eco-indicators owns `noaa_sanctuaries`, the sanctuaries): it is listed under
+              `skipped` and left alone, so the producer can never overwrite another producer's values. the collection is
+              compared in its canonical form (`owner_path()`): the producer's rows of the sanctuaries' legacy collection
+              `places` are skipped too once eco-indicators wrote `noaa_sanctuaries`, so the sanctuaries are never in the
+              catalog twice.
   sources     om:provenance.sources lists the exact producer files read (href, sha256), provenance.dataset the Copernicus
               Marine product as the producer states it.
   no index    a producer folder that does not exist yet is an empty run, not an error (the host answers 404, a bucket host 403).
@@ -24,6 +27,8 @@ import hashlib
 import re
 from collections import defaultdict
 from pathlib import Path
+
+from om_extract.places import canonical_coll
 
 from om_indicators import __version__, contract
 from om_indicators.adapters import erddap_places as ep
@@ -46,7 +51,7 @@ def run(out: Path, base: str = cp.PUBLIC_BASE, cache: Path = Path("cache/cmems-p
       raise ValueError(f"unexpected producer path {e.get('path')!r} in {base}index.json")
     groups[(e["indicator"], e["coll"])].append(e)
   for (ind, coll), entries in sorted(groups.items()):
-    if contract.values_path(out, ind, coll).exists():
+    if owner_path(out, ind, coll) is not None:
       summary["skipped"].append(f"{ind} coll={coll}: the values file exists already, written by another adapter")
       continue
     rows, sources, latest = [], [], None
@@ -77,6 +82,16 @@ def run(out: Path, base: str = cp.PUBLIC_BASE, cache: Path = Path("cache/cmems-p
                              "places": len({r["place_id"] for r in rows})})
     summary["places"] += len(entries)
   return summary
+
+
+def owner_path(out: Path, ind: str, coll: str) -> Path | None:
+  """the values file another adapter already wrote for the indicator and this collection, under the collection's own
+  slug or its canonical one (`places` is `noaa_sanctuaries`); None when there is none."""
+  for c in dict.fromkeys((coll, canonical_coll(coll))):
+    path = contract.values_path(out, ind, c)
+    if path.exists():
+      return path
+  return None
 
 
 def _sha256(data: bytes) -> str:

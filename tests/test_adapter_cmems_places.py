@@ -55,22 +55,48 @@ def test_the_provenance_lists_the_exact_producer_files_read_and_states_the_datas
   assert prov["method"] == cp.METHOD
 
 
-def test_a_collection_another_adapter_already_wrote_is_left_alone_and_listed(tmp_path):
-  # eco-indicators owns coll=places: the producer's rows for a sanctuary never overwrite its values file
-  folder = make_folder(tmp_path, places=(("NMS:A", "places"), ("MRGID:5670", "mr_eez")))
-  out = tmp_path / "catalog"
-  eco_rows = [{"place_id": "NMS:B", "coll": "places", "indicator": NO3, "time_grain": "year", "time": dt.date(2020, 1, 1),
+def eco_file(out, place="ONMS:B", coll="noaa_sanctuaries"):
+  """a values file as eco-indicators writes it for the sanctuaries, before the producer's adapter runs"""
+  eco_rows = [{"place_id": place, "coll": coll, "indicator": NO3, "time_grain": "year", "time": dt.date(2020, 1, 1),
                "class": None, "value": 1.0, "n": 12.0, "unit": "mmol m-3"}]
   eco_prov = {"producer": {"name": "noaa-onms/eco-indicators", "url": "https://example.org/eco"}, "sources": [{"href": "https://example.org/x"}],
               "method": "the eco-indicators rows",
               "dataset": {"id": "P", "title": "a product", "providers": [{"name": "CMEMS"}], "license": "other"}, "code": {"name": "om-indicators", "version": "0", "adapter": "eco"},
               "created": "2026-10-20T00:00:00Z", "license": "CC-BY-4.0"}
-  eco_path = contract.write_values(eco_rows, out, eco_prov)
+  return contract.write_values(eco_rows, out, eco_prov)
+
+
+def test_a_collection_another_adapter_already_wrote_is_left_alone_and_listed(tmp_path):
+  # eco-indicators owns coll=noaa_sanctuaries: the producer's rows for a sanctuary never overwrite its values file
+  folder = make_folder(tmp_path, places=(("ONMS:A", "noaa_sanctuaries"), ("MRGID:5670", "mr_eez")))
+  out = tmp_path / "catalog"
+  eco_path = eco_file(out)
+  before = eco_path.read_bytes()
+  summary = adapter.run(out, base=str(folder), cache=tmp_path / "cache")
+  assert summary["skipped"] == [f"{NO3} coll=noaa_sanctuaries: the values file exists already, written by another adapter"]
+  assert [f["coll"] for f in summary["files"]] == ["mr_eez"]
+  assert eco_path.read_bytes() == before
+
+
+def test_regression_the_producers_legacy_places_rows_do_not_put_the_sanctuaries_in_the_catalog_twice(tmp_path):
+  # the one sanctuary collection (2026-12-19): eco-indicators writes coll=noaa_sanctuaries now. a producer folder computed
+  # under the legacy `places` is the same collection, so it is skipped too and no coll=places file appears beside eco's
+  folder = make_folder(tmp_path, places=(("NMS:A", "places"), ("MRGID:5670", "mr_eez")))
+  out = tmp_path / "catalog"
+  eco_path = eco_file(out)
   before = eco_path.read_bytes()
   summary = adapter.run(out, base=str(folder), cache=tmp_path / "cache")
   assert summary["skipped"] == [f"{NO3} coll=places: the values file exists already, written by another adapter"]
-  assert [f["coll"] for f in summary["files"]] == ["mr_eez"]
-  assert eco_path.read_bytes() == before
+  assert [f["coll"] for f in summary["files"]] == ["mr_eez"] and eco_path.read_bytes() == before
+  assert not contract.values_path(out, NO3, "places").exists()
+
+
+def test_owner_path_is_the_file_of_the_collection_or_of_its_canonical_slug(tmp_path):
+  out = tmp_path / "catalog"
+  assert adapter.owner_path(out, NO3, "places") is None and adapter.owner_path(out, NO3, "mr_eez") is None
+  eco_path = eco_file(out)
+  assert adapter.owner_path(out, NO3, "noaa_sanctuaries") == eco_path and adapter.owner_path(out, NO3, "places") == eco_path
+  assert adapter.owner_path(out, NO3, "mr_eez") is None
 
 
 def test_a_data_file_that_differs_from_the_index_is_a_half_published_folder(tmp_path):

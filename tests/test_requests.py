@@ -5,17 +5,17 @@ import datetime as dt
 import pytest
 
 from om_indicators.requests import (
-  MAX_AUTO_VALUES, MAX_CMEMS_VALUES, add_item, check_job, classify, cmems_grid_step, comment, estimate_cmems_values,
+  MAX_AUTO_VALUES, MAX_CMEMS_VALUES, add_item, canonical_place, check_job, classify, cmems_grid_step, comment, estimate_cmems_values,
   estimate_values, grid_cells, item_href, job_family, parse_issue_form, time_steps,
 )
 
 BODY = """### Place
 
-`NMS:CINMS` (Channel Islands)
+`ONMS:CINMS` (Channel Islands)
 
 ### Collection
 
-places
+noaa_sanctuaries
 
 ### Indicator
 
@@ -42,12 +42,12 @@ MANIFEST = {"indicators": [
   {"id": CHL, "short": "Chlorophyll", "producer": {"name": "noaa-onms/eco-indicators"}, "dataset": {"stac": None},
    "time_range": ["1997-09-01", "2026-08-01"]},
 ]}
-LAYERS = {"layers": [{"slug": "places", "kind": "vector"}, {"slug": "noaa_nerrs", "kind": "vector"},
+LAYERS = {"layers": [{"slug": "noaa_sanctuaries", "kind": "vector"}, {"slug": "noaa_nerrs", "kind": "vector"},
                      {"slug": "mr_eez", "kind": "raster", "raster": {"feature_url": "https://geo.example/wfs?mrgid={source_id}"}},
                      {"slug": "fao_high_seas", "kind": "derived", "display": {"via": "fao_major_areas", "id_from": "fao_id"}},
                      {"slug": "ref_tiles_only", "kind": "raster", "raster": {"tiles": ["https://geo.example/{z}/{x}/{y}"]}}]}
 ROWS = {
-  "NMS:CINMS": {"place_id": "NMS:CINMS", "name": "Channel Islands", "collection": "places",
+  "ONMS:CINMS": {"place_id": "ONMS:CINMS", "name": "Channel Islands", "collection": "noaa_sanctuaries",
                 "bbox": {"xmin": -120.64, "ymin": 33.36, "xmax": -118.91, "ymax": 34.21}},
   "NERR:ELK": {"place_id": "NERR:ELK", "name": "Elkhorn Slough", "collection": "noaa_nerrs",
                "bbox": {"xmin": -121.80, "ymin": 36.79, "xmax": -121.74, "ymax": 36.86}},
@@ -73,7 +73,7 @@ def run(form, has=False, run_label=False):
 
 def test_parse_reads_each_field_and_empties_no_response():
   f = parse_issue_form(BODY)
-  assert f == {"place": "`NMS:CINMS` (Channel Islands)", "collection": "places", "indicator": "erddap:dhw_5km:CRW_SST:mean",
+  assert f == {"place": "`ONMS:CINMS` (Channel Islands)", "collection": "noaa_sanctuaries", "indicator": "erddap:dhw_5km:CRW_SST:mean",
                "time": "", "purpose": "A condition report."}
 
 
@@ -93,13 +93,13 @@ def test_grid_cells_rounds_up_and_crosses_the_antimeridian():
 
 def test_estimate_is_bbox_cells_times_the_record():
   # CINMS: 35 x 17 cells of 0.05 deg; 1985-04-01 .. 2026-10-20 daily = 15,178 days
-  assert estimate_values(ROWS["NMS:CINMS"]["bbox"], DIMS, TODAY) == 35 * 17 * 15178
+  assert estimate_values(ROWS["ONMS:CINMS"]["bbox"], DIMS, TODAY) == 35 * 17 * 15178
 
 
 def test_auto_for_a_small_catalogued_job_on_a_public_place():
   t = run(parse_issue_form(BODY))
   assert t.label == "auto"
-  assert t.job == {"dataset": "dhw_5km", "variable": "CRW_SST", "indicator": "erddap:dhw_5km:CRW_SST:mean", "coll": "places", "place": "NMS:CINMS"}
+  assert t.job == {"dataset": "dhw_5km", "variable": "CRW_SST", "indicator": "erddap:dhw_5km:CRW_SST:mean", "coll": "noaa_sanctuaries", "place": "ONMS:CINMS"}
   assert t.estimate == 35 * 17 * 15178
 
 
@@ -129,35 +129,35 @@ def test_needs_review_for_a_reference_collection_with_tiles_only():
 
 
 def test_needs_review_for_a_producer_that_runs_by_hand():
-  t = run({"place": "NMS:CINMS", "indicator": "sdg:ER_MRN_MPA"})
+  t = run({"place": "ONMS:CINMS", "indicator": "sdg:ER_MRN_MPA"})
   assert t.label == "needs-review" and "runs only by hand" in t.reasons[-1]
 
 
 def test_needs_review_for_an_unknown_indicator_place_or_a_described_dataset():
-  assert "not in the manifest" in run({"place": "NMS:CINMS", "indicator": "erddap:mur:sst:mean"}).reasons[-1]
-  assert "not in the gazetteer" in run({"place": "NMS:NOPE", "indicator": "erddap:dhw_5km:CRW_SST:mean"}).reasons[-1]
-  assert "not an indicator id" in run({"place": "NMS:CINMS", "indicator": "MUR SST please"}).reasons[-1]
+  assert "not in the manifest" in run({"place": "ONMS:CINMS", "indicator": "erddap:mur:sst:mean"}).reasons[-1]
+  assert "not in the gazetteer" in run({"place": "ONMS:NOPE", "indicator": "erddap:dhw_5km:CRW_SST:mean"}).reasons[-1]
+  assert "not an indicator id" in run({"place": "ONMS:CINMS", "indicator": "MUR SST please"}).reasons[-1]
 
 
 def test_the_place_collection_wins_over_the_form_and_says_so():
-  t = run({"place": "NERR:ELK", "collection": "places", "indicator": "erddap:dhw_5km:CRW_SST:mean"})
+  t = run({"place": "NERR:ELK", "collection": "noaa_sanctuaries", "indicator": "erddap:dhw_5km:CRW_SST:mean"})
   assert t.label == "auto" and t.job["coll"] == "noaa_nerrs"
-  assert t.reasons[0] == "NERR:ELK is in the collection noaa_nerrs, not places; using noaa_nerrs"
+  assert t.reasons[0] == "NERR:ELK is in the collection noaa_nerrs, not noaa_sanctuaries; using noaa_nerrs"
 
 
 def test_injection_in_a_field_never_becomes_a_job():
   # either refused, or only the clean first token survives into the job
-  for place in ["NMS:CINMS; rm -rf /", "$(curl x)", "NMS:CINMS`id`", "../../etc", "NMS:CINMS\nrm"]:
+  for place in ["ONMS:CINMS; rm -rf /", "$(curl x)", "ONMS:CINMS`id`", "../../etc", "ONMS:CINMS\nrm"]:
     t = run({"place": place, "indicator": "erddap:dhw_5km:CRW_SST:mean"})
-    assert t.label == "needs-review" or t.job["place"] == "NMS:CINMS"
+    assert t.label == "needs-review" or t.job["place"] == "ONMS:CINMS"
   with pytest.raises(ValueError):
-    check_job({"dataset": "dhw_5km", "variable": "CRW_SST", "indicator": "erddap:dhw_5km:CRW_SST:mean", "coll": "places", "place": "NMS:A;ls"})
+    check_job({"dataset": "dhw_5km", "variable": "CRW_SST", "indicator": "erddap:dhw_5km:CRW_SST:mean", "coll": "noaa_sanctuaries", "place": "ONMS:A;ls"})
   with pytest.raises(ValueError):
-    check_job({"dataset": "dhw 5km", "variable": "CRW_SST", "indicator": "erddap:dhw_5km:CRW_SST:mean", "coll": "places", "place": "NMS:A"})
+    check_job({"dataset": "dhw 5km", "variable": "CRW_SST", "indicator": "erddap:dhw_5km:CRW_SST:mean", "coll": "noaa_sanctuaries", "place": "ONMS:A"})
 
 
 def test_check_job_keeps_only_the_known_keys():
-  job = {"dataset": "dhw_5km", "variable": "CRW_SST", "indicator": "erddap:dhw_5km:CRW_SST:mean", "coll": "places", "place": "NMS:CINMS", "extra": "x"}
+  job = {"dataset": "dhw_5km", "variable": "CRW_SST", "indicator": "erddap:dhw_5km:CRW_SST:mean", "coll": "noaa_sanctuaries", "place": "ONMS:CINMS", "extra": "x"}
   assert check_job(job) == {k: job[k] for k in ("dataset", "variable", "indicator", "coll", "place")}
 
 
@@ -165,7 +165,7 @@ def test_comment_states_the_outcome_and_the_reasons():
   c = comment(run(parse_issue_form(BODY)), {})
   assert c.startswith("This request is small and uses a catalogued dataset, so it will run by itself")
   assert "- about 9.0 M grid values: small enough to run by itself" in c  # 35 x 17 x 15,178
-  assert "Place view: https://oceanmetrics.io/indicators/#view=place&place=NMS:CINMS&coll=places&ind=erddap:dhw_5km:CRW_SST:mean" in c
+  assert "Place view: https://oceanmetrics.io/indicators/#view=place&place=ONMS:CINMS&coll=noaa_sanctuaries&ind=erddap:dhw_5km:CRW_SST:mean" in c
 
 
 def test_with_autorun_off_a_small_request_waits_for_the_run_label():
@@ -243,9 +243,58 @@ def test_a_cmems_request_for_a_reference_collection_with_tiles_only_is_not_appro
 
 
 def test_a_cmems_request_for_a_sanctuary_stays_with_eco_indicators():
-  t = run({"place": "NMS:CINMS", "indicator": NO3})
+  t = run({"place": "ONMS:CINMS", "indicator": NO3})
   assert t.label == "needs-review" and not t.approvable
   assert "come from noaa-onms/eco-indicators" in t.reasons[-1]
+
+
+# the one sanctuary collection (2026-12-19): old names in a request ----
+OLD_ROW = {"place_id": "NMS:CINMS", "name": "Channel Islands", "collection": "places", "bbox": ROWS["ONMS:CINMS"]["bbox"]}
+OLD_LAYERS = {"layers": [*LAYERS["layers"], {"slug": "places", "kind": "vector"}]}
+SST_ID = "erddap:dhw_5km:CRW_SST:mean"
+
+
+def test_canonical_place_is_the_canonical_id_once_the_index_lists_it():
+  assert canonical_place("NMS:CINMS", ROWS.get) == ("ONMS:CINMS", ROWS["ONMS:CINMS"], ["NMS:CINMS is ONMS:CINMS in the gazetteer now; using ONMS:CINMS"])
+  assert canonical_place("ONMS:CINMS", ROWS.get) == ("ONMS:CINMS", ROWS["ONMS:CINMS"], [])
+  assert canonical_place("NERR:ELK", ROWS.get) == ("NERR:ELK", ROWS["NERR:ELK"], [])
+  # an index that holds only the old id (the gazetteer's cut not published yet): the place as asked
+  assert canonical_place("NMS:CINMS", {"NMS:CINMS": OLD_ROW}.get) == ("NMS:CINMS", OLD_ROW, [])
+  assert canonical_place("NMS:NOPE", ROWS.get) == ("NMS:NOPE", None, [])
+
+
+def test_regression_a_request_by_the_old_sanctuary_id_computes_the_unit_of_the_new_one():
+  # never a new statistic under NMS:<CODE> / places: the job is the canonical unit, and the requester is told
+  t = run({"place": "NMS:CINMS", "collection": "places", "indicator": SST_ID})
+  assert t.label == "auto"
+  assert t.job == {"dataset": "dhw_5km", "variable": "CRW_SST", "indicator": SST_ID, "coll": "noaa_sanctuaries", "place": "ONMS:CINMS"}
+  assert t.reasons[0] == "NMS:CINMS is ONMS:CINMS in the gazetteer now; using ONMS:CINMS"
+  assert not any("not places" in r for r in t.reasons)                   # `places` is the same collection: no second line
+  assert "#view=place&place=ONMS:CINMS&coll=noaa_sanctuaries&" in t.links["place"]
+
+
+def test_the_old_collection_slug_with_the_new_id_is_the_same_collection():
+  t = run({"place": "ONMS:CINMS", "collection": "places", "indicator": SST_ID})
+  assert t.label == "auto" and t.job["coll"] == "noaa_sanctuaries" and not any("not places" in r for r in t.reasons)
+
+
+def test_a_request_by_the_old_id_is_as_asked_while_the_index_holds_only_the_old_one():
+  t = classify({"place": "NMS:CINMS", "indicator": SST_ID}, MANIFEST, OLD_LAYERS, {"NMS:CINMS": OLD_ROW}.get,
+               lambda url: DIMS, lambda p, c, i: False, TODAY)
+  assert t.label == "auto" and (t.job["place"], t.job["coll"]) == ("NMS:CINMS", "places")
+  assert not any("in the gazetteer now" in r for r in t.reasons)
+
+
+def test_a_cmems_request_for_a_sanctuary_by_its_old_names_stays_with_eco_indicators_too():
+  for form, rows in (({"place": "NMS:CINMS", "indicator": NO3}, ROWS.get),                     # read as ONMS:CINMS
+                     ({"place": "NMS:CINMS", "indicator": NO3}, {"NMS:CINMS": OLD_ROW}.get)):   # an index before the cut
+    t = classify(form, MANIFEST, OLD_LAYERS, rows, lambda url: DIMS, lambda p, c, i: False, TODAY)
+    assert t.label == "needs-review" and not t.approvable and "come from noaa-onms/eco-indicators" in t.reasons[-1]
+
+
+def test_the_hint_for_a_malformed_place_names_a_place_by_its_current_id():
+  assert run({"place": "Channel Islands", "indicator": SST_ID}).reasons == [
+    "the place 'Channel' is not a gazetteer place_id (like ONMS:CINMS)"]
 
 
 def test_a_cmems_request_over_the_size_limit_is_not_approvable():
@@ -280,7 +329,7 @@ def test_the_comment_of_a_request_nobody_can_accept_does_not_offer_the_label():
 
 
 def test_non_cmems_needs_review_requests_are_unchanged_and_not_approvable():
-  t = run({"place": "NMS:CINMS", "indicator": "sdg:ER_MRN_MPA"})
+  t = run({"place": "ONMS:CINMS", "indicator": "sdg:ER_MRN_MPA"})
   assert t.label == "needs-review" and not t.approvable and "runs only by hand" in t.reasons[-1]
   assert not run(parse_issue_form(BODY)).approvable
 

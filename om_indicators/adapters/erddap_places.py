@@ -26,7 +26,15 @@ period rules (each one a named function below, each tested):
   categorical    `class_month_rows()` / `class_year_rows()`: the same rules per class; a class absent on a step counts 0
                  that step (month) or that month (year), and a (period, class) whose share is 0 over the whole period
                  gets no row. the shares of a period sum to 1.
-  time           the first day of the period (`contract.period_start`), time_grain 'month' / 'year', coll 'places'.
+  time           the first day of the period (`contract.period_start`), time_grain 'month' / 'year'.
+  collection     an Item is read under its own `gazetteer:collection` and place id, never another (`item_coll()`); the
+                 sanctuaries are `noaa_sanctuaries`, ids `ONMS:<CODE>` (`COLL`).
+  superseded     `superseded_units()`: the one sanctuary collection replaced `places` / `NMS:<CODE>` on 2026-12-19, and
+                 the stats collection links both Items of a unit while both are published. where a legacy Item (`NMS:X`
+                 in `places`) has its canonical twin (`ONMS:X` in `noaa_sanctuaries`) for the same dataset and variable,
+                 the twin is read and the legacy one is skipped and named in the summary. a legacy Item with no twin is
+                 never relabelled (a statistic of the old outline must not appear under the new id): it is read under
+                 `places` while the gazetteer index lists its place there, and retired when it no longer does.
 
 files with no rows (Monitor NMS, the Great Lakes on ocean products) yield no rows; `run()` lists them in its summary.
 the pure period logic works on in-memory lists, apart from the I/O (`Fetcher`, `run`).
@@ -52,6 +60,7 @@ from typing import Any, Callable, Iterable, Sequence
 
 import pyarrow.parquet as pq
 import requests
+from om_extract.places import LEGACY_COLLECTION, SANCTUARIES_COLLECTION, canonical_coll, canonical_place_id
 from om_extract.storage import storage_host_from_env, storage_url
 
 from om_indicators import __version__, contract, manifest, store
@@ -63,7 +72,9 @@ DEFAULT_BASE = storage_url("gazetteer/stats/collection.json", host=storage_host_
 # before it gives up, and the longest single wait in seconds
 LIMIT_WAITS = 3
 LIMIT_WAIT_MAX = 90.0
-COLL = "places"
+# the sanctuaries' collection, `noaa_sanctuaries` (om_extract.places states it; `places` until 2026-12-19): the default
+# of the row functions below
+COLL = SANCTUARIES_COLLECTION
 MONTHLY_STEP = 28.0
 PRODUCER = {"name": "erddap-places", "url": "https://github.com/oceanmetrics/erddap-places", "version": None}
 LICENSE = "CC-BY-4.0"
@@ -238,11 +249,33 @@ def read_extra_items(loc: str) -> list[str]:
 
 
 def item_coll(item: dict) -> str:
-  """the gazetteer collection of an item's place: `gazetteer:collection` (erddap-places, 2026-10-20), else 'places'"""
-  c = item.get("properties", {}).get("gazetteer:collection") or COLL
+  """the gazetteer collection of an item's place: its own `gazetteer:collection`. an Item that names none was written
+  before erddap-places stated it (2026-10-20), when every computed place was in `places`: it reads as `places`, the
+  legacy collection, whatever the sanctuaries' collection is now"""
+  c = item.get("properties", {}).get("gazetteer:collection") or LEGACY_COLLECTION
   if not re.fullmatch(r"[a-z0-9_]+", c):
     raise ValueError(f"item {item.get('id')!r} names a malformed collection {c!r}")
   return c
+
+
+def item_unit(item: dict) -> tuple[str, str, str, str]:
+  """(dataset, variable, collection, place_id) of an item: the unit it is the statistics of"""
+  p = item["properties"]
+  return p["erddap-places:dataset_id"], p["erddap-places:variable"], item_coll(item), p["erddap-places:place_id"]
+
+
+def superseded_units(units: Iterable[tuple[str, str, str, str]]) -> set[tuple[str, str, str, str]]:
+  """the legacy units among `units` (dataset, variable, collection, place_id) whose canonical twin is among them too:
+  a unit whose collection or place id is a superseded name (`places`, `NMS:<CODE>`) while the same dataset and variable
+  has the unit of the canonical names (`noaa_sanctuaries`, `ONMS:<CODE>`). a legacy unit without its twin is not in the
+  result: it is never read under the canonical names."""
+  have = set(units)
+  out = set()
+  for ds, var, coll, pid in have:
+    twin = (ds, var, canonical_coll(coll), canonical_place_id(pid))
+    if twin != (ds, var, coll, pid) and twin in have:
+      out.add((ds, var, coll, pid))
+  return out
 
 
 # i/o ----
@@ -428,6 +461,10 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
   items = [(loc, it) for loc, it in items if (item_coll(it), it["properties"]["erddap-places:place_id"]) not in retired]
   if not items:
     raise ValueError(f"every item in {base} is of a place the gazetteer index no longer lists")
+  # a legacy Item whose canonical twin is read too is skipped (the header's `superseded`): only among the items that
+  # are left, so a twin whose place the index does not list yet supersedes nothing
+  superseded = superseded_units(item_unit(it) for _, it in items)
+  items = [(loc, it) for loc, it in items if item_unit(it) not in superseded]
 
   datasets = {d: f.read_json(_child(gazetteer, f"erddap/{d}/collection.json"))
               for d in sorted({it["properties"]["erddap-places:dataset_id"] for _, it in items})}
@@ -447,7 +484,8 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
     groups[(e["dataset"], e["variable"], e["coll"])].append(e)
 
   summary: dict = {"files": [], "empty": [], "partial": [], "items": len(loaded), "unknown_classes": [],
-                   "retired": sorted(f"{c}/{pid}" for c, pid in retired)}
+                   "retired": sorted(f"{c}/{pid}" for c, pid in retired),
+                   "superseded": sorted(f"{ds}/{var}/{pid}" for ds, var, _, pid in superseded)}
   places_seen: set[str] = set()
   for (ds, var, coll), es in sorted(groups.items()):
     meta = datasets[ds].get("cube:variables", {}).get(var)

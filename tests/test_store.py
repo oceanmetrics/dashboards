@@ -167,18 +167,18 @@ def test_add_item_adds_to_the_list_the_store_holds_by_default(fake, tmp_path):
   held, log = fake
   (held / "indicators" / "requests" / "items.json").write_text(json.dumps(["items/ds_sst_NERRS-WEL.json"]))
   job = tmp_path / "job.json"
-  job.write_text(json.dumps({"place": "NMS:CINMS", "coll": "places", "dataset": "dhw_5km", "variable": "CRW_SST",
+  job.write_text(json.dumps({"place": "ONMS:CINMS", "coll": "noaa_sanctuaries", "dataset": "dhw_5km", "variable": "CRW_SST",
                              "indicator": "erddap:dhw_5km:CRW_SST:mean"}))
   out = tmp_path / "requested_items.json"
   assert rq.main(["add-item", str(job), "--out", str(out)]) == 0
-  assert json.loads(out.read_text()) == ["items/dhw_5km_CRW_SST_NMS-CINMS.json", "items/ds_sst_NERRS-WEL.json"]
+  assert json.loads(out.read_text()) == ["items/dhw_5km_CRW_SST_ONMS-CINMS.json", "items/ds_sst_NERRS-WEL.json"]
   assert calls(log) == [["get", "indicators/requests/items.json", calls(log)[0][2]]]
 
 
 def test_add_item_stops_when_the_store_cannot_be_read(fake, tmp_path, monkeypatch):
   monkeypatch.setenv("FAKE_FAIL", "1")
   job = tmp_path / "job.json"
-  job.write_text(json.dumps({"place": "NMS:CINMS", "coll": "places", "dataset": "dhw_5km", "variable": "CRW_SST",
+  job.write_text(json.dumps({"place": "ONMS:CINMS", "coll": "noaa_sanctuaries", "dataset": "dhw_5km", "variable": "CRW_SST",
                              "indicator": "erddap:dhw_5km:CRW_SST:mean"}))
   out = tmp_path / "requested_items.json"
   with pytest.raises(store.StoreError):

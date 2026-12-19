@@ -412,7 +412,7 @@ def test_place_sets_file_absent_is_no_sets(tmp_path):
 
 
 def test_an_indicator_with_two_producers_files_states_the_family_producers_dataset_in_either_order(tmp_path):
-  # the sanctuaries (coll=places) come from eco-indicators, a requested EEZ (coll=mr_eez) from the place producer. the
+  # the sanctuaries (coll=noaa_sanctuaries) come from eco-indicators, a requested EEZ (coll=mr_eez) from the place producer. the
   # collections sort mr_eez first, so the first file read is the place producer's: the manifest must still state the
   # dataset of noaa-onms/eco-indicators, and list both collections once each with their own places and rows.
   mine = {**DATASET, "via": "https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030/description",
@@ -421,7 +421,7 @@ def test_an_indicator_with_two_producers_files_states_the_family_producers_datas
                "dataset": mine}
   eco_prov = {**PROV, "producer": {"name": "noaa-onms/eco-indicators", "url": "https://example.org/eco-indicators"},
               "dataset": DATASET}
-  for coll, place, prov in (("places", "NMS:A", eco_prov), ("mr_eez", "MRGID:5670", mine_prov)):
+  for coll, place, prov in (("noaa_sanctuaries", "ONMS:A", eco_prov), ("mr_eez", "MRGID:5670", mine_prov)):
     rows = [{"place_id": place, "coll": coll, "indicator": CMEMS, "time_grain": "year", "time": dt.date(y, 1, 1), "class": None,
              "value": 1.0, "n": 12.0, "unit": "degrees_C"} for y in (2019, 2020)]
     contract.write_values(rows, tmp_path, prov)
@@ -429,7 +429,7 @@ def test_an_indicator_with_two_producers_files_states_the_family_producers_datas
   man, _ = m.build_manifest(m.scan_values(tmp_path), {CMEMS: e}, VOCABS, no_lookup, "2026.10.20", "2026-10-20T00:00:00Z")
   (i,) = man["indicators"]
   assert i["dataset"] == DATASET and i["producer"]["name"] == "noaa-onms/eco-indicators"
-  assert [(c["coll"], c["places"], c["rows"]) for c in i["collections"]] == [("mr_eez", 1, 2), ("places", 1, 2)]
+  assert [(c["coll"], c["places"], c["rows"]) for c in i["collections"]] == [("mr_eez", 1, 2), ("noaa_sanctuaries", 1, 2)]
   assert "computed on request by om_indicators.producers.cmems_place" in i["method"]["summary"]
 
 

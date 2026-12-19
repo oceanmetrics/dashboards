@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 import requests
 
+from om_extract.places import canonical_place_id
+
 from erddap_tree import categorical_table, continuous_table, daterange, entry, make_tree
 from om_indicators import contract as c, manifest
 from om_indicators.adapters import erddap_places as ep
@@ -121,9 +123,9 @@ def test_nan_counts_as_null():
 
 
 def test_continuous_rows_are_contract_rows():
-  rows = ep.continuous_rows("NMS:T", "erddap:dhw_5km:CRW_SST:mean", "Celsius", daily_series())
+  rows = ep.continuous_rows("ONMS:T", "erddap:dhw_5km:CRW_SST:mean", "Celsius", daily_series())
   assert len(rows) == 13 and c.validate_rows(rows) == []
-  assert rows[0] == {"place_id": "NMS:T", "coll": "places", "indicator": "erddap:dhw_5km:CRW_SST:mean",
+  assert rows[0] == {"place_id": "ONMS:T", "coll": "noaa_sanctuaries", "indicator": "erddap:dhw_5km:CRW_SST:mean",
                      "time_grain": "month", "time": D(2020, 1, 1), "class": None,
                      "value": pytest.approx(month_value(1)), "n": 31.0, "sd": None, "unit": "Celsius"}
   assert rows[-1]["time_grain"] == "year" and rows[-1]["time"] == D(2020, 1, 1) and rows[-1]["n"] == 366.0
@@ -170,7 +172,7 @@ def test_class_months_follow_the_completeness_rule():
 
 
 def test_categorical_rows_are_contract_rows():
-  rows = ep.categorical_rows("NMS:T", "erddap:dhw_5km:CRW_BAA:share", two_class_year())
+  rows = ep.categorical_rows("ONMS:T", "erddap:dhw_5km:CRW_BAA:share", two_class_year())
   assert c.validate_rows(rows) == []
   assert {r["unit"] for r in rows} == {"1"} and {r["class"] for r in rows} == {"0", "1"}
   assert len(rows) == 13 + 2
@@ -178,16 +180,16 @@ def test_categorical_rows_are_contract_rows():
 
 # parquet tables ----
 def test_table_rows_read_the_published_columns():
-  rows = ep.table_rows(continuous_table(daily_series()), "NMS:T", "erddap:dhw_5km:CRW_SST:mean", "Celsius", False)
+  rows = ep.table_rows(continuous_table(daily_series()), "ONMS:T", "erddap:dhw_5km:CRW_SST:mean", "Celsius", False)
   assert len(rows) == 13
-  cat = ep.table_rows(categorical_table([(d, int(k), s) for d, k, s in two_class_year()]), "NMS:T",
+  cat = ep.table_rows(categorical_table([(d, int(k), s) for d, k, s in two_class_year()]), "ONMS:T",
                       "erddap:dhw_5km:CRW_BAA:share", "1", True)
   assert {r["class"] for r in cat} == {"0", "1"}
 
 
 def test_an_empty_file_yields_no_rows():
-  assert ep.table_rows(continuous_table([]), "NMS:MNMS", "erddap:dhw_5km:CRW_SST:mean", "Celsius", False) == []
-  assert ep.table_rows(categorical_table([]), "NMS:MNMS", "erddap:dhw_5km:CRW_BAA:share", "1", True) == []
+  assert ep.table_rows(continuous_table([]), "ONMS:MNMS", "erddap:dhw_5km:CRW_SST:mean", "Celsius", False) == []
+  assert ep.table_rows(categorical_table([]), "ONMS:MNMS", "erddap:dhw_5km:CRW_BAA:share", "1", True) == []
 
 
 # run(): a local copy of the published layout ----
@@ -196,22 +198,22 @@ def sst(place, offset=0.0):
 
 
 def test_run_writes_valid_files_whose_provenance_lists_the_items_read(tmp_path):
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), sst("NMS:FKNMS", 10.0)])
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), sst("ONMS:FKNMS", 10.0)])
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
   ind = "erddap:dhw_5km:CRW_SST:mean"
-  path = c.values_path(tmp_path / "cat", ind, "places")
+  path = c.values_path(tmp_path / "cat", ind, "noaa_sanctuaries")
   assert c.validate_file(path) == [] and c.validate_tree(tmp_path / "cat") == {}
   table, prov = c.read_values(path)
   assert table.num_rows == 26
-  assert summary["files"] == [{"indicator": ind, "coll": "places", "path": str(path), "rows": 26, "places": 2}]
-  assert summary["empty"] == [] and summary["partial"] == [] and summary["places"] == ["NMS:CINMS", "NMS:FKNMS"]
+  assert summary["files"] == [{"indicator": ind, "coll": "noaa_sanctuaries", "path": str(path), "rows": 26, "places": 2}]
+  assert summary["empty"] == [] and summary["partial"] == [] and summary["places"] == ["ONMS:CINMS", "ONMS:FKNMS"]
   years = [r for r in table.to_pylist() if r["time_grain"] == "year"]
   assert [(r["place_id"], r["time"], r["unit"], r["n"]) for r in years] == [
-    ("NMS:CINMS", D(2020, 1, 1), "Celsius", 366.0), ("NMS:FKNMS", D(2020, 1, 1), "Celsius", 366.0)]
+    ("ONMS:CINMS", D(2020, 1, 1), "Celsius", 366.0), ("ONMS:FKNMS", D(2020, 1, 1), "Celsius", 366.0)]
   assert years[1]["value"] == pytest.approx(years[0]["value"] + 10.0)
   stats = tmp_path / "pub" / "gazetteer" / "stats"
-  assert [s["href"] for s in prov["sources"]] == [str(stats / "items" / "dhw_5km_CRW_SST_NMS-CINMS.json"),
-                                                  str(stats / "items" / "dhw_5km_CRW_SST_NMS-FKNMS.json")]
+  assert [s["href"] for s in prov["sources"]] == [str(stats / "items" / "dhw_5km_CRW_SST_ONMS-CINMS.json"),
+                                                  str(stats / "items" / "dhw_5km_CRW_SST_ONMS-FKNMS.json")]
   assert all(s["checksum"].startswith("1220") and s["updated"] == "2026-10-19T12:27:05Z" for s in prov["sources"])
   assert prov["producer"] == ep.PRODUCER and prov["license"] == "CC-BY-4.0"
   assert prov["source_version"] == "gazetteer/stats updated 2026-10-19T20:59:51Z"
@@ -220,9 +222,9 @@ def test_run_writes_valid_files_whose_provenance_lists_the_items_read(tmp_path):
 
 def test_run_writes_categorical_shares_with_class(tmp_path):
   tab = categorical_table([(d, int(k), s) for d, k, s in two_class_year()])
-  base = make_tree(tmp_path / "pub", [entry("dhw_5km", "CRW_BAA", "NMS:CINMS", tab, categorical=True, unit="1")])
+  base = make_tree(tmp_path / "pub", [entry("dhw_5km", "CRW_BAA", "ONMS:CINMS", tab, categorical=True, unit="1")])
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  path = c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_BAA:share", "places")
+  path = c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_BAA:share", "noaa_sanctuaries")
   assert c.validate_file(path) == []
   table, _ = c.read_values(path)
   assert table.num_rows == 15 and set(table.column("unit").to_pylist()) == {"1"}
@@ -230,11 +232,11 @@ def test_run_writes_categorical_shares_with_class(tmp_path):
 
 
 def test_run_lists_empty_files_and_does_not_fail_on_them(tmp_path):
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), entry("dhw_5km", "CRW_SST", "NMS:MNMS", continuous_table([]))])
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), entry("dhw_5km", "CRW_SST", "ONMS:MNMS", continuous_table([]))])
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  assert summary["empty"] == ["dhw_5km/CRW_SST/NMS:MNMS"]
+  assert summary["empty"] == ["dhw_5km/CRW_SST/ONMS:MNMS"]
   assert summary["files"][0]["places"] == 1
-  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "places"))
+  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "noaa_sanctuaries"))
   assert len(prov["sources"]) == 2     # the empty file was read too
 
 
@@ -276,36 +278,36 @@ def test_a_missing_or_negative_step_sd_is_null():
 
 def test_run_carries_the_stats_sd_of_a_monthly_dataset_and_writes_null_for_daily(tmp_path):
   series, sd = monthly_series()
-  monthly = entry("monthly_ds", "chl", "NMS:CINMS", continuous_table(series, sd), unit="mg m-3")
-  daily = entry("dhw_5km", "CRW_SST", "NMS:CINMS", continuous_table(daily_series(), {d: 0.5 for d, _ in daily_series()}))
+  monthly = entry("monthly_ds", "chl", "ONMS:CINMS", continuous_table(series, sd), unit="mg m-3")
+  daily = entry("dhw_5km", "CRW_SST", "ONMS:CINMS", continuous_table(daily_series(), {d: 0.5 for d, _ in daily_series()}))
   base = make_tree(tmp_path / "pub", [monthly, daily])
   ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
   assert c.validate_tree(tmp_path / "cat") == {}
-  t, _ = c.read_values(c.values_path(tmp_path / "cat", "erddap:monthly_ds:chl:mean", "places"))
+  t, _ = c.read_values(c.values_path(tmp_path / "cat", "erddap:monthly_ds:chl:mean", "noaa_sanctuaries"))
   by_grain = {g: [r["sd"] for r in t.to_pylist() if r["time_grain"] == g] for g in ("month", "year")}
   assert by_grain["month"] == [pytest.approx(m / 10) for m in range(1, 13)] and by_grain["year"] == [None]
-  t, _ = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "places"))
+  t, _ = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "noaa_sanctuaries"))
   assert set(t.column("sd").to_pylist()) == {None}
 
 
 def test_run_writes_null_sd_for_a_stats_file_without_the_column(tmp_path):
   series, _ = monthly_series(sd=False)
-  base = make_tree(tmp_path / "pub", [entry("monthly_ds", "chl", "NMS:CINMS", continuous_table(series), unit="mg m-3")])
+  base = make_tree(tmp_path / "pub", [entry("monthly_ds", "chl", "ONMS:CINMS", continuous_table(series), unit="mg m-3")])
   ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  t, _ = c.read_values(c.values_path(tmp_path / "cat", "erddap:monthly_ds:chl:mean", "places"))
+  t, _ = c.read_values(c.values_path(tmp_path / "cat", "erddap:monthly_ds:chl:mean", "noaa_sanctuaries"))
   assert t.num_rows == 13 and set(t.column("sd").to_pylist()) == {None}
 
 
 def test_categorical_shares_have_no_sd():
-  rows = ep.categorical_rows("NMS:T", "erddap:dhw_5km:CRW_BAA:share", [(d, str(int(k)), s) for d, k, s in two_class_year()])
+  rows = ep.categorical_rows("ONMS:T", "erddap:dhw_5km:CRW_BAA:share", [(d, str(int(k)), s) for d, k, s in two_class_year()])
   assert rows and {r["sd"] for r in rows} == {None} and c.validate_rows(rows) == []
 
 
 # provenance: the dataset and the STAC item of each source ----
 def test_run_states_the_original_dataset_as_the_manifest_does(tmp_path):
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS")])
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")])
   ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "places"))
+  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "noaa_sanctuaries"))
   assert prov["contract"] == "1.2.0"
   assert prov["dataset"] == {"id": "dhw_5km", "title": "dhw_5km title", "via": "https://erddap/info/dhw_5km/index.html",
                              "providers": [{"name": "NOAA", "roles": ["producer"]}], "license": "CC0-1.0",
@@ -315,53 +317,53 @@ def test_run_states_the_original_dataset_as_the_manifest_does(tmp_path):
 
 
 def test_run_states_the_doi_and_citation_of_the_collection(tmp_path):
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS")])
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")])
   coll = tmp_path / "pub" / "gazetteer" / "erddap" / "dhw_5km" / "collection.json"
   d = json.loads(coll.read_text())
   d["links"].append({"rel": "cite-as", "href": "https://doi.org/10.1234/x"})
   d["sci:citation"] = "NOAA CRW (2026) Daily 5 km SST"
   coll.write_text(json.dumps(d))
   ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "places"))
+  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "noaa_sanctuaries"))
   assert (prov["dataset"]["doi"], prov["dataset"]["citation"]) == ("https://doi.org/10.1234/x", "NOAA CRW (2026) Daily 5 km SST")
 
 
 def test_each_source_names_its_stac_item_and_has_the_role_data(tmp_path):
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), sst("NMS:FKNMS")])
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), sst("ONMS:FKNMS")])
   ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "places"))
+  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "noaa_sanctuaries"))
   items = tmp_path / "pub" / "gazetteer" / "stats" / "items"
   assert [(s["item"], s["role"]) for s in prov["sources"]] == [
-    (str(items / "dhw_5km_CRW_SST_NMS-CINMS.json"), "data"), (str(items / "dhw_5km_CRW_SST_NMS-FKNMS.json"), "data")]
+    (str(items / "dhw_5km_CRW_SST_ONMS-CINMS.json"), "data"), (str(items / "dhw_5km_CRW_SST_ONMS-FKNMS.json"), "data")]
 
 
 def test_the_item_is_the_collections_link_href_not_a_rebuilt_id(tmp_path):
   # the link may name the item file as it likes: the adapter uses the href, never <dataset>_<variable>_<place>
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS")])
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")])
   stats = tmp_path / "pub" / "gazetteer" / "stats"
-  (stats / "items" / "dhw_5km_CRW_SST_NMS-CINMS.json").rename(stats / "items" / "other-name.json")
+  (stats / "items" / "dhw_5km_CRW_SST_ONMS-CINMS.json").rename(stats / "items" / "other-name.json")
   col = json.loads((stats / "collection.json").read_text())
   col["links"][0]["href"] = "./items/other-name.json"
   (stats / "collection.json").write_text(json.dumps(col))
   ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "places"))
+  _, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "noaa_sanctuaries"))
   assert [s["item"] for s in prov["sources"]] == [str(stats / "items" / "other-name.json")]
 
 
 def test_a_variable_with_only_empty_files_writes_no_file(tmp_path):
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), entry("dhw_5km", "CRW_SSTX", "NMS:MNMS", continuous_table([]))])
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), entry("dhw_5km", "CRW_SSTX", "ONMS:MNMS", continuous_table([]))])
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
   assert [f["indicator"] for f in summary["files"]] == ["erddap:dhw_5km:CRW_SST:mean"]
-  assert summary["empty"] == ["dhw_5km/CRW_SSTX/NMS:MNMS"]
+  assert summary["empty"] == ["dhw_5km/CRW_SSTX/ONMS:MNMS"]
 
 
 def test_partial_status_is_taken_from_the_item_or_else_the_collection_link(tmp_path):
   # regression: published items written before the status existed carry none; their collection link says "partial"
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), entry("dhw_5km", "CRW_SST", "NMS:PMNM", continuous_table(daily_series()),
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), entry("dhw_5km", "CRW_SST", "ONMS:PMNM", continuous_table(daily_series()),
                                                              status=None, link_status="partial"),
-                                      entry("dhw_5km", "CRW_SST", "NMS:FKNMS", continuous_table(daily_series()), status="partial")])
+                                      entry("dhw_5km", "CRW_SST", "ONMS:FKNMS", continuous_table(daily_series()), status="partial")])
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  assert summary["partial"] == ["dhw_5km/CRW_SST/NMS:FKNMS", "dhw_5km/CRW_SST/NMS:PMNM"]
+  assert summary["partial"] == ["dhw_5km/CRW_SST/ONMS:FKNMS", "dhw_5km/CRW_SST/ONMS:PMNM"]
 
 
 def test_a_place_the_index_no_longer_lists_is_retired_and_its_items_skipped(tmp_path):
@@ -399,21 +401,120 @@ def test_a_place_in_places_and_a_reference_collection_resolves_to_places(tmp_pat
   assert summary["files"][0]["coll"] == "places"
 
 
+# the one sanctuary collection (2026-12-19): an Item under its own names, a legacy Item and its canonical twin ----
+SST = "erddap:dhw_5km:CRW_SST:mean"
+BOTH = {"NMS:CINMS": ["places"], "ONMS:CINMS": ["noaa_sanctuaries"], "NMS:FKNMS": ["places"], "ONMS:FKNMS": ["noaa_sanctuaries"]}
+
+
+def year_value(tmp_path, coll, place):
+  rows = c.read_values(c.values_path(tmp_path / "cat", SST, coll))[0].to_pylist()
+  return next(r["value"] for r in rows if r["place_id"] == place and r["time_grain"] == "year")
+
+
+def test_an_item_names_its_collection_and_one_that_names_none_is_the_legacy_places():
+  assert ep.COLL == "noaa_sanctuaries"
+  assert ep.item_coll({"properties": {"gazetteer:collection": "noaa_sanctuaries"}}) == "noaa_sanctuaries"
+  assert ep.item_coll({"properties": {"gazetteer:collection": "places"}}) == "places"
+  assert ep.item_coll({"properties": {}}) == "places"          # written before 2026-10-20: never the new default
+  with pytest.raises(ValueError, match="malformed collection"):
+    ep.item_coll({"id": "x", "properties": {"gazetteer:collection": "../x"}})
+
+
+def test_superseded_units_are_the_legacy_units_whose_canonical_twin_is_there():
+  old, new = ("ds", "v", "places", "NMS:A"), ("ds", "v", "noaa_sanctuaries", "ONMS:A")
+  assert ep.superseded_units([old, new]) == {old}
+  assert ep.superseded_units([old]) == set() and ep.superseded_units([new]) == set()       # no twin; nothing legacy
+  assert ep.superseded_units([old, ("ds", "w", "noaa_sanctuaries", "ONMS:A")]) == set()     # another variable
+  assert ep.superseded_units([old, ("d2", "v", "noaa_sanctuaries", "ONMS:A")]) == set()     # another dataset
+  assert ep.superseded_units([old, ("ds", "v", "noaa_sanctuaries", "ONMS:B")]) == set()     # another place
+  assert ep.superseded_units([("ds", "v", "mr_eez", "MRGID:1"), ("ds", "v", "noaa_nerrs", "NERRS:WEL")]) == set()
+
+
+def test_an_item_is_read_under_its_own_collection_and_place_id(tmp_path):
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")])
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert [(f["coll"], f["places"]) for f in summary["files"]] == [("noaa_sanctuaries", 1)]
+  assert summary["places"] == ["ONMS:CINMS"] and summary["retired"] == [] and summary["superseded"] == []
+  assert not c.values_path(tmp_path / "cat", SST, "places").exists()
+
+
+def test_a_legacy_item_with_its_canonical_twin_is_superseded_and_named(tmp_path):
+  # both Items of a unit are linked while both are published: the canonical one is read, the legacy one is not
+  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), sst("ONMS:CINMS", 5.0)], index=BOTH)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:CINMS"] and summary["retired"] == []
+  assert [(f["coll"], f["places"]) for f in summary["files"]] == [("noaa_sanctuaries", 1)] and summary["places"] == ["ONMS:CINMS"]
+  assert not c.values_path(tmp_path / "cat", SST, "places").exists()
+  # the values are the twin's (the fixture's is 5 warmer), and the provenance lists the twin's Item alone
+  legacy = ep.continuous_rows("NMS:CINMS", SST, "Celsius", daily_series(), coll="places")[-1]["value"]
+  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:CINMS") == pytest.approx(legacy + 5.0)
+  _, prov = c.read_values(c.values_path(tmp_path / "cat", SST, "noaa_sanctuaries"))
+  assert [Path(x["href"]).name for x in prov["sources"]] == ["dhw_5km_CRW_SST_ONMS-CINMS.json"]
+
+
+def test_a_legacy_item_without_a_twin_is_read_under_places_and_never_relabelled(tmp_path):
+  # Florida Keys' outline changed: until its statistic is recomputed there is no ONMS:FKNMS Item, and the statistic of
+  # the old outline stays NMS:FKNMS in `places`. it must never appear under the new id
+  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), sst("ONMS:CINMS"), sst("NMS:FKNMS", 10.0)], index=BOTH)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:CINMS"] and summary["retired"] == []
+  assert sorted((f["coll"], f["places"]) for f in summary["files"]) == [("noaa_sanctuaries", 1), ("places", 1)]
+  old = c.read_values(c.values_path(tmp_path / "cat", SST, "places"))[0].to_pylist()
+  new = c.read_values(c.values_path(tmp_path / "cat", SST, "noaa_sanctuaries"))[0].to_pylist()
+  assert {(r["place_id"], r["coll"]) for r in old} == {("NMS:FKNMS", "places")}
+  assert {(r["place_id"], r["coll"]) for r in new} == {("ONMS:CINMS", "noaa_sanctuaries")}
+  assert summary["places"] == ["NMS:FKNMS", "ONMS:CINMS"]
+
+
+def test_a_legacy_item_without_a_twin_is_retired_once_the_index_no_longer_lists_its_place(tmp_path):
+  # the gazetteer dropped `places`: the legacy Item's place resolves to nothing, so it is retired, not relabelled
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), sst("NMS:FKNMS", 10.0)],
+                   index={"ONMS:CINMS": ["noaa_sanctuaries"], "ONMS:FKNMS": ["noaa_sanctuaries"]})
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["retired"] == ["places/NMS:FKNMS"] and summary["superseded"] == []
+  assert [(f["coll"], f["places"]) for f in summary["files"]] == [("noaa_sanctuaries", 1)] and summary["places"] == ["ONMS:CINMS"]
+
+
+def test_a_twin_of_another_variable_supersedes_nothing(tmp_path):
+  tab = categorical_table([(d, int(k), v) for d, k, v in two_class_year()])
+  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), entry("dhw_5km", "CRW_BAA", "ONMS:CINMS", tab, categorical=True, unit="1")],
+                   index=BOTH)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["superseded"] == []
+  assert sorted((f["indicator"], f["coll"]) for f in summary["files"]) == [
+    ("erddap:dhw_5km:CRW_BAA:share", "noaa_sanctuaries"), (SST, "places")]
+
+
+def test_a_twin_whose_place_the_index_does_not_list_supersedes_nothing(tmp_path):
+  # a canonical Item published before the gazetteer lists its place is retired, and retires no legacy Item with it
+  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), sst("ONMS:CINMS", 5.0)], index={"NMS:CINMS": ["places"]})
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["retired"] == ["noaa_sanctuaries/ONMS:CINMS"] and summary["superseded"] == []
+  assert [(f["coll"], f["places"]) for f in summary["files"]] == [("places", 1)] and summary["places"] == ["NMS:CINMS"]
+
+
+def test_a_legacy_item_that_names_places_itself_is_superseded_like_one_that_names_none(tmp_path):
+  base = make_tree(tmp_path / "pub", [entry("dhw_5km", "CRW_SST", "NMS:CINMS", continuous_table(daily_series()), coll="places"),
+                                      sst("ONMS:CINMS")], index=BOTH)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:CINMS"] and [f["coll"] for f in summary["files"]] == ["noaa_sanctuaries"]
+
+
 def test_published_items_point_one_level_too_high_and_the_documented_path_is_used(tmp_path):
   # regression: the published item hrefs are ../../<dataset>/<variable>/<place>.parquet, which leaves stats/
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS")], href="../../{dataset}/{variable}/{place}.parquet")
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")], href="../../{dataset}/{variable}/{place}.parquet")
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
   assert summary["files"][0]["rows"] == 13
 
 
 def test_a_file_url_base_works(tmp_path):
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS")])
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")])
   summary = ep.run(tmp_path / "cat", base="file://" + base, cache=tmp_path / "cache")
   assert summary["files"][0]["rows"] == 13
 
 
 def test_only_limits_the_run_to_dataset_variable(tmp_path):
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), entry("dhw_5km", "CRW_SSTX", "NMS:CINMS", continuous_table(daily_series()))])
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), entry("dhw_5km", "CRW_SSTX", "ONMS:CINMS", continuous_table(daily_series()))])
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache", only=["dhw_5km/CRW_SSTX"])
   assert [f["indicator"] for f in summary["files"]] == ["erddap:dhw_5km:CRW_SSTX:mean"] and summary["items"] == 1
   with pytest.raises(ValueError, match="matches no item"):
@@ -510,9 +611,12 @@ def _bucket_reachable() -> bool:
 def test_published_cinms_sst_has_complete_years_1986_to_2025(tmp_path):
   if not _bucket_reachable():
     pytest.skip("bucket unreachable")
-  ep.run(tmp_path, cache=tmp_path / "cache", only=["dhw_5km/CRW_SST"])
-  table, _ = c.read_values(c.values_path(tmp_path, "erddap:dhw_5km:CRW_SST:mean", "places"))
-  rows = [r for r in table.to_pylist() if r["place_id"] == "NMS:CINMS"]
+  summary = ep.run(tmp_path, cache=tmp_path / "cache", only=["dhw_5km/CRW_SST"])
+  # Channel Islands by whichever name the store publishes it under (`NMS:CINMS` in `places` until the one sanctuary
+  # collection's statistics are published, `ONMS:CINMS` in `noaa_sanctuaries` after): one of the two, never both
+  rows = [r for f in summary["files"] for r in c.read_values(Path(f["path"]))[0].to_pylist()
+          if canonical_place_id(r["place_id"]) == "ONMS:CINMS"]
+  assert len({(r["place_id"], r["coll"]) for r in rows}) == 1
   years = [r for r in rows if r["time_grain"] == "year"]
   assert [r["time"].year for r in years] == list(range(1986, 2026))          # the record starts 1985-04-01
   months = [r["time"] for r in rows if r["time_grain"] == "month"]
