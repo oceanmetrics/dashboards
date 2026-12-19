@@ -1,7 +1,7 @@
 <script lang="ts">
   // the key to the colours: one row per class with its swatch, its words and (status, trend) its glyph, the places in
   // it, and the outline that means "no value". it reads without colour: the words and glyphs say everything the
-  // swatch says. under it the layer: its line, a Retry when its slice failed, the cells sliced (in all and per place), and the
+  // swatch says. under it the layer: its line, a Retry when its slice failed (and another layer to show instead, when one can stand in), the cells sliced (in all and per place), and the
   // cell under the pointer.
   import { Button } from '@marinebon/ui'
   import { Icon } from '../../../../src/icons/index.ts'
@@ -24,8 +24,10 @@
     cell?: string
     /** set when the slice failed: asks for it again */
     onretry?: (() => void) | null
+    /** set when another layer can stand in for a failed one (startLayer.ts `fallbackLayer`): its button */
+    alt?: { label: string; onclick: () => void } | null
   }
-  let { model, unit = '', layer = '', ramp = null, rampUnit = '', counts = null, rows = [], cell = '', onretry = null }: Props = $props()
+  let { model, unit = '', layer = '', ramp = null, rampUnit = '', counts = null, rows = [], cell = '', onretry = null, alt = null }: Props = $props()
   const fmt = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2))
   const none = $derived(model.items.filter(i => i.k == null).length)
 </script>
@@ -57,8 +59,12 @@
     </div>
   {/if}
   {#if layer}<p class="note">{layer}</p>{/if}
-  {#if onretry}
-    <p class="retry"><Button variant="primary" size="sm" onclick={onretry}>Retry</Button><span class="note">asks the server for the slice that failed again</span></p>
+  {#if onretry || alt}
+    <p class="retry">
+      {#if onretry}<Button variant={alt ? 'quiet' : 'primary'} size="sm" onclick={onretry}>Retry</Button>{/if}
+      {#if alt}<Button variant="primary" size="sm" onclick={alt.onclick}>{alt.label}</Button>{/if}
+      {#if onretry && !alt}<span class="note">asks the server for the slice that failed again</span>{/if}
+    </p>
   {/if}
   {#if counts}<p class="note">{counts}</p>{/if}
   {#if rows.length}

@@ -2,6 +2,7 @@
 // default, MUR SST at the latest month, and the hint that Compare then opens Then vs Now (Ben 2026-10-23: he could not find
 // the layer or Then vs Now without asking). MUR SST has no indicator in the manifest, so `layerChoices` alone would list it
 // only "From the link": the default gets its own name in the select. plain rules; MapView only draws them.
+import { saysDatasetMissing } from './gridLayer.ts'
 import type { LayerChoice } from './gridLayer.ts'
 
 /** the one-click layer: MUR SST, monthly (no `t` of its own: the Map's period, else the dataset's latest) */
@@ -20,4 +21,16 @@ export function withDefaultLayer(choices: readonly LayerChoice[]): LayerChoice[]
   if (rest.some(c => c.value === DEFAULT_LAYER)) return rest
   const i = rest.findIndex(c => c.value === '')
   return [...rest.slice(0, i + 1), DEFAULT_LAYER_CHOICE, ...rest.slice(i + 1)]
+}
+
+/** the layer offered in the default's place: Coral Reef Watch SST, daily at 5 km, read from another server than MUR's */
+export const FALLBACK_LAYER = 'grid:dhw_5km:CRW_SST'
+export const FALLBACK_LABEL = 'Show Coral Reef Watch SST instead'
+
+/**
+ * the other layer to offer under a failed one: only for the one-click default, and only when its server says it does not
+ * hold the dataset (the mirror's pointer to MUR drops out for hours; a Retry alone left the Map's first button a dead end)
+ */
+export function fallbackLayer(layer: string | null | undefined, problem: string | null | undefined): string | null {
+  return layer === DEFAULT_LAYER && saysDatasetMissing(problem) ? FALLBACK_LAYER : null
 }

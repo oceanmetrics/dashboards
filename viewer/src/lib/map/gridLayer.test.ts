@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  axisSteps, boxCells, budgetLobes, collectionUrl, gridCredit, gridTitle, gridVia, layerChoices, leftOutLine, producersOf, slicePlaces, slicePlacesKey,
-  slicedIds, slotLegendLine, stepDate, unitLabel,
+  axisSteps, boxCells, budgetLobes, collectionUrl, dayWords, gridCredit, gridTitle, gridVia, layerChoices, leftOutLine, producersOf, slicePlaces, slicePlacesKey,
+  sliceAt, slicedIds, slotLegendLine, stepDate, unitLabel,
 } from './gridLayer.ts'
 import type { MapPart } from './parts.ts'
 import { gridOutline } from '@oceanmetrics/map'
@@ -125,5 +125,34 @@ describe('the places whose fill gives way to the slice', () => {
     expect(slicedIds(ps, [], null, false)).toBeNull()
     expect(slicedIds(ps, [], { problem: 'no data: 404', ramp: null }, true)).toBeNull()
     expect(slicedIds(ps, [], { problem: 'no cells in this period', ramp: { min: 0, max: 1, colors: [] } }, true)).toEqual(['NMS:A', 'NMS:PMNM'])
+  })
+})
+
+// ---- the day a slice drew (audit 2026-12-19, IND-03) ----
+
+describe('the day a slice drew', () => {
+  const period = (t: string) => t.slice(0, 7)
+  it('a day in words', () => {
+    expect(dayWords('2026-12-17')).toBe('17 Dec 2026')
+    expect(dayWords('2026-01-01T12:00:00Z')).toBe('1 Jan 2026')
+  })
+  it('regression: with no t the slice is named by its own day, never by the indicator\'s latest month', () => {
+    expect(sliceAt(null, '2026-12-17', period)).toBe('17 Dec 2026, its last step')
+  })
+  it('the latest before its slice is in, or without an extent from the server', () => {
+    expect(sliceAt(null, null, period)).toBe('the latest time')
+  })
+  it('a month of a daily layer says which day of it was drawn', () => {
+    expect(sliceAt('2026-11-01', '2026-11-01', period)).toBe('2026-11 (the step at 1 Nov 2026)')
+  })
+  it('a period that is its own day is said once', () => {
+    expect(sliceAt('2026-11-01', '2026-11-01', t => t)).toBe('2026-11-01')
+  })
+  it('a period before its slice, or moved into the record (clampLine says that), keeps the period alone', () => {
+    expect(sliceAt('2026-11-01', null, period)).toBe('2026-11')
+  })
+  it('the legend line takes the day', () => {
+    const l = { title: 'Sea surface temperature', via: 'grid slice', t: null, ramp: { min: 20, max: 30, colors: [] }, units: '°C' }
+    expect(slotLegendLine(l as never, period, '2026-12-17')).toBe('Layer: Sea surface temperature at 17 Dec 2026, its last step · grid slice · 20.0 to 30.0 °C')
   })
 })
