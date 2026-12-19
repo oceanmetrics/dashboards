@@ -196,6 +196,18 @@ def test_categorical_cannot_use_a_continuous_status(tmp_path):
     build(tmp_path, [entry(id=BAA, kind="categorical", status_method="iea-sd")])
 
 
+def test_a_place_is_in_the_values_under_one_id(tmp_path):
+  # the sanctuaries were renamed (2026-12-19): the old id beside the new one is one place listed twice, whether in one
+  # indicator's files or across two indicators (NMS:A with some series, ONMS:A with the others)
+  mur = "erddap:jplMURSST41:analysed_sst:mean"
+  write(tmp_path)                                                              # SST: NMS:A in places
+  write(tmp_path, ind=mur, places=(("ONMS:A", (2020,)), ("ONMS:B", (2020,))), coll="noaa_sanctuaries")
+  with pytest.raises(ValueError, match=rf"NMS:A and ONMS:A are one place, in the values under both ids \(NMS:A: 1 indicators, e.g. {SST}; ONMS:A: 1, e.g. {mur}\)"):
+    build(tmp_path, [entry(), entry(id=mur, lead=False, preferred=False)])
+  assert m.places_under_two_ids({"x": {"place_ids": {"NMS:A", "NMS:B"}}, "y": {"place_ids": {"ONMS:C", "MRGID:1"}}}) == []
+  assert len(m.places_under_two_ids({"x": {"place_ids": {"NMS:A", "ONMS:A", "NMS:B", "ONMS:B"}}})) == 2      # in one indicator
+
+
 def test_repo_config_is_consistent():
   """config/indicators.yml and the vocabularies agree with each other (no values needed)."""
   entries, vocabs = m.load_config()

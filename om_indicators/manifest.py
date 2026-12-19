@@ -4,8 +4,8 @@ producers' published metadata (schema/indicators.schema.json).
 what is ours (category tags, series, lead, preferred, kind, status method and grain, display hints) comes from
 config/; what is the producer's (dataset titles, providers, licences, DOIs, upstream links) comes from its STAC or
 output, never typed here; what exists (collections, place counts, rows, grains, time ranges) comes from the values.
-the rules (one lead per series, one preferred per variable, tags in their vocabularies, kind matching the values)
-are checked by check_manifest(), each with a test.
+the rules (one lead per series, one preferred per variable, tags in their vocabularies, kind matching the values, one
+id per place) are checked by check_manifest(), each with a test.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from typing import Any, Callable
 
 import pyarrow.compute as pc
 import yaml
+from om_extract.places import canonical_place_id
 from om_extract.storage import storage_host_from_env, storage_url
 
 from . import contract
@@ -151,13 +152,15 @@ def scan_values(root: Path) -> dict[str, dict]:
     units = set(table.column("unit").to_pylist())
     if len(units) != 1:
       raise ValueError(f"{f}: one unit per values file, found {sorted(units)}")
-    e = out.setdefault(ind, {"units": set(), "grains": set(), "times": [], "classes": set(), "colls": [], "prov": prov})
+    e = out.setdefault(ind, {"units": set(), "grains": set(), "times": [], "classes": set(), "colls": [], "prov": prov,
+                             "place_ids": set()})
     # an indicator can have values files from two producers (Copernicus Marine: the sanctuaries from eco-indicators, any
     # other place from the place producer): the manifest states the dataset of the family's own producer, whatever the
     # order of the collections
     if prov and not _from_family_producer(ind, e["prov"]) and _from_family_producer(ind, prov):
       e["prov"] = prov
     e["units"] |= units
+    e["place_ids"] |= set(table.column("place_id").to_pylist())
     e["grains"] |= set(table.column("time_grain").to_pylist())
     e["times"] += times
     e["classes"] |= {c for c in table.column("class").to_pylist() if c is not None}
@@ -332,6 +335,7 @@ def check_manifest(m: dict, values: dict[str, dict] | None = None) -> list[str]:
         errors.append(f"{i['id']}: kind {i['kind']} but its values {'carry' if has_class else 'carry no'} class")
     if i["kind"] == "categorical" and i["status_method"] in ("iea-sd", "names-pct"):
       errors.append(f"{i['id']}: a categorical indicator cannot use {i['status_method']}")
+  errors += places_under_two_ids(values or {})
   set_ids = [s["id"] for s in m.get("place_sets", [])]
   errors += [f"place set {i}: listed twice" for i in sorted({i for i in set_ids if set_ids.count(i) > 1})]
   for s in sorted({i["series"] for i in m.get("indicators", [])}):
@@ -341,6 +345,20 @@ def check_manifest(m: dict, values: dict[str, dict] | None = None) -> list[str]:
     if len(preferred[var]) != 1:
       errors.append(f"variable {var}: {len(preferred[var])} preferred {preferred[var]}, needs exactly one")
   return errors
+
+
+def places_under_two_ids(values: dict[str, dict]) -> list[str]:
+  """the places the values hold under a superseded id (`NMS:<CODE>`) AND the id the gazetteer gives them now
+  (`ONMS:<CODE>`), in one indicator or across two: one place listed twice, which every adapter's rule rules out (the
+  erddap-places adapter's `unit_names()`), so one here is an adapter that broke it."""
+  where: dict[str, set[str]] = defaultdict(set)
+  for ind, v in values.items():
+    for pid in v.get("place_ids", ()):
+      where[pid].add(ind)
+  return [f"{pid} and {canonical_place_id(pid)} are one place, in the values under both ids "
+          f"({pid}: {len(where[pid])} indicators, e.g. {min(where[pid])}; {canonical_place_id(pid)}: "
+          f"{len(where[canonical_place_id(pid)])}, e.g. {min(where[canonical_place_id(pid)])})"
+          for pid in sorted(where) if canonical_place_id(pid) != pid and canonical_place_id(pid) in where]
 
 
 # i/o ----

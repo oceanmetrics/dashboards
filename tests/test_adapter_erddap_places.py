@@ -11,6 +11,7 @@ from om_extract.places import canonical_place_id
 
 from erddap_tree import categorical_table, continuous_table, daterange, entry, make_tree
 from om_indicators import contract as c, manifest
+from om_indicators.outlines import OUTLINE_NOTES
 from om_indicators.adapters import erddap_places as ep
 
 D = dt.date
@@ -401,14 +402,31 @@ def test_a_place_in_places_and_a_reference_collection_resolves_to_places(tmp_pat
   assert summary["files"][0]["coll"] == "places"
 
 
-# the one sanctuary collection (2026-12-19): an Item under its own names, a legacy Item and its canonical twin ----
+# the one sanctuary collection (2026-12-19): an Item under its own names, a legacy Item with and without its twin ----
 SST = "erddap:dhw_5km:CRW_SST:mean"
+TEMP = "erddap:cmems_phy:thetao:mean"
+# the gazetteer index before the cut, while both collections are listed, and after `places` is gone
+BEFORE = {"NMS:CINMS": ["places"], "NMS:FKNMS": ["places"]}
 BOTH = {"NMS:CINMS": ["places"], "ONMS:CINMS": ["noaa_sanctuaries"], "NMS:FKNMS": ["places"], "ONMS:FKNMS": ["noaa_sanctuaries"]}
+AFTER = {"ONMS:CINMS": ["noaa_sanctuaries"], "ONMS:FKNMS": ["noaa_sanctuaries"]}
 
 
-def year_value(tmp_path, coll, place):
-  rows = c.read_values(c.values_path(tmp_path / "cat", SST, coll))[0].to_pylist()
-  return next(r["value"] for r in rows if r["place_id"] == place and r["time_grain"] == "year")
+def temp(place, offset=0.0):
+  """a unit of a dataset its server no longer serves: it cannot be recomputed under the place's new id"""
+  return entry("cmems_phy", "thetao", place, continuous_table([(d, v + offset) for d, v in daily_series()]))
+
+
+def values(tmp_path, ind, coll):
+  return c.read_values(c.values_path(tmp_path / "cat", ind, coll))
+
+
+def year_value(tmp_path, coll, place, ind=SST):
+  return next(r["value"] for r in values(tmp_path, ind, coll)[0].to_pylist() if r["place_id"] == place and r["time_grain"] == "year")
+
+
+def legacy_year():
+  """the year value of the fixture's series (no offset), whatever names it is written under"""
+  return ep.continuous_rows("NMS:CINMS", SST, "Celsius", daily_series(), coll="places")[-1]["value"]
 
 
 def test_an_item_names_its_collection_and_one_that_names_none_is_the_legacy_places():
@@ -420,76 +438,196 @@ def test_an_item_names_its_collection_and_one_that_names_none_is_the_legacy_plac
     ep.item_coll({"id": "x", "properties": {"gazetteer:collection": "../x"}})
 
 
-def test_superseded_units_are_the_legacy_units_whose_canonical_twin_is_there():
-  old, new = ("ds", "v", "places", "NMS:A"), ("ds", "v", "noaa_sanctuaries", "ONMS:A")
-  assert ep.superseded_units([old, new]) == {old}
-  assert ep.superseded_units([old]) == set() and ep.superseded_units([new]) == set()       # no twin; nothing legacy
-  assert ep.superseded_units([old, ("ds", "w", "noaa_sanctuaries", "ONMS:A")]) == set()     # another variable
-  assert ep.superseded_units([old, ("d2", "v", "noaa_sanctuaries", "ONMS:A")]) == set()     # another dataset
-  assert ep.superseded_units([old, ("ds", "v", "noaa_sanctuaries", "ONMS:B")]) == set()     # another place
-  assert ep.superseded_units([("ds", "v", "mr_eez", "MRGID:1"), ("ds", "v", "noaa_nerrs", "NERRS:WEL")]) == set()
+# unit_names(): the rule, one branch each ----
+OLD, NEW = ("ds", "v", "places", "NMS:A"), ("ds", "v", "noaa_sanctuaries", "ONMS:A")
+L_OLD, L_NEW = ("places", "NMS:A"), ("noaa_sanctuaries", "ONMS:A")
 
 
+def test_unit_names_a_legacy_unit_whose_canonical_twin_is_read_is_superseded():
+  assert ep.unit_names([OLD, NEW], {L_OLD, L_NEW}) == ({NEW: L_NEW}, set(), {OLD}, set())
+  assert ep.unit_names([OLD, NEW], {L_NEW}) == ({NEW: L_NEW}, set(), {OLD}, set())       # `places` gone from the index
+
+
+def test_unit_names_a_legacy_unit_without_a_twin_is_carried_under_the_canonical_names_the_index_holds():
+  assert ep.unit_names([OLD], {L_OLD, L_NEW}) == ({OLD: L_NEW}, {OLD}, set(), set())
+  assert ep.unit_names([OLD], {L_NEW}) == ({OLD: L_NEW}, {OLD}, set(), set())
+
+
+def test_unit_names_a_twin_is_of_the_same_dataset_variable_and_place():
+  for other in (("ds", "w", "noaa_sanctuaries", "ONMS:A"), ("d2", "v", "noaa_sanctuaries", "ONMS:A")):
+    assert ep.unit_names([OLD, other], {L_OLD, L_NEW}) == ({OLD: L_NEW, other: L_NEW}, {OLD}, set(), set())
+  b = ("ds", "v", "noaa_sanctuaries", "ONMS:B")                                            # another place
+  assert ep.unit_names([OLD, b], {L_OLD, L_NEW, b[2:]}) == ({OLD: L_NEW, b: b[2:]}, {OLD}, set(), set())
+
+
+def test_unit_names_before_the_cut_a_legacy_unit_is_read_under_its_own_names():
+  assert ep.unit_names([OLD], {L_OLD}) == ({OLD: L_OLD}, set(), set(), set())
+  # a canonical Item published before the index lists its place is retired, and supersedes nothing
+  assert ep.unit_names([OLD, NEW], {L_OLD}) == ({OLD: L_OLD}, set(), set(), {NEW})
+
+
+def test_unit_names_a_unit_the_index_lists_under_neither_name_is_retired():
+  assert ep.unit_names([OLD], set()) == ({}, set(), set(), {OLD})
+  assert ep.unit_names([NEW], {L_OLD}) == ({}, set(), set(), {NEW})
+
+
+def test_unit_names_leaves_every_other_collection_alone():
+  eez, wel = ("ds", "v", "mr_eez", "MRGID:1"), ("ds", "v", "noaa_nerrs", "NERRS:WEL")
+  assert ep.unit_names([eez, wel], {eez[2:], wel[2:]}) == ({eez: eez[2:], wel: wel[2:]}, set(), set(), set())
+  # a place of the old `places` that is no sanctuary (MRGID:8439) has no canonical place in the index: never carried
+  pit = ("ds", "v", "places", "MRGID:8439")
+  assert ep.unit_names([pit], {("mr_eez", "MRGID:8439")}) == ({}, set(), set(), {pit})
+  assert ep.unit_names([pit], {("places", "MRGID:8439")}) == ({pit: ("places", "MRGID:8439")}, set(), set(), set())
+
+
+def test_unit_names_two_legacy_items_of_one_unit_raise():
+  # two spellings of one place and no canonical Item: neither is the one to read, so it is an error, not a guess
+  with pytest.raises(ValueError, match="one unit, two items"):
+    ep.unit_names([OLD, ("ds", "v", "places", "ONMS:A")], {L_NEW})
+
+
+def test_the_carried_note_is_one_sentence_naming_each_place_by_both_ids():
+  note = ep.carried_note([("ONMS:FKNMS", "NMS:FKNMS", "places"), ("ONMS:CINMS", "NMS:CINMS", "places"), ("ONMS:CINMS", "NMS:CINMS", "places")])
+  assert note.endswith("now: ONMS:CINMS (as NMS:CINMS in places), ONMS:FKNMS (as NMS:FKNMS in places).")
+  assert note.startswith("The statistics of these places were computed and published under the place's earlier id")
+  assert note.count(". ") == 0
+
+
+# run(): the same branches on a tree ----
 def test_an_item_is_read_under_its_own_collection_and_place_id(tmp_path):
   base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")])
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
   assert [(f["coll"], f["places"]) for f in summary["files"]] == [("noaa_sanctuaries", 1)]
-  assert summary["places"] == ["ONMS:CINMS"] and summary["retired"] == [] and summary["superseded"] == []
+  assert summary["places"] == ["ONMS:CINMS"]
+  assert summary["retired"] == [] and summary["superseded"] == [] and summary["carried"] == []
   assert not c.values_path(tmp_path / "cat", SST, "places").exists()
+  assert values(tmp_path, SST, "noaa_sanctuaries")[1]["method"] == ep.METHOD
 
 
 def test_a_legacy_item_with_its_canonical_twin_is_superseded_and_named(tmp_path):
   # both Items of a unit are linked while both are published: the canonical one is read, the legacy one is not
   base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), sst("ONMS:CINMS", 5.0)], index=BOTH)
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:CINMS"] and summary["retired"] == []
+  assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:CINMS"] and summary["retired"] == [] and summary["carried"] == []
   assert [(f["coll"], f["places"]) for f in summary["files"]] == [("noaa_sanctuaries", 1)] and summary["places"] == ["ONMS:CINMS"]
   assert not c.values_path(tmp_path / "cat", SST, "places").exists()
-  # the values are the twin's (the fixture's is 5 warmer), and the provenance lists the twin's Item alone
-  legacy = ep.continuous_rows("NMS:CINMS", SST, "Celsius", daily_series(), coll="places")[-1]["value"]
-  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:CINMS") == pytest.approx(legacy + 5.0)
-  _, prov = c.read_values(c.values_path(tmp_path / "cat", SST, "noaa_sanctuaries"))
+  # the values are the twin's (the fixture's is 5 warmer), and the provenance lists the twin's Item alone, with no note
+  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:CINMS") == pytest.approx(legacy_year() + 5.0)
+  _, prov = values(tmp_path, SST, "noaa_sanctuaries")
   assert [Path(x["href"]).name for x in prov["sources"]] == ["dhw_5km_CRW_SST_ONMS-CINMS.json"]
+  assert prov["method"] == ep.METHOD
 
 
-def test_a_legacy_item_without_a_twin_is_read_under_places_and_never_relabelled(tmp_path):
-  # Florida Keys' outline changed: until its statistic is recomputed there is no ONMS:FKNMS Item, and the statistic of
-  # the old outline stays NMS:FKNMS in `places`. it must never appear under the new id
-  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), sst("ONMS:CINMS"), sst("NMS:FKNMS", 10.0)], index=BOTH)
+def test_the_canonical_item_wins_when_the_index_no_longer_lists_places(tmp_path):
+  base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), sst("ONMS:CINMS", 5.0)], index=AFTER)
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:CINMS"] and summary["retired"] == []
-  assert sorted((f["coll"], f["places"]) for f in summary["files"]) == [("noaa_sanctuaries", 1), ("places", 1)]
-  old = c.read_values(c.values_path(tmp_path / "cat", SST, "places"))[0].to_pylist()
-  new = c.read_values(c.values_path(tmp_path / "cat", SST, "noaa_sanctuaries"))[0].to_pylist()
-  assert {(r["place_id"], r["coll"]) for r in old} == {("NMS:FKNMS", "places")}
-  assert {(r["place_id"], r["coll"]) for r in new} == {("ONMS:CINMS", "noaa_sanctuaries")}
-  assert summary["places"] == ["NMS:FKNMS", "ONMS:CINMS"]
+  assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:CINMS"] and summary["retired"] == [] and summary["carried"] == []
+  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:CINMS") == pytest.approx(legacy_year() + 5.0)
 
 
-def test_a_legacy_item_without_a_twin_is_retired_once_the_index_no_longer_lists_its_place(tmp_path):
-  # the gazetteer dropped `places`: the legacy Item's place resolves to nothing, so it is retired, not relabelled
-  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), sst("NMS:FKNMS", 10.0)],
-                   index={"ONMS:CINMS": ["noaa_sanctuaries"], "ONMS:FKNMS": ["noaa_sanctuaries"]})
+@pytest.mark.parametrize("index", [BOTH, AFTER], ids=["places still listed", "places gone"])
+def test_a_legacy_item_without_a_twin_is_carried_as_the_canonical_place(tmp_path, index):
+  # the dataset's server no longer serves it: no ONMS:CINMS Item can be computed, and the one published as NMS:CINMS is
+  # the place's statistic (its outline is the same). it is read as ONMS:CINMS, and says so
+  base = make_tree(tmp_path / "pub", [temp("NMS:CINMS")], index=index)
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  assert summary["retired"] == ["places/NMS:FKNMS"] and summary["superseded"] == []
-  assert [(f["coll"], f["places"]) for f in summary["files"]] == [("noaa_sanctuaries", 1)] and summary["places"] == ["ONMS:CINMS"]
+  assert summary["carried"] == ["cmems_phy/thetao/NMS:CINMS"] and summary["superseded"] == [] and summary["retired"] == []
+  assert summary["files"] == [{"indicator": TEMP, "coll": "noaa_sanctuaries", "rows": 13, "places": 1,
+                               "path": str(c.values_path(tmp_path / "cat", TEMP, "noaa_sanctuaries"))}]
+  assert summary["places"] == ["ONMS:CINMS"] and not c.values_path(tmp_path / "cat", TEMP, "places").exists()
+  table, prov = values(tmp_path, TEMP, "noaa_sanctuaries")
+  assert c.validate_tree(tmp_path / "cat") == {}
+  assert {(r["place_id"], r["coll"]) for r in table.to_pylist()} == {("ONMS:CINMS", "noaa_sanctuaries")}
+  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:CINMS", TEMP) == pytest.approx(legacy_year())      # the values as published
+  # the provenance lists the legacy Item itself, by its own href, and one sentence says what it is; no outline sentence
+  item = tmp_path / "pub" / "gazetteer" / "stats" / "items" / "cmems_phy_thetao_NMS-CINMS.json"
+  assert [(x["href"], x["item"]) for x in prov["sources"]] == [(str(item), str(item))]
+  assert prov["method"] == f"{ep.METHOD} {ep.carried_note([('ONMS:CINMS', 'NMS:CINMS', 'places')])}"
+  assert "outline" not in prov["method"]
 
 
-def test_a_twin_of_another_variable_supersedes_nothing(tmp_path):
+def test_a_carried_statistic_of_florida_keys_says_it_is_of_the_older_outline(tmp_path):
+  # Florida Keys' outline changed (the 2025 expansion): its carried statistic is of the outline from before
+  base = make_tree(tmp_path / "pub", [temp("NMS:CINMS"), temp("NMS:FKNMS", 10.0)], index=AFTER)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["carried"] == ["cmems_phy/thetao/NMS:CINMS", "cmems_phy/thetao/NMS:FKNMS"]
+  table, prov = values(tmp_path, TEMP, "noaa_sanctuaries")
+  assert {r["place_id"] for r in table.to_pylist()} == {"ONMS:CINMS", "ONMS:FKNMS"}
+  note = ep.carried_note([("ONMS:CINMS", "NMS:CINMS", "places"), ("ONMS:FKNMS", "NMS:FKNMS", "places")])
+  assert prov["method"] == f"{ep.METHOD} {note} {OUTLINE_NOTES['ONMS:FKNMS']}"
+  assert prov["method"].count("outline") == 2 and "Channel Islands" not in prov["method"]      # Florida Keys alone
+  assert [Path(x["href"]).name for x in prov["sources"]] == ["cmems_phy_thetao_NMS-CINMS.json", "cmems_phy_thetao_NMS-FKNMS.json"]
+
+
+def test_before_the_cut_a_legacy_item_is_read_under_places_as_it_always_was(tmp_path):
+  # the index does not hold the canonical place yet: nothing is carried, renamed or noted
+  base = make_tree(tmp_path / "pub", [temp("NMS:CINMS"), temp("NMS:FKNMS", 10.0)], index=BEFORE)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["carried"] == [] and summary["superseded"] == [] and summary["retired"] == []
+  assert [(f["coll"], f["places"]) for f in summary["files"]] == [("places", 2)] and summary["places"] == ["NMS:CINMS", "NMS:FKNMS"]
+  table, prov = values(tmp_path, TEMP, "places")
+  assert {(r["place_id"], r["coll"]) for r in table.to_pylist()} == {("NMS:CINMS", "places"), ("NMS:FKNMS", "places")}
+  assert prov["method"] == ep.METHOD
+  assert not c.values_path(tmp_path / "cat", TEMP, "noaa_sanctuaries").exists()
+
+
+def test_the_units_of_one_place_are_decided_one_by_one(tmp_path):
+  # Florida Keys: its SST is recomputed on the new outline (an ONMS: Item, which wins over the legacy one), its
+  # temperature of a dataset no longer served is not (the legacy Item, carried). one place, one id, two kinds of file
+  base = make_tree(tmp_path / "pub", [sst("NMS:FKNMS"), sst("ONMS:FKNMS", 5.0), temp("NMS:FKNMS", 10.0)], index=BOTH)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:FKNMS"] and summary["carried"] == ["cmems_phy/thetao/NMS:FKNMS"]
+  assert sorted((f["indicator"], f["coll"], f["places"]) for f in summary["files"]) == [
+    (TEMP, "noaa_sanctuaries", 1), (SST, "noaa_sanctuaries", 1)]
+  assert summary["places"] == ["ONMS:FKNMS"]
+  new, old = values(tmp_path, SST, "noaa_sanctuaries")[1], values(tmp_path, TEMP, "noaa_sanctuaries")[1]
+  assert new["method"] == ep.METHOD                                    # on the outline the gazetteer holds: no note
+  assert old["method"].endswith(OUTLINE_NOTES["ONMS:FKNMS"]) and "(as NMS:FKNMS in places)" in old["method"]
+  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:FKNMS") == pytest.approx(legacy_year() + 5.0)
+  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:FKNMS", TEMP) == pytest.approx(legacy_year() + 10.0)
+
+
+def test_a_canonical_item_of_another_variable_supersedes_nothing_and_the_legacy_one_is_carried(tmp_path):
   tab = categorical_table([(d, int(k), v) for d, k, v in two_class_year()])
   base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), entry("dhw_5km", "CRW_BAA", "ONMS:CINMS", tab, categorical=True, unit="1")],
                    index=BOTH)
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  assert summary["superseded"] == []
+  assert summary["superseded"] == [] and summary["carried"] == ["dhw_5km/CRW_SST/NMS:CINMS"]
   assert sorted((f["indicator"], f["coll"]) for f in summary["files"]) == [
-    ("erddap:dhw_5km:CRW_BAA:share", "noaa_sanctuaries"), (SST, "places")]
+    ("erddap:dhw_5km:CRW_BAA:share", "noaa_sanctuaries"), (SST, "noaa_sanctuaries")]
+
+
+def test_a_file_of_carried_and_canonical_places_names_only_the_carried_ones(tmp_path):
+  # one values file, two places: Channel Islands re-keyed, Florida Keys not yet
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), sst("NMS:FKNMS", 10.0)], index=AFTER)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["carried"] == ["dhw_5km/CRW_SST/NMS:FKNMS"] and summary["retired"] == []
+  assert [(f["coll"], f["places"]) for f in summary["files"]] == [("noaa_sanctuaries", 2)]
+  _, prov = values(tmp_path, SST, "noaa_sanctuaries")
+  assert prov["method"] == f"{ep.METHOD} {ep.carried_note([('ONMS:FKNMS', 'NMS:FKNMS', 'places')])} {OUTLINE_NOTES['ONMS:FKNMS']}"
+  assert "CINMS" not in prov["method"]
+
+
+def test_an_empty_carried_file_is_listed_by_its_own_id_and_adds_no_note(tmp_path):
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), entry("dhw_5km", "CRW_SST", "NMS:FKNMS", continuous_table([]))], index=AFTER)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["empty"] == ["dhw_5km/CRW_SST/NMS:FKNMS"] and summary["carried"] == ["dhw_5km/CRW_SST/NMS:FKNMS"]
+  assert values(tmp_path, SST, "noaa_sanctuaries")[1]["method"] == ep.METHOD and summary["places"] == ["ONMS:CINMS"]
+
+
+def test_a_legacy_item_the_index_lists_under_neither_name_is_retired(tmp_path):
+  # neither NMS:FKNMS in `places` nor ONMS:FKNMS in `noaa_sanctuaries`: nothing to read it as
+  base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS"), sst("NMS:FKNMS", 10.0)], index={"ONMS:CINMS": ["noaa_sanctuaries"]})
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  assert summary["retired"] == ["places/NMS:FKNMS"] and summary["superseded"] == [] and summary["carried"] == []
+  assert [(f["coll"], f["places"]) for f in summary["files"]] == [("noaa_sanctuaries", 1)] and summary["places"] == ["ONMS:CINMS"]
 
 
 def test_a_twin_whose_place_the_index_does_not_list_supersedes_nothing(tmp_path):
   # a canonical Item published before the gazetteer lists its place is retired, and retires no legacy Item with it
   base = make_tree(tmp_path / "pub", [sst("NMS:CINMS"), sst("ONMS:CINMS", 5.0)], index={"NMS:CINMS": ["places"]})
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  assert summary["retired"] == ["noaa_sanctuaries/ONMS:CINMS"] and summary["superseded"] == []
+  assert summary["retired"] == ["noaa_sanctuaries/ONMS:CINMS"] and summary["superseded"] == [] and summary["carried"] == []
   assert [(f["coll"], f["places"]) for f in summary["files"]] == [("places", 1)] and summary["places"] == ["NMS:CINMS"]
 
 
@@ -498,6 +636,30 @@ def test_a_legacy_item_that_names_places_itself_is_superseded_like_one_that_name
                                       sst("ONMS:CINMS")], index=BOTH)
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
   assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:CINMS"] and [f["coll"] for f in summary["files"]] == ["noaa_sanctuaries"]
+
+
+@pytest.mark.parametrize("index", [BOTH, AFTER], ids=["places still listed", "places gone"])
+def test_regression_the_sanctuaries_are_in_the_catalog_once_when_only_some_units_are_re_keyed(tmp_path, index):
+  # 2026-12-19: the cut came before the statistics of the datasets their server had dropped could be recomputed, so
+  # the stats hold ONMS: Items for some units and only NMS: Items for the rest. the earlier rule read those under
+  # `places`, which put every sanctuary in the catalog twice (NMS:X with some series, ONMS:X with the others)
+  entries = [sst("NMS:CINMS"), sst("ONMS:CINMS", 1.0), sst("NMS:FKNMS"), sst("ONMS:FKNMS", 2.0),      # re-keyed: both linked
+             temp("NMS:CINMS", 3.0), temp("NMS:FKNMS", 4.0),                                           # not re-keyed
+             entry("cmems_bgc", "chl", "NMS:CINMS", continuous_table(daily_series())),                 # one place only
+             entry("moda_npp", "npp", "ONMS:FKNMS", continuous_table(daily_series()))]                 # new key only
+  base = make_tree(tmp_path / "pub", entries, index=index)
+  summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  files = sorted((tmp_path / "cat").glob("values/*/*/data.parquet"))
+  assert sorted({f.parent.name for f in files}) == ["coll=noaa_sanctuaries"] and len(files) == 4
+  ids = {r["place_id"] for f in files for r in c.read_values(f)[0].to_pylist()}
+  assert ids == {"ONMS:CINMS", "ONMS:FKNMS"} == set(summary["places"])
+  assert len({canonical_place_id(i) for i in ids}) == len(ids)                 # one id per sanctuary
+  assert summary["superseded"] == ["dhw_5km/CRW_SST/NMS:CINMS", "dhw_5km/CRW_SST/NMS:FKNMS"]
+  assert summary["carried"] == ["cmems_bgc/chl/NMS:CINMS", "cmems_phy/thetao/NMS:CINMS", "cmems_phy/thetao/NMS:FKNMS"]
+  assert summary["retired"] == [] and c.validate_tree(tmp_path / "cat") == {}
+  # every unit keeps the values of the Item it was read from
+  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:FKNMS") == pytest.approx(legacy_year() + 2.0)
+  assert year_value(tmp_path, "noaa_sanctuaries", "ONMS:FKNMS", TEMP) == pytest.approx(legacy_year() + 4.0)
 
 
 def test_published_items_point_one_level_too_high_and_the_documented_path_is_used(tmp_path):

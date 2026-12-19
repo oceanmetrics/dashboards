@@ -70,11 +70,15 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   copy it and never write `'places'` or an `NMS:` id as the sanctuaries. Where it is applied: the hash, read and written canonical
   (`viewer/src/lib/names.ts`; `catalogNames` then puts the state into the names of a catalog built before the cut), the group titles
   and order (`groupTitle`, `groupRank` in `data.ts`), the change diff and the feeds (`src/coverage/changes.ts`: `inLaterNames`,
-  `mergeRenamed`, `inFeedNames`), the adapters (an Item is read under its own `gazetteer:collection`; a legacy Item with a canonical
-  twin is `superseded`, one without is read under `places` while the index lists it; OBIS merges a release's two collections into
-  one file) and the request triage (`canonical_place`). A place whose outline changed since its values were computed (Florida
-  Keys) has one sentence in `om_indicators/outlines.py`, appended to the `method` of the values files that hold it. Never
-  special-case a place or group from the marinebon API era.
+  `mergeRenamed`, `inFeedNames`), the adapters (`unit_names()` in `adapters/erddap_places.py`, decided per unit (dataset, variable, place), never per place:
+  a legacy Item with a canonical twin is `superseded`; one without, of a place the gazetteer index holds as `ONMS:<CODE>`, is
+  `carried`: read AS that place, rows written `ONMS:<CODE>` under `noaa_sanctuaries`, its own Item in `sources` and one sentence in
+  `method`; under `places` only while the index does not hold the canonical place; the Copernicus producer's entries by the same
+  function; OBIS merges a release's two collections into one file) and the request triage (`canonical_place`). **A sanctuary is in
+  the catalog once, under one id**, whichever of its units are re-keyed: the manifest refuses values that hold a place under both ids
+  (`places_under_two_ids()`). A place whose outline changed since its values were computed (Florida Keys) has one sentence in
+  `om_indicators/outlines.py`, appended to the `method` of the values files that hold it (eco-indicators, OBIS, and a carried
+  statistic of ours; never a unit recomputed under the `ONMS:` id). Never special-case a place or group from the marinebon API era.
   A place of a **derived** layer (`fao_high_seas`) carries `display_id` (its index `source_id`: the feature of the layer that
   draws it). **Place sets** (`config/place_sets.yml` -> the manifest's `place_sets`; the rule `set:<id>`;
   `viewer/src/lib/sets.ts`) are named lists of groups: the Matrix expands them, the Map layers them. **One selection**
@@ -163,7 +167,7 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   allowed; no published file is the first publish). The `daily` job (09:30 UTC) runs the 36 parity units of
   `scripts/parity_units.tsv` through the same script (`stats_unit.sh daily`: retry, skip and list, publish on PASS);
   the gate's rule lives in om-extract (`parity.gate()`), never here, and `tests/test_stats_unit.py` runs the script on fakes. `adapters/cmems_places.py` reads that
-  folder into `values/indicator=<id>/coll=<the place's collection>/`; the sanctuaries (`coll=noaa_sanctuaries`; the producer's rows under the old `places` too: `owner_path()`) stay
+  folder into `values/indicator=<id>/coll=<the place's collection>/`; the sanctuaries (`coll=noaa_sanctuaries`; the producer's rows under the old `places` too: `owner_path()`, `entry_names()`) stay
   eco-indicators' (a values file another adapter wrote is never overwritten), and the manifest states the dataset of the
   family's own producer when an indicator has files from both. Its scientific stack is the `cmems` dependency group
   (`uv sync --group cmems`), imported inside functions, so the base install and the triage runner stay light.
