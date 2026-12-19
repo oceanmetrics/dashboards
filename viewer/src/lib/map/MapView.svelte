@@ -42,7 +42,7 @@
   import type { LayerSlot } from './layerSlot.ts'
   import { gridKind } from './gridKind.ts'
   import type { GridLayerSlot } from './gridKind.ts'
-  import { cellCountLine, cellReadout, cellRows, clampLine, layerChoices, leftOutLine, palOf, paletteShown, rampChoices, readoutPlace, slicedIds, slicePlaces, slicePlacesKey, slotLegendLine, stepDate } from './gridLayer.ts'
+  import { cellCountLine, cellReadout, cellRows, clampLine, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, rampChoices, readoutPlace, slicedIds, slicePlaces, slicePlacesKey, slotLegendLine, stepDate } from './gridLayer.ts'
   import { defaultRampFor, RAMPS } from '@oceanmetrics/map'
   import type { CellProps, GridSlot } from '@oceanmetrics/map'
   import { compareToggle, shortcutFor } from '../keys.ts'
@@ -293,13 +293,22 @@
     const left = g?.leftOut ? leftOutLine(g.leftOut(), g.without(), placeName) : ''
     void slot2Tick
     const l2 = slot2?.legend() ?? null
-    // a year range's long Then is said once, then "Then" (compare.ts compareLegendLine)
-    const line = l2 ? compareLegendLine({ title: l.title, via: l.via, first: { ...l, t: slotT }, second: { ...l2, t: slot2T }, anom: anomOn, secondLabel: rangeLong ? `Then: ${rangeLong}` : null, secondShort: rangeLong ? 'Then' : null }, t => periodLabel(t, model.grain)) : slotLegendLine(l, t => periodLabel(t, model.grain))
     // a period outside the layer's record draws its last (or first) step, and says so (gridLayer.ts clampStep)
     const c1 = g?.stepOf?.(slotT) ?? null
+    // a year range's long Then is said once, then "Then" (compare.ts compareLegendLine)
+    const line = l2 ? compareLegendLine({ title: l.title, via: l.via, first: { ...l, t: slotT }, second: { ...l2, t: slot2T }, anom: anomOn, secondLabel: rangeLong ? `Then: ${rangeLong}` : null, secondShort: rangeLong ? 'Then' : null }, t => periodLabel(t, model.grain)) : slotLegendLine(l, t => periodLabel(t, model.grain), c1 ? null : g?.dayOf?.(slotT) ?? null)
     const c2 = l2 && !isYearRange(slot2T) ? (slot2 as GridLayerSlot | null)?.stepOf?.(slot2T) ?? null : null
     const moved = [c1 ? clampLine(rightLabel, c1.day, c1.clamped) : '', c2 ? clampLine(leftLabel, c2.day, c2.clamped) : ''].filter(Boolean).join(' · ')
     return line + (moved ? ` · ${moved}` : '') + (left ? ` · ${left}` : '')
+  })
+
+  // the day the layer's slice drew, under the Period scrubber: the period is the indicator's, the step the layer's (gridLayer.ts sliceAt)
+  const layerDay = $derived.by(() => {
+    const l = slotLegend
+    const g = slot as GridLayerSlot | null
+    if (!l || !model || l.problem || g?.stepOf?.(slotT)) return null
+    const day = g?.dayOf?.(slotT) ?? null
+    return day ? sliceAt(slotT, day, t => periodLabel(t, model.grain)) : null
   })
 
   // ---- the palette (the hash's `pal`): the slot and the compare slot repaint, the anomaly keeps its diverging ramp ----
@@ -484,6 +493,7 @@
       {/if}
       {#if valuesError}<span class="warn" role="status">The record did not load, so only the latest period is shown ({valuesError}).</span>
       {:else if !values && periods.length < 2}<span class="hint" role="status">Loading the record for the period slider…</span>{/if}
+      {#if layerDay}<span class="hint layer-day">Layer under the places: {layerDay}</span>{/if}
     </div>
     <!-- no layer yet: the select stands out, with one click to MUR SST at the latest month and the way to Then vs Now (startLayer.ts) -->
     <div class="group layer" class:start={!view.layer} bind:this={layerBox}>
