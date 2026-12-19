@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { PatientFetchError } from '@oceanmetrics/engine'
 import { RAMPS } from '@oceanmetrics/map'
-import { cellCountLine, cellReadout, cellRows, clampLine, clampStep, latLonText, palOf, paletteShown, problemText, rampChoices, readoutPlace } from './gridLayer.ts'
+import { cellCountLine, cellReadout, cellRows, clampLine, clampStep, datasetMissing, latLonText, MISSING_DATASET, palOf, paletteShown, problemText, rampChoices, readoutPlace, retryOnce, saysDatasetMissing } from './gridLayer.ts'
 
 describe('the cells sliced, in the legend (row 19)', () => {
   const pp = [{ id: 'NMS:CINMS', cells: 2345, boundary: 210 }, { id: 'NMS:MBNMS', cells: 61234, boundary: 1890 }, { id: 'NMS:TBNMS', cells: 0, boundary: 0 }]
@@ -73,8 +73,24 @@ describe('the cell readout (rows 17, 37)', () => {
 
 describe('a failure in the legend\'s words', () => {
   it('the engine\'s ERDDAP error: the host and the status, not the server\'s page', () => {
-    expect(problemText(new Error('404 Not Found from ERDDAP: <html>Error {\n code=404;\n message="Not Found: Currently unknown datasetID"}</html>'), 'erddap.oceanmetrics.io'))
-      .toBe('erddap.oceanmetrics.io answered HTTP 404 Not Found')
+    expect(problemText(new Error('500 Internal Server Error from ERDDAP: <html>Error {\n code=500;\n message="Internal Server Error: the query failed"}</html>'), 'erddap.oceanmetrics.io'))
+      .toBe('erddap.oceanmetrics.io answered HTTP 500 Internal Server Error')
+  })
+  it('regression (2026-12-19, the MUR button): a server without the dataset is said as that, not as a 404 and its tries', () => {
+    const page = new Error('404 Not Found from ERDDAP: <html>Error {\n code=404;\n message="Not Found: Currently unknown datasetID"}</html>')
+    const gaveUp = new PatientFetchError('erddap.oceanmetrics.io', 'HTTP 404 Not Found (unknown datasetID)', 6, 'https://erddap.oceanmetrics.io/erddap/griddap/jplMURSST41mday.parquet?x', 404)
+    for (const e of [page, gaveUp]) {
+      expect(datasetMissing(e)).toBe(true)
+      expect(problemText(e, 'erddap.oceanmetrics.io')).toBe('erddap.oceanmetrics.io does not have this dataset right now')
+    }
+    expect(saysDatasetMissing(`no data: erddap.oceanmetrics.io ${MISSING_DATASET}`)).toBe(true)
+  })
+  it('any other failure is not a missing dataset: a 503, another 404, a network error', () => {
+    expect(datasetMissing(new PatientFetchError('h', 'HTTP 503 Service Unavailable', 6, 'https://h/x', 503))).toBe(false)
+    expect(datasetMissing(new Error('https://h/erddap/griddap/x.json?longitude: 404 Not Found'))).toBe(false)
+    expect(datasetMissing(new TypeError('Failed to fetch'))).toBe(false)
+    expect(saysDatasetMissing('no data: h did not answer (HTTP 503 Service Unavailable, 6 tries)')).toBe(false)
+    expect(saysDatasetMissing(null)).toBe(false)
   })
   it('regression: an axis request\'s url holds numbers; the status is the one after it (it read "HTTP 123" on 2026-10-23)', () => {
     expect(problemText(new Error('https://erddap.oceanmetrics.io/erddap/griddap/jplMURSST41mday.json?longitude%5B(-120.123):1:(-119.456)%5D: 404 Not Found'), 'h'))
@@ -115,5 +131,29 @@ describe('the palette select (cosmetic, 2026-10-23)', () => {
     expect(paletteShown('grid:jplMURSST41mday:sst', false)).toBe(true)
     expect(paletteShown('grid:jplMURSST41mday:sst', true)).toBe(false)
     expect(paletteShown(null, false)).toBe(false)
+  })
+})
+
+describe('one more try for the slice\'s axes and polygons', () => {
+  const waits: number[] = []
+  const wait = async (ms: number) => { waits.push(ms) }
+  it('a request the server dropped is asked once more after the pause, and its answer is the result', async () => {
+    waits.length = 0
+    let n = 0
+    const got = await retryOnce(async () => { if (++n === 1) throw new Error('https://h/erddap/griddap/x.json?longitude: 404 Not Found'); return 'axes' }, 1500, wait)
+    expect([got, n, waits]).toEqual(['axes', 2, [1500]])
+  })
+  it('a second failure is the failure', async () => {
+    waits.length = 0
+    let n = 0
+    await expect(retryOnce(async () => { throw new Error(`no ${++n}`) }, 1500, wait)).rejects.toThrow('no 2')
+    expect(waits).toEqual([1500])
+  })
+  it('regression (2026-12-19): a server without the dataset is not asked a second round', async () => {
+    waits.length = 0
+    let n = 0
+    const e = new PatientFetchError('erddap.oceanmetrics.io', 'HTTP 404 Not Found (unknown datasetID)', 6, 'https://erddap.oceanmetrics.io/erddap/info/jplMURSST41mday/index.json', 404)
+    await expect(retryOnce(async () => { n++; throw e }, 1500, wait)).rejects.toBe(e)
+    expect([n, waits]).toEqual([1, []])
   })
 })

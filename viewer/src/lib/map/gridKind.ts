@@ -12,7 +12,7 @@ import { anomalyDomain, isYearRange, parseYearRange, rangeMonth, unionRange, yea
 import type { MeanInfo } from './compare.ts'
 import { sharedSlices } from './sliceCache.ts'
 import type { LayerSlot, SlotFactory } from './layerSlot.ts'
-import { clampStep, collectionUrl, gridCredit, gridTitle, gridVia, hostOf, problemText, producersOf, SLICE_OPACITY, unitLabel } from './gridLayer.ts'
+import { clampStep, collectionUrl, gridCredit, gridTitle, gridVia, hostOf, problemText, producersOf, retryOnce, SLICE_OPACITY, unitLabel } from './gridLayer.ts'
 import type { PlaceCells, SlicePlaces } from './gridLayer.ts'
 import type { GridSource } from './gridSource.ts'
 
@@ -57,6 +57,8 @@ export interface GridLayerSlot extends GridSlot {
   defaultRamp: string
   /** the step drawn for a period outside the dataset's record (its last or first step, `clampStep`); null inside it, and until its slice */
   stepOf(t: string | null): { day: string; clamped: 'end' | 'start' } | null
+  /** the day the slice at `t` drew (null `t`: the dataset's last step); null until its slice, and when the server gave no extent for the latest */
+  dayOf(t: string | null): string | null
   /** a second slot of this layer for the compare mode: the slice at its own `t` (`t2`) under the same scale as this one, or
    * with `anom` the difference `t2 - t` per cell (this slot's `t`, read at each slice) on a diverging ramp */
   companion(o: { anom: boolean; onchange?: () => void }): GridLayerSlot
@@ -103,11 +105,14 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
     }
     // the axes and polygons are read once a slot; a server that drops one of those requests (the mirror answered 404 to a
     // lobe's longitude axis on 2026-10-23, then the same request again) is asked once more after a pause before the slot says so
-    const source = async () => { try { return await prepare() } catch { await new Promise(r => setTimeout(r, RETRY_MS)); return prepare() } }
+    // (a server that does not hold the dataset is not asked a second round: gridLayer.ts retryOnce)
+    const source = () => retryOnce(prepare, RETRY_MS)
     let left: string[] = []
     let perPlace: PlaceCells[] | null = null
     // a period outside the dataset's record asks for its last (or first) step: the day drawn, by the period asked
     const moved = new Map<string, { day: string; clamped: 'end' | 'start' }>()
+    // the day each slice drew, by the period asked ('' is the latest: the extent's last step)
+    const days = new Map<string, string>()
     // one slice per period for both slots: the anomaly reads the slice at t the first slot drew
     const slices = sharedSlices({
       async slice(t, signal) {
@@ -116,6 +121,8 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
         perPlace = g.perPlace
         const c = clampStep(t, g.extent)
         if (t && c.clamped && c.day) moved.set(t, { day: c.day, clamped: c.clamped })
+        const day = (c.day ?? g.extent?.end ?? '').slice(0, 10)
+        if (day) days.set(t ?? '', day)
         return g.source.slice(c.day, signal)
       },
     })
@@ -220,6 +227,7 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
         meanInfo: () => mean,
         defaultRamp: base.ramp,
         stepOf: t => (t ? moved.get(t) ?? null : null),
+        dayOf: t => days.get(t ?? '') ?? null,
         companion: c => make({ instance: COMPARE_INSTANCE, anomOf: c.anom ? () => out.legend()?.t ?? null : undefined, firstT: () => out.legend()?.t ?? null, onchange: c.onchange }),
       }
       return out
