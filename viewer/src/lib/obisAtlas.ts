@@ -3,7 +3,7 @@
 // `src/lib/state/obisPlace.ts` `placeObisUrl`, tests/obis/placeLink.test.ts) as the places Place page ports it
 // (places `web/src/lib/obisLink.ts`); the token is the atlas's `p.<id>.<name>` (the gazetteer place by reference).
 //
-//   obis:es50:fish at NMS:CINMS  ->  https://oceanmetrics.io/atlas/?c=obis_h3&i=fish&dim.indicator=es&dim.period=all&res=auto&map=-119.75,33.725,6#pl=p.NMS%253ACINMS.Channel%2520Islands
+//   obis:es50:fish at ONMS:CINMS  ->  https://oceanmetrics.io/atlas/?c=obis_h3&i=fish&dim.indicator=es&dim.period=all&res=auto&map=-119.75,33.725,6#pl=p.ONMS%253ACINMS.Channel%2520Islands
 //
 // - the metric -> the atlas's `dim.indicator`: records n, species sp, shannon, simpson and es50 es. the atlas layer has no
 //   hill1, hill2, bp or density: those cards carry no link (null);

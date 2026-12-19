@@ -3,11 +3,15 @@ the folder is made by the producer itself on synthetic grids (tests/cmems_fixtur
 import datetime as dt
 import json
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from cmems_fixture import INFO, LAYERS, NO3, box, grid
 from om_indicators import contract
 from om_indicators.adapters import cmems_places as adapter
+from om_indicators.adapters import erddap_places as ep
+from om_indicators.outlines import OUTLINE_NOTES
 from om_indicators.producers import cmems_place as cp
 
 SOURCE = {"kind": "reference", "url": "https://geo.example/wfs?mrgid=5670"}
@@ -55,22 +59,102 @@ def test_the_provenance_lists_the_exact_producer_files_read_and_states_the_datas
   assert prov["method"] == cp.METHOD
 
 
-def test_a_collection_another_adapter_already_wrote_is_left_alone_and_listed(tmp_path):
-  # eco-indicators owns coll=places: the producer's rows for a sanctuary never overwrite its values file
-  folder = make_folder(tmp_path, places=(("NMS:A", "places"), ("MRGID:5670", "mr_eez")))
-  out = tmp_path / "catalog"
-  eco_rows = [{"place_id": "NMS:B", "coll": "places", "indicator": NO3, "time_grain": "year", "time": dt.date(2020, 1, 1),
+def eco_file(out, place="ONMS:B", coll="noaa_sanctuaries"):
+  """a values file as eco-indicators writes it for the sanctuaries, before the producer's adapter runs"""
+  eco_rows = [{"place_id": place, "coll": coll, "indicator": NO3, "time_grain": "year", "time": dt.date(2020, 1, 1),
                "class": None, "value": 1.0, "n": 12.0, "unit": "mmol m-3"}]
   eco_prov = {"producer": {"name": "noaa-onms/eco-indicators", "url": "https://example.org/eco"}, "sources": [{"href": "https://example.org/x"}],
               "method": "the eco-indicators rows",
               "dataset": {"id": "P", "title": "a product", "providers": [{"name": "CMEMS"}], "license": "other"}, "code": {"name": "om-indicators", "version": "0", "adapter": "eco"},
               "created": "2026-10-20T00:00:00Z", "license": "CC-BY-4.0"}
-  eco_path = contract.write_values(eco_rows, out, eco_prov)
+  return contract.write_values(eco_rows, out, eco_prov)
+
+
+def test_a_collection_another_adapter_already_wrote_is_left_alone_and_listed(tmp_path):
+  # eco-indicators owns coll=noaa_sanctuaries: the producer's rows for a sanctuary never overwrite its values file
+  folder = make_folder(tmp_path, places=(("ONMS:A", "noaa_sanctuaries"), ("MRGID:5670", "mr_eez")))
+  out = tmp_path / "catalog"
+  eco_path = eco_file(out)
   before = eco_path.read_bytes()
   summary = adapter.run(out, base=str(folder), cache=tmp_path / "cache")
-  assert summary["skipped"] == [f"{NO3} coll=places: the values file exists already, written by another adapter"]
+  assert summary["skipped"] == [f"{NO3} coll=noaa_sanctuaries: the values file exists already, written by another adapter"]
   assert [f["coll"] for f in summary["files"]] == ["mr_eez"]
   assert eco_path.read_bytes() == before
+
+
+def gazetteer_index(tmp_path, rows):
+  """a gazetteer index of (place_id, collection) rows"""
+  path = tmp_path / "places_index.parquet"
+  pq.write_table(pa.table({"place_id": [r[0] for r in rows], "collection": [r[1] for r in rows]}), path)
+  return path
+
+
+BEFORE = [("NMS:A", "places"), ("NMS:FKNMS", "places")]
+AFTER = [("ONMS:A", "noaa_sanctuaries"), ("ONMS:FKNMS", "noaa_sanctuaries")]
+
+
+@pytest.mark.parametrize("index,skipped", [(BEFORE, "places"), (AFTER, "noaa_sanctuaries")], ids=["before the cut", "after the cut"])
+def test_regression_the_producers_legacy_places_rows_do_not_put_the_sanctuaries_in_the_catalog_twice(tmp_path, index, skipped):
+  # the one sanctuary collection (2026-12-19): eco-indicators writes coll=noaa_sanctuaries now. a producer folder computed
+  # under the legacy `places` is the same collection, so it is skipped too and no coll=places file appears beside eco's
+  folder = make_folder(tmp_path, places=(("NMS:A", "places"), ("MRGID:5670", "mr_eez")))
+  out = tmp_path / "catalog"
+  eco_path = eco_file(out)
+  before = eco_path.read_bytes()
+  summary = adapter.run(out, base=str(folder), cache=tmp_path / "cache", index=gazetteer_index(tmp_path, index))
+  assert summary["skipped"] == [f"{NO3} coll={skipped}: the values file exists already, written by another adapter"]
+  assert [f["coll"] for f in summary["files"]] == ["mr_eez"] and eco_path.read_bytes() == before
+  assert not contract.values_path(out, NO3, "places").exists()
+
+
+def test_regression_a_legacy_place_of_an_indicator_no_other_adapter_wrote_is_read_as_the_canonical_place(tmp_path):
+  # an indicator eco-indicators does not write has no owner file to stop it: the producer's `places` rows went to
+  # coll=places, a second id for the sanctuary. once the index holds the canonical place they are read as it, and say so
+  folder = make_folder(tmp_path, places=(("NMS:A", "places"), ("NMS:FKNMS", "places"), ("MRGID:5670", "mr_eez")))
+  out = tmp_path / "catalog"
+  summary = adapter.run(out, base=str(folder), cache=tmp_path / "cache", index=gazetteer_index(tmp_path, AFTER))
+  assert summary["carried"] == [f"{NO3} NMS:A", f"{NO3} NMS:FKNMS"] and "superseded" not in summary and "retired" not in summary
+  assert sorted((f["coll"], f["places"]) for f in summary["files"]) == [("mr_eez", 1), ("noaa_sanctuaries", 2)]
+  assert not contract.values_path(out, NO3, "places").exists() and contract.validate_tree(out) == {}
+  table, prov = contract.read_values(contract.values_path(out, NO3, "noaa_sanctuaries"))
+  assert {(r["place_id"], r["coll"]) for r in table.to_pylist()} == {("ONMS:A", "noaa_sanctuaries"), ("ONMS:FKNMS", "noaa_sanctuaries")}
+  # the producer's own files are the sources; the method says what they are, and for Florida Keys on which outline
+  index = json.loads((folder / "index.json").read_text())
+  assert [s["href"] for s in prov["sources"]] == [str(folder / e["path"]) for e in index["entries"] if e["coll"] == "places"]
+  note = ep.carried_note([("ONMS:A", "NMS:A", "places"), ("ONMS:FKNMS", "NMS:FKNMS", "places")])
+  assert prov["method"] == f"{cp.METHOD} {note} {OUTLINE_NOTES['ONMS:FKNMS']}"
+  _, eez = contract.read_values(contract.values_path(out, NO3, "mr_eez"))
+  assert eez["method"] == cp.METHOD
+
+
+def test_a_legacy_place_is_read_under_places_before_the_cut_and_superseded_by_the_canonical_one(tmp_path):
+  folder = make_folder(tmp_path, places=(("NMS:A", "places"),))
+  out = tmp_path / "before"
+  summary = adapter.run(out, base=str(folder), cache=tmp_path / "cache", index=gazetteer_index(tmp_path, BEFORE))
+  assert [(f["coll"], f["places"]) for f in summary["files"]] == [("places", 1)] and "carried" not in summary
+  assert contract.read_values(contract.values_path(out, NO3, "places"))[1]["method"] == cp.METHOD
+  # the producer computed the canonical place too: that one is read, the legacy one is named and skipped
+  folder = make_folder(tmp_path / "both", places=(("NMS:A", "places"), ("ONMS:A", "noaa_sanctuaries")))
+  out = tmp_path / "after"
+  summary = adapter.run(out, base=str(folder), cache=tmp_path / "cache2", index=gazetteer_index(tmp_path, AFTER))
+  assert summary["superseded"] == [f"{NO3} NMS:A"] and [(f["coll"], f["places"]) for f in summary["files"]] == [("noaa_sanctuaries", 1)]
+  table, prov = contract.read_values(contract.values_path(out, NO3, "noaa_sanctuaries"))
+  assert {r["place_id"] for r in table.to_pylist()} == {"ONMS:A"} and prov["method"] == cp.METHOD
+
+
+def test_the_gazetteer_index_is_not_read_for_a_folder_without_a_superseded_name():
+  def never():
+    raise AssertionError("the index was read")
+  eez, new = (NO3, "", "mr_eez", "MRGID:5670"), (NO3, "", "noaa_sanctuaries", "ONMS:A")
+  assert adapter.entry_names([eez, new], never) == ({eez: eez[2:], new: new[2:]}, set(), set(), set())
+
+
+def test_owner_path_is_the_file_of_the_collection_or_of_its_canonical_slug(tmp_path):
+  out = tmp_path / "catalog"
+  assert adapter.owner_path(out, NO3, "places") is None and adapter.owner_path(out, NO3, "mr_eez") is None
+  eco_path = eco_file(out)
+  assert adapter.owner_path(out, NO3, "noaa_sanctuaries") == eco_path and adapter.owner_path(out, NO3, "places") == eco_path
+  assert adapter.owner_path(out, NO3, "mr_eez") is None
 
 
 def test_a_data_file_that_differs_from_the_index_is_a_half_published_folder(tmp_path):

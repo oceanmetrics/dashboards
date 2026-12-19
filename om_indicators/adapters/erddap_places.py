@@ -26,7 +26,33 @@ period rules (each one a named function below, each tested):
   categorical    `class_month_rows()` / `class_year_rows()`: the same rules per class; a class absent on a step counts 0
                  that step (month) or that month (year), and a (period, class) whose share is 0 over the whole period
                  gets no row. the shares of a period sum to 1.
-  time           the first day of the period (`contract.period_start`), time_grain 'month' / 'year', coll 'places'.
+  time           the first day of the period (`contract.period_start`), time_grain 'month' / 'year'.
+  collection     an Item names its place by its own `gazetteer:collection` and place id (`item_coll()`); the
+                 sanctuaries are `noaa_sanctuaries`, ids `ONMS:<CODE>` (`COLL`).
+  names          `unit_names()`: the one sanctuary collection replaced `places` / `NMS:<CODE>` on 2026-12-19, and the
+                 stats still hold Items under the old names (a statistic whose dataset its server no longer serves
+                 cannot be recomputed under the new key yet). decided per unit (dataset, variable, place), never per
+                 place, against the gazetteer index:
+                 - superseded: a legacy Item (`NMS:X` in `places`) whose canonical twin (`ONMS:X` in
+                   `noaa_sanctuaries`) is published for the same dataset and variable is skipped and named; the twin
+                   is read.
+                 - carried: a legacy Item with no twin, of a place the index holds under its canonical names, is read
+                   AS that place: its rows are written `ONMS:X` under `noaa_sanctuaries`, the provenance lists the
+                   legacy Item itself (its own href) and says in one sentence that the statistic was computed under
+                   the place's earlier id (`carried_note()`). a place whose outline changed since
+                   (om_indicators/outlines.py: Florida Keys) also gets its outline sentence, as the eco and obis
+                   adapters write it; a place whose outline is the same gets none. named in the summary (`carried`).
+                 - before the cut (the index does not hold the canonical place) a legacy Item is read under `places`
+                   and its own id, as it always was.
+                 - retired: an Item whose place the index lists under neither name is skipped and named.
+                 so a sanctuary is in the catalog once, under one id, whichever of its units are re-keyed.
+  pending        `earlier_items()`: the stats collection links the Items of the engine's units alone (om-extract
+                 `stats-collection`), and those name the places as the gazetteer does now, so a unit not recomputed
+                 yet is no link but an entry of `erddap-places:pending`, and the Item of the place's earlier id,
+                 still in the store, is linked no more. for each pending unit that Item is read where it is there
+                 (`items/<dataset>_<variable>_NMS-<CODE>.json`; none is not an error) and then goes through `names`
+                 like a linked one: carried. the pending units of which no Item was read, under either id, are
+                 named in the summary (`pending`).
 
 files with no rows (Monitor NMS, the Great Lakes on ocean products) yield no rows; `run()` lists them in its summary.
 the pure period logic works on in-memory lists, apart from the I/O (`Fetcher`, `run`).
@@ -52,9 +78,12 @@ from typing import Any, Callable, Iterable, Sequence
 
 import pyarrow.parquet as pq
 import requests
+from om_extract.places import LEGACY_COLLECTION, SANCTUARIES_COLLECTION, SUPERSEDED_AUTHORITIES, canonical_coll, canonical_place_id
+from om_extract.stac import item_id
 from om_extract.storage import storage_host_from_env, storage_url
 
 from om_indicators import __version__, contract, manifest, store
+from om_indicators.outlines import with_outline_notes
 
 # the producer's published stats on the storage host (OM_STORAGE overrides the host): public inputs read over https, not
 # diffed against. the host reads the store on every request for these keys (only immutable keys are kept at its edge)
@@ -63,7 +92,9 @@ DEFAULT_BASE = storage_url("gazetteer/stats/collection.json", host=storage_host_
 # before it gives up, and the longest single wait in seconds
 LIMIT_WAITS = 3
 LIMIT_WAIT_MAX = 90.0
-COLL = "places"
+# the sanctuaries' collection, `noaa_sanctuaries` (om_extract.places states it; `places` until 2026-12-19): the default
+# of the row functions below
+COLL = SANCTUARIES_COLLECTION
 MONTHLY_STEP = 28.0
 PRODUCER = {"name": "erddap-places", "url": "https://github.com/oceanmetrics/erddap-places", "version": None}
 LICENSE = "CC-BY-4.0"
@@ -238,11 +269,111 @@ def read_extra_items(loc: str) -> list[str]:
 
 
 def item_coll(item: dict) -> str:
-  """the gazetteer collection of an item's place: `gazetteer:collection` (erddap-places, 2026-10-20), else 'places'"""
-  c = item.get("properties", {}).get("gazetteer:collection") or COLL
+  """the gazetteer collection of an item's place: its own `gazetteer:collection`. an Item that names none was written
+  before erddap-places stated it (2026-10-20), when every computed place was in `places`: it reads as `places`, the
+  legacy collection, whatever the sanctuaries' collection is now"""
+  c = item.get("properties", {}).get("gazetteer:collection") or LEGACY_COLLECTION
   if not re.fullmatch(r"[a-z0-9_]+", c):
     raise ValueError(f"item {item.get('id')!r} names a malformed collection {c!r}")
   return c
+
+
+def item_unit(item: dict) -> tuple[str, str, str, str]:
+  """(dataset, variable, collection, place_id) of an item: the unit it is the statistics of"""
+  p = item["properties"]
+  return p["erddap-places:dataset_id"], p["erddap-places:variable"], item_coll(item), p["erddap-places:place_id"]
+
+
+Unit = tuple[str, str, str, str]
+
+
+def canonical_names(coll: str, place_id: str) -> tuple[str, str]:
+  """(collection, place_id) as the gazetteer names the place now"""
+  return canonical_coll(coll), canonical_place_id(place_id)
+
+
+def unit_names(units: Iterable[Unit], listed: set[tuple[str, str]]) -> tuple[dict[Unit, tuple[str, str]], set[Unit], set[Unit], set[Unit]]:
+  """how each unit (dataset, variable, collection, place_id) is read, given the (collection, place_id) pairs the
+  gazetteer index lists: (names, carried, superseded, retired).
+
+  - a legacy unit (its collection or place id is a superseded name: `places`, `NMS:<CODE>`) whose canonical names
+    (`noaa_sanctuaries`, `ONMS:<CODE>`) the index lists is `superseded` when the unit of those names is among `units`
+    too (the twin is read), else `carried`: read under the canonical names.
+  - any other unit is read under its own names when the index lists them, else `retired`. so a legacy unit is read
+    under its own names while the index does not hold the canonical place (before the cut), and a twin whose place
+    the index does not list supersedes nothing.
+
+  `names` maps every unit that is read to the (collection, place_id) its rows are written under. two units that
+  would be written as the same one (two legacy spellings of a place with no canonical Item) raise."""
+  have = set(units)
+  names: dict[Unit, tuple[str, str]] = {}
+  carried: set[Unit] = set()
+  superseded: set[Unit] = set()
+  retired: set[Unit] = set()
+  for u in sorted(have):
+    ds, var, coll, pid = u
+    own, canon = (coll, pid), canonical_names(coll, pid)
+    if canon != own and canon in listed:
+      if (ds, var, *canon) in have:
+        superseded.add(u)
+      else:
+        carried.add(u)
+        names[u] = canon
+    elif own in listed:
+      names[u] = own
+    else:
+      retired.add(u)
+  written: dict[tuple, Unit] = {}
+  for u in sorted(names):
+    key = (u[0], u[1], *names[u])
+    if key in written:
+      raise ValueError(f"the items of {written[key][3]!r} ({written[key][2]}) and {u[3]!r} ({u[2]}) are both "
+                       f"{names[u][1]!r} for {u[0]}/{u[1]}: one unit, two items")
+    written[key] = u
+  return names, carried, superseded, retired
+
+
+def earlier_place_ids(place_id: str) -> list[str]:
+  """the ids a place had before the gazetteer renamed it (`ONMS:CINMS`: [`NMS:CINMS`]), the inverse of the package's
+  `canonical_place_id()`; none for an id that replaced no other."""
+  auth, sep, rest = place_id.partition(":")
+  return [f"{old}:{rest}" for old, new in sorted(SUPERSEDED_AUTHORITIES.items()) if sep and rest and new == auth]
+
+
+def earlier_items(collection: dict) -> dict[str, str]:
+  """{`items/<id>.json`: `dataset/variable/place`}: for every unit the stats collection lists as pending
+  (`erddap-places:pending`: a unit with no Item yet), the Items of the place's earlier ids, relative to the stats
+  folder, each with the pending unit it stands for. a pending unit of a place that was never renamed has none."""
+  out: dict[str, str] = {}
+  for p in collection.get("erddap-places:pending") or []:
+    ds, var, pid = p["dataset_id"], p["variable"], p["place_id"]
+    for old in earlier_place_ids(pid):
+      href = f"items/{item_id(ds, var, old)}.json"
+      if not re.fullmatch(r"items/[A-Za-z0-9_.\-]+\.json", href):
+        raise ValueError(f"the pending unit {ds}/{var}/{pid} is not an item path under the stats folder: {href!r}")
+      out[href] = f"{ds}/{var}/{pid}"
+  return out
+
+
+def read_json_if_there(f: "Fetcher", loc: str) -> dict | None:
+  """the JSON at `loc`, or None when nothing is there (no such file; the storage host answers 404, a bucket host
+  403). any other failure is raised: an Item that is there and cannot be read is never taken for one that is not."""
+  try:
+    return f.read_json(loc)
+  except FileNotFoundError:
+    return None
+  except RuntimeError as e:
+    if re.search(r"\b(403|404) Client Error\b", str(e)):
+      return None
+    raise
+
+
+def carried_note(was: Iterable[tuple[str, str, str]]) -> str:
+  """what a values file says of the places whose statistic was published under an earlier id and is read as it was:
+  [(the id now, the earlier id, the earlier collection)], one sentence."""
+  named = ", ".join(f"{now} (as {old} in {coll})" for now, old, coll in sorted(set(was)))
+  return ("The statistics of these places were computed and published under the place's earlier id and are read from "
+          f"those files as they are, their rows written under the id the gazetteer gives the place now: {named}.")
 
 
 # i/o ----
@@ -337,6 +468,15 @@ class Fetcher:
       return list(ex.map(fn, items))
 
 
+def listed_places(index_path: Path, pairs: Iterable[tuple[str, str]]) -> set[tuple[str, str]]:
+  """the (collection, place_id) pairs among `pairs` that the gazetteer index lists (exactly once: `resolve_places`)"""
+  by_coll: dict[str, set[str]] = defaultdict(set)
+  for coll, pid in pairs:
+    by_coll[coll].add(pid)
+  return {(coll, pid) for coll, pids in sorted(by_coll.items())
+          for pid in pids - resolve_places(index_path, pids, coll, retire=True)}
+
+
 def resolve_places(index_path: Path, place_ids: Iterable[str], coll: str = COLL, retire: bool = False) -> set[str]:
   """every place must be exactly one row with collection `coll` in the gazetteer index, else raise naming it. with
   `retire` (the erddap-places stats, whose collection can still link the items of a place the gazetteer has dropped,
@@ -401,13 +541,19 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
       raise ValueError(f"an extra item must be items/<id>.json under the stats folder, got {h!r}")
   item_locs = sorted({_join(base, lk["href"]) for lk in links} | {_child(stats_dir, h) for h in extra_items or []})
   link_status = {_join(base, lk["href"]): lk.get("erddap-places:status") for lk in links}
+  # the header's `pending`: the Item of a pending unit's earlier id, read where the store still holds it
+  earlier = sorted({_child(stats_dir, h) for h in earlier_items(collection)} - set(item_locs))
+  waiting = {f"{p['dataset_id']}/{p['variable']}/{p['place_id']}" for p in collection.get("erddap-places:pending") or []}
   if only:
     for s in only:
       if s.count("/") != 1:
         raise ValueError(f"--only expects dataset/variable, got {s!r}")
     prefixes = tuple(s.replace("/", "_") + "_" for s in only)
     item_locs = [loc for loc in item_locs if os.path.basename(loc).startswith(prefixes)]
+    earlier = [loc for loc in earlier if os.path.basename(loc).startswith(prefixes)]
+    waiting = {tag for tag in waiting if tag.rsplit("/", 1)[0] in only}
   items = f.map(lambda loc: (loc, f.read_json(loc)), item_locs)
+  items += [(loc, it) for loc, it in f.map(lambda loc: (loc, read_json_if_there(f, loc)), earlier) if it is not None]
   if only:
     items = [(loc, it) for loc, it in items
              if f"{it['properties']['erddap-places:dataset_id']}/{it['properties']['erddap-places:variable']}" in only]
@@ -418,16 +564,17 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
   if not items:
     raise ValueError(f"no items in {base}")
 
-  # places must resolve, each in its own collection, before anything is fetched or written; a place the index no
-  # longer lists in its collection is retired and its items are skipped (named in the summary)
+  # places must resolve before anything is fetched or written, each under the names it is read as (the header's
+  # `names`): its own, or for a legacy Item with no twin the canonical ones the index holds; an Item whose place the
+  # index lists under neither is retired, a legacy Item whose twin is read is superseded (both named in the summary)
   index_path = f.cached(_child(gazetteer, "index/places_index.parquet"), "places_index", None)
-  by_coll: dict[str, list[str]] = defaultdict(list)
-  for _, it in items:
-    by_coll[item_coll(it)].append(it["properties"]["erddap-places:place_id"])
-  retired = {(c, pid) for c, pids in sorted(by_coll.items()) for pid in resolve_places(index_path, pids, c, retire=True)}
-  items = [(loc, it) for loc, it in items if (item_coll(it), it["properties"]["erddap-places:place_id"]) not in retired]
+  units = {loc: item_unit(it) for loc, it in items}
+  pairs = {(coll, pid) for _, _, coll, pid in units.values()}
+  names, carried, superseded, retired = unit_names(units.values(), listed_places(index_path, pairs | {canonical_names(*p) for p in pairs}))
+  items = [(loc, it) for loc, it in items if units[loc] in names]
   if not items:
     raise ValueError(f"every item in {base} is of a place the gazetteer index no longer lists")
+  pending = sorted(waiting - {f"{ds}/{var}/{canonical_place_id(pid)}" for ds, var, _, pid in names})
 
   datasets = {d: f.read_json(_child(gazetteer, f"erddap/{d}/collection.json"))
               for d in sorted({it["properties"]["erddap-places:dataset_id"] for _, it in items})}
@@ -438,8 +585,10 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
     ds, var, pid = p["erddap-places:dataset_id"], p["erddap-places:variable"], p["erddap-places:place_id"]
     asset = it.get("assets", {}).get("data", {})
     path = f.cached(data_location(loc, it, stats_dir), f"{ds}/{var}/{pid.replace(':', '_')}", asset.get("file:checksum"))
-    return {"loc": loc, "item": it, "dataset": ds, "variable": var, "place_id": pid, "coll": item_coll(it), "path": path,
-            "table": pq.read_table(path)}
+    # the file is the Item's own (its place id is its key); the rows are written under the names the unit is read as
+    coll, place = names[units[loc]]
+    return {"loc": loc, "item": it, "dataset": ds, "variable": var, "place_id": place, "coll": coll, "path": path,
+            "item_place": pid, "item_coll": item_coll(it), "carried": units[loc] in carried, "table": pq.read_table(path)}
 
   loaded = f.map(load, items)
   groups: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
@@ -447,7 +596,9 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
     groups[(e["dataset"], e["variable"], e["coll"])].append(e)
 
   summary: dict = {"files": [], "empty": [], "partial": [], "items": len(loaded), "unknown_classes": [],
-                   "retired": sorted(f"{c}/{pid}" for c, pid in retired)}
+                   "retired": sorted({f"{c}/{pid}" for _, _, c, pid in retired}),
+                   "superseded": sorted(f"{ds}/{var}/{pid}" for ds, var, _, pid in superseded),
+                   "carried": sorted(f"{ds}/{var}/{pid}" for ds, var, _, pid in carried), "pending": pending}
   places_seen: set[str] = set()
   for (ds, var, coll), es in sorted(groups.items()):
     meta = datasets[ds].get("cube:variables", {}).get(var)
@@ -461,14 +612,18 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
     ind = indicator_id(ds, var, cat)
     rows: list[dict] = []
     sources: list[dict] = []
+    was: list[tuple[str, str, str]] = []
     for e in sorted(es, key=lambda e: e["loc"]):
       p = e["item"]["properties"]
-      tag = f"{ds}/{var}/{e['place_id']}"
+      # the summary names an item by its own place id (the file it is), the rows by the id they are written under
+      tag = f"{ds}/{var}/{e['item_place']}"
       got = table_rows(e["table"], e["place_id"], ind, unit, cat, coll)
       if not got:
         summary["empty"].append(tag)
       else:
         places_seen.add(e["place_id"])
+        if e["carried"]:
+          was.append((e["place_id"], e["item_place"], e["item_coll"]))
       # an item written before the status existed has none: the collection's link then says
       if (p.get("erddap-places:status") or link_status.get(e["loc"])) == "partial":
         summary["partial"].append(tag)
@@ -477,7 +632,8 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
         if bad:
           summary["unknown_classes"].append({"item": tag, "classes": bad})
       rows += got
-      # `loc` is the item JSON the collection links (or the requested extra item): the STAC item of this source file
+      # `loc` is the item JSON the collection links (or the requested extra item): the STAC item of this source file,
+      # a carried one's own (the legacy Item, as published)
       sources.append({"href": e["loc"], "title": p.get("title"), "updated": p.get("created"),
                       "end_datetime": p.get("end_datetime"),
                       "checksum": e["item"].get("assets", {}).get("data", {}).get("file:checksum"),
@@ -486,8 +642,10 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
       continue
     # the original dataset: the same statement the manifest looks up, read from the collection already fetched
     dataset = manifest.provenance_dataset(manifest.erddap_dataset(ds, lambda _url, ds=ds: datasets[ds], gazetteer))
+    # a file that holds carried statistics says so, and for a place whose outline changed since, on which outline
+    method = with_outline_notes(f"{METHOD} {carried_note(was)}", {now for now, _, _ in was}) if was else METHOD
     prov = {"producer": PRODUCER, "sources": sources, "dataset": dataset,
-            "source_version": f"gazetteer/stats updated {collection.get('updated')}", "method": METHOD,
+            "source_version": f"gazetteer/stats updated {collection.get('updated')}", "method": method,
             "code": {"name": "om-indicators", "version": __version__, "commit": _commit(), "adapter": ADAPTER},
             "license": LICENSE, "created": contract.utc_now()}
     path = contract.write_values(rows, out, prov)

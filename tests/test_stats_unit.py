@@ -27,7 +27,7 @@ def stats(dates=D, bump=0.0):
   return pa.table({"date": pa.array(dates, pa.date32()), "n": pa.array([6] * len(dates), pa.int64()),
                    "mean": pa.array([10.0 * d.day * (1 + bump) for d in dates], pa.float64()),
                    "max": pa.array([10.0 * d.day + 1 for d in dates], pa.float64()),
-                   "place_id": pa.array(["NMS:CINMS"] * len(dates), pa.string())})
+                   "place_id": pa.array(["ONMS:CINMS"] * len(dates), pa.string())})
 
 
 FAKE_UV = f"""#!/bin/sh
@@ -81,7 +81,7 @@ def setup(tmp_path, engine, ref=None, code=200, fail=""):
   return {**os.environ, "PATH": f"{b}:{os.environ['PATH']}", "FAKE_ENGINE": str(tmp_path / "engine.parquet"),
           "FAKE_REF": str(tmp_path / "ref.parquet"), "FAKE_CODE": str(code), "FAKE_FAIL": fail,
           "FAKE_LOG": str(tmp_path / "log"), "OM_PUBLISH": str(b / "om-publish"), "OM_RETRY_WAIT": "0",
-          "REQ_PLACE": "NMS:CINMS", "REQ_COLL": "places", "REQ_DATASET": "dhw_5km", "REQ_VARIABLE": "CRW_SST"}
+          "REQ_PLACE": "ONMS:CINMS", "REQ_COLL": "noaa_sanctuaries", "REQ_DATASET": "dhw_5km", "REQ_VARIABLE": "CRW_SST"}
 
 
 def sh(env, *args):
@@ -105,9 +105,22 @@ def unit(tmp_path, env):
 
 def test_a_unit_identical_to_the_published_file_passes_and_is_published(tmp_path):
   g, p, line = unit(tmp_path, setup(tmp_path, stats(), stats()))
-  assert g.returncode == 0 and line == "dhw_5km/CRW_SST/NMS:CINMS verdict: PASS -> exact"
+  assert g.returncode == 0 and line == "dhw_5km/CRW_SST/ONMS:CINMS verdict: PASS -> exact"
   assert p.returncode == 0 and len(published(tmp_path)) == 1
   assert published(tmp_path)[0][-2:] == ["stats", "gazetteer/stats"]
+
+
+def test_the_keys_of_a_unit_are_built_from_its_own_place_id(tmp_path):
+  # the one sanctuary collection (2026-12-19): every key, path and tag of the script comes from REQ_PLACE as it is, so
+  # an `ONMS:<CODE>` unit is gated against and published as its own file, never the superseded `NMS:<CODE>` one
+  env = {**setup(tmp_path, stats(), stats()), "OM_STORAGE_HOST": "https://store.example"}
+  g, p, line = unit(tmp_path, env)
+  out = tmp_path / "out"
+  assert (out / "gazetteer/stats/dhw_5km/CRW_SST/ONMS:CINMS.parquet").exists()
+  assert (out / "compare/reference.txt").read_text().strip() == (
+    "reference: https://store.example/gazetteer/stats/dhw_5km/CRW_SST/ONMS:CINMS.parquet")
+  assert line.startswith("dhw_5km/CRW_SST/ONMS:CINMS verdict: PASS") and p.returncode == 0
+  assert (tmp_path / "log.compute").read_text().split() == ["ONMS:CINMS"]
 
 
 def test_newer_days_pass_the_gate(tmp_path):
@@ -122,20 +135,20 @@ def test_a_sum_1e10_off_passes_and_1e8_off_is_refused_and_not_published(tmp_path
   t2 = tmp_path / "b"
   t2.mkdir()
   g, p, line = unit(t2, setup(t2, stats(bump=1e-8), stats()))
-  assert g.returncode == 1 and line.startswith("dhw_5km/CRW_SST/NMS:CINMS verdict: FAIL -> differs") and "mean: max rel" in line
+  assert g.returncode == 1 and line.startswith("dhw_5km/CRW_SST/ONMS:CINMS verdict: FAIL -> differs") and "mean: max rel" in line
   assert p.returncode == 1 and "no PASS from the gate" in p.stderr and published(t2) == []
 
 
 def test_a_missing_middle_day_is_refused(tmp_path):
   g, p, line = unit(tmp_path, setup(tmp_path, stats([D[0], D[1], D[3]]), stats()))
   assert g.returncode == 1 and published(tmp_path) == []
-  assert line == ("dhw_5km/CRW_SST/NMS:CINMS verdict: FAIL -> differs: "
+  assert line == ("dhw_5km/CRW_SST/ONMS:CINMS verdict: FAIL -> differs: "
                   "1 key(s) only in the published file (first ['2026-10-22'])")
 
 
 def test_no_published_file_is_the_first_publish(tmp_path):
   g, p, line = unit(tmp_path, setup(tmp_path, stats(), None, code=404))
-  assert g.returncode == 0 and line == ("dhw_5km/CRW_SST/NMS:CINMS verdict: PASS -> first publish (no published file; "
+  assert g.returncode == 0 and line == ("dhw_5km/CRW_SST/ONMS:CINMS verdict: PASS -> first publish (no published file; "
                                         "the engine's 4 rows)")
   assert len(published(tmp_path)) == 1
 
@@ -143,7 +156,7 @@ def test_no_published_file_is_the_first_publish(tmp_path):
 def test_a_storage_host_error_refuses(tmp_path):
   g, p, line = unit(tmp_path, setup(tmp_path, stats(), stats(), code=503))
   assert g.returncode == 1 and published(tmp_path) == []
-  assert line.startswith("dhw_5km/CRW_SST/NMS:CINMS verdict: FAIL -> the published file could not be read (HTTP 503")
+  assert line.startswith("dhw_5km/CRW_SST/ONMS:CINMS verdict: FAIL -> the published file could not be read (HTTP 503")
 
 
 def test_publish_refuses_anything_but_one_whole_unit(tmp_path):
@@ -158,10 +171,10 @@ def test_publish_refuses_anything_but_one_whole_unit(tmp_path):
 
 # ---- the daily loop ----
 
-def units_tsv(tmp_path, places=("NMS:CINMS", "NMS:MBNMS", "NMS:OCNMS")):
+def units_tsv(tmp_path, places=("ONMS:CINMS", "ONMS:MBNMS", "ONMS:OCNMS")):
   f = tmp_path / "units.tsv"
   f.write_text("# a comment\nplace\tcoll\tdataset\tvariable\n"
-               + "".join(f"{p}\tplaces\tdhw_5km\tCRW_SST\n" for p in places))
+               + "".join(f"{p}\tnoaa_sanctuaries\tdhw_5km\tCRW_SST\n" for p in places))
   return f
 
 
@@ -171,7 +184,7 @@ def test_daily_publishes_every_passing_unit(tmp_path):
   assert r.returncode == 0, r.stdout + r.stderr
   assert len(published(tmp_path)) == 3
   pub = (tmp_path / "daily/published.txt").read_text().split()
-  assert pub == ["dhw_5km/CRW_SST/NMS:CINMS", "dhw_5km/CRW_SST/NMS:MBNMS", "dhw_5km/CRW_SST/NMS:OCNMS"]
+  assert pub == ["dhw_5km/CRW_SST/ONMS:CINMS", "dhw_5km/CRW_SST/ONMS:MBNMS", "dhw_5km/CRW_SST/ONMS:OCNMS"]
   assert "- published (PASS): 3" in (tmp_path / "daily/summary.md").read_text()
 
 
@@ -189,30 +202,30 @@ def test_daily_retries_a_failing_compute_then_skips_and_lists_it_and_publishes_n
   r = sh(env, "daily", str(units_tsv(tmp_path)), str(tmp_path / "daily"))
   assert r.returncode == 0, r.stdout + r.stderr                      # an outage is a warning, not a red run
   tries = (tmp_path / "log.compute").read_text().split()
-  assert tries.count("NMS:MBNMS") == 4 and tries.count("NMS:CINMS") == 1 and tries.count("NMS:OCNMS") == 1
-  assert "retry 3 of 3" in r.stdout and "::warning::skipped (not published): dhw_5km/CRW_SST/NMS:MBNMS" in r.stdout
-  assert "- skipped (compute failed, a PacIOOS outage?; not published): 1\n  - `dhw_5km/CRW_SST/NMS:MBNMS`" in r.stdout
-  assert len(published(tmp_path)) == 2 and not (tmp_path / "daily/dhw_5km_CRW_SST_NMS-MBNMS/unit").exists()
+  assert tries.count("ONMS:MBNMS") == 4 and tries.count("ONMS:CINMS") == 1 and tries.count("ONMS:OCNMS") == 1
+  assert "retry 3 of 3" in r.stdout and "::warning::skipped (not published): dhw_5km/CRW_SST/ONMS:MBNMS" in r.stdout
+  assert "- skipped (compute failed, a PacIOOS outage?; not published): 1\n  - `dhw_5km/CRW_SST/ONMS:MBNMS`" in r.stdout
+  assert len(published(tmp_path)) == 2 and not (tmp_path / "daily/dhw_5km_CRW_SST_ONMS-MBNMS/unit").exists()
 
 
 def test_daily_after_a_skip_the_next_unit_gets_one_try_until_one_computes(tmp_path):
   env = {**setup(tmp_path, stats(), stats(), fail="MBNMS|OCNMS"), "PUBLISH": "true", "OM_TRIES": "4"}
-  r = sh(env, "daily", str(units_tsv(tmp_path, ("NMS:MBNMS", "NMS:OCNMS", "NMS:CINMS"))), str(tmp_path / "daily"))
+  r = sh(env, "daily", str(units_tsv(tmp_path, ("ONMS:MBNMS", "ONMS:OCNMS", "ONMS:CINMS"))), str(tmp_path / "daily"))
   tries = (tmp_path / "log.compute").read_text().split()
-  assert tries == ["NMS:MBNMS"] * 4 + ["NMS:OCNMS", "NMS:CINMS"]
+  assert tries == ["ONMS:MBNMS"] * 4 + ["ONMS:OCNMS", "ONMS:CINMS"]
   assert r.returncode == 0 and len(published(tmp_path)) == 1
 
 
 def test_daily_a_refused_unit_is_a_red_run_and_the_others_still_publish(tmp_path):
   env = {**setup(tmp_path, stats([D[0], D[1], D[3]]), stats()), "PUBLISH": "true"}
-  r = sh(env, "daily", str(units_tsv(tmp_path, ("NMS:CINMS",))), str(tmp_path / "daily"))
+  r = sh(env, "daily", str(units_tsv(tmp_path, ("ONMS:CINMS",))), str(tmp_path / "daily"))
   assert r.returncode == 1 and published(tmp_path) == [] and "- refused (FAIL, not published): 1" in r.stdout
 
 
 def test_daily_filter_and_check_job(tmp_path):
   env = {**setup(tmp_path, stats(), stats()), "PUBLISH": "true", "UNITS_FILTER": "OCNMS"}
-  r = sh(env, "daily", str(units_tsv(tmp_path, ("NMS:CINMS", "NMS:OCNMS", "bad place;"))), str(tmp_path / "daily"))
-  assert r.returncode == 0 and (tmp_path / "log.compute").read_text().split() == ["NMS:OCNMS"]
+  r = sh(env, "daily", str(units_tsv(tmp_path, ("ONMS:CINMS", "ONMS:OCNMS", "bad place;"))), str(tmp_path / "daily"))
+  assert r.returncode == 0 and (tmp_path / "log.compute").read_text().split() == ["ONMS:OCNMS"]
   env["UNITS_FILTER"] = "bad"
   r = sh(env, "daily", str(units_tsv(tmp_path, ("bad place;",))), str(tmp_path / "daily2"))
   assert r.returncode == 1 and "a malformed unit" in r.stdout
@@ -233,7 +246,7 @@ def test_collection_rebuilds_from_this_runs_published_items_and_publishes_it_las
   call = (tmp_path / "log.collection").read_text().split()
   assert call[:5] == ["om-extract", "stats-collection", "--units", str(tsv), "--out"]
   items = [call[i + 1] for i, a in enumerate(call) if a == "--items"]
-  assert items == [str(tmp_path / f"daily/dhw_5km_CRW_SST_NMS-{p}/unit/gazetteer/stats/items") for p in ("CINMS", "MBNMS")]
+  assert items == [str(tmp_path / f"daily/dhw_5km_CRW_SST_ONMS-{p}/unit/gazetteer/stats/items") for p in ("CINMS", "MBNMS")]
   last = published(tmp_path)[n:]
   assert last == [["--really", "--cache-control", "no-cache", "--keep-history", "--include", "collection.json",
                    "--include", "stats.thumb.png", "--last", "collection.json", str(tmp_path / "coll/stats"),
@@ -256,9 +269,9 @@ def test_the_daily_catalog_step_rebuilds_the_collection_before_the_catalog_and_a
 
 def cadence_tsv(tmp_path, cadences=("daily", "weekly", "monthly")):
   f = tmp_path / "units.tsv"
-  places = ("NMS:CINMS", "NMS:MBNMS", "NMS:OCNMS")
+  places = ("ONMS:CINMS", "ONMS:MBNMS", "ONMS:OCNMS")
   f.write_text("place\tcoll\tdataset\tvariable\tcadence\n"
-               + "".join(f"{p}\tplaces\tdhw_5km\tCRW_SST\t{c}\n" for p, c in zip(places, cadences)))
+               + "".join(f"{p}\tnoaa_sanctuaries\tdhw_5km\tCRW_SST\t{c}\n" for p, c in zip(places, cadences)))
   return f
 
 
@@ -270,10 +283,10 @@ def computed(tmp_path):
 def test_daily_runs_a_unit_only_on_its_cadence_days_a_week_on_mondays_a_month_on_the_1st(tmp_path):
   # CINMS daily, MBNMS weekly, OCNMS monthly; the day is the UTC date (OM_TODAY in a test)
   env = {**setup(tmp_path, stats(), stats()), "PUBLISH": "true"}
-  for today, want in (("2026-11-04", ["NMS:CINMS"]),                          # a Wednesday, not the 1st
-                      ("2026-11-02", ["NMS:CINMS", "NMS:MBNMS"]),              # a Monday
-                      ("2026-11-01", ["NMS:CINMS", "NMS:OCNMS"]),              # the 1st, a Sunday
-                      ("2027-02-01", ["NMS:CINMS", "NMS:MBNMS", "NMS:OCNMS"])):  # the 1st and a Monday
+  for today, want in (("2026-11-04", ["ONMS:CINMS"]),                          # a Wednesday, not the 1st
+                      ("2026-11-02", ["ONMS:CINMS", "ONMS:MBNMS"]),              # a Monday
+                      ("2026-11-01", ["ONMS:CINMS", "ONMS:OCNMS"]),              # the 1st, a Sunday
+                      ("2027-02-01", ["ONMS:CINMS", "ONMS:MBNMS", "ONMS:OCNMS"])):  # the 1st and a Monday
     (tmp_path / "log.compute").unlink(missing_ok=True)
     r = sh({**env, "OM_TODAY": today}, "daily", str(cadence_tsv(tmp_path)), str(tmp_path / f"d{today}"))
     assert r.returncode == 0, r.stdout + r.stderr
@@ -284,7 +297,7 @@ def test_daily_runs_a_unit_only_on_its_cadence_days_a_week_on_mondays_a_month_on
 def test_daily_with_cadence_all_runs_every_unit_whatever_the_day(tmp_path):
   env = {**setup(tmp_path, stats(), stats()), "PUBLISH": "false", "OM_TODAY": "2026-11-04", "OM_CADENCE": "all"}
   r = sh(env, "daily", str(cadence_tsv(tmp_path)), str(tmp_path / "daily"))
-  assert r.returncode == 0 and computed(tmp_path) == ["NMS:CINMS", "NMS:MBNMS", "NMS:OCNMS"]
+  assert r.returncode == 0 and computed(tmp_path) == ["ONMS:CINMS", "ONMS:MBNMS", "ONMS:OCNMS"]
 
 
 def test_daily_a_unit_without_a_cadence_column_is_daily(tmp_path):
@@ -296,8 +309,8 @@ def test_daily_a_unit_without_a_cadence_column_is_daily(tmp_path):
 def test_daily_an_unknown_cadence_is_a_malformed_unit_and_a_red_run(tmp_path):
   env = {**setup(tmp_path, stats(), stats()), "PUBLISH": "true", "OM_TODAY": "2026-11-01"}
   r = sh(env, "daily", str(cadence_tsv(tmp_path, ("daily", "hourly", "monthly"))), str(tmp_path / "daily"))
-  assert r.returncode == 1 and computed(tmp_path) == ["NMS:CINMS", "NMS:OCNMS"]
-  assert "dhw_5km/CRW_SST/NMS:MBNMS (an unknown cadence: hourly)" in r.stdout
+  assert r.returncode == 1 and computed(tmp_path) == ["ONMS:CINMS", "ONMS:OCNMS"]
+  assert "dhw_5km/CRW_SST/ONMS:MBNMS (an unknown cadence: hourly)" in r.stdout
   env["OM_CADENCE"] = "sometimes"
   r = sh(env, "daily", str(cadence_tsv(tmp_path)), str(tmp_path / "daily2"))
   assert r.returncode == 2 and "OM_CADENCE" in r.stderr
@@ -359,10 +372,10 @@ def test_the_daily_job_runs_the_parity_units_at_0930_on_the_quick_runner_one_at_
 
 # the sanctuaries series the engine takes from erddap-places (ledger week 6, 2026-10-24), each with its cadence: the 17
 # monthly series of the USF re-serves (frozen upstreams, 2023-12 to 2025-09) run monthly, seascapes (8-day) weekly
-NMS18 = {"NMS:CBNMS", "NMS:CHNMS", "NMS:CINMS", "NMS:FGBNMS", "NMS:FKNMS", "NMS:GFNMS", "NMS:GRNMS", "NMS:HIHWNMS",
-         "NMS:LONMS", "NMS:MBNMS", "NMS:MBPR", "NMS:MNMS", "NMS:NMSAS", "NMS:OCNMS", "NMS:PMNM", "NMS:SBNMS", "NMS:TBNMS",
-         "NMS:WSCNMS"}
-REEF4 = {"NMS:FKNMS", "NMS:HIHWNMS", "NMS:NMSAS", "NMS:PMNM"}
+NMS18 = {"ONMS:CBNMS", "ONMS:CHNMS", "ONMS:CINMS", "ONMS:FGBNMS", "ONMS:FKNMS", "ONMS:GFNMS", "ONMS:GRNMS", "ONMS:HIHWNMS",
+         "ONMS:LONMS", "ONMS:MBNMS", "ONMS:MBPR", "ONMS:MNMS", "ONMS:NMSAS", "ONMS:OCNMS", "ONMS:PMNM", "ONMS:SBNMS", "ONMS:TBNMS",
+         "ONMS:WSCNMS"}
+REEF4 = {"ONMS:FKNMS", "ONMS:HIHWNMS", "ONMS:NMSAS", "ONMS:PMNM"}
 MONTHLY = [("IMERG_monthly_global_precip", "precipitation"), ("moda_npp_mo_glob", "npp"), ("cmems_salinity", "so"),
            *(("cmems_biogeochem_nutrients", v) for v in ("fe", "no3", "po4", "si")),
            ("cmems_biogeochem_phyto", "chl"), ("cmems_biogeochem_phyto", "phyc"), ("cmems_biogeochem_pp", "nppv"),
@@ -383,7 +396,7 @@ def test_the_parity_units_are_the_sanctuaries_by_each_series_the_engine_owns_wit
   head, units = unit_rows()
   assert head == ["place", "coll", "dataset", "variable", "cadence"]
   assert all(len(u) == 5 for u in units) and len({tuple(u[:4]) for u in units}) == len(units)
-  assert {u[1] for u in units} == {"places"}
+  assert {u[1] for u in units} == {"noaa_sanctuaries"}
   series = {(u[2], u[3]) for u in units}
   # the series move one by one (week 6): each one in the TSV is a known one, with its cadence; dhw_5km (week 1) and
   # IMERG (the first of week 6) are there
@@ -394,6 +407,23 @@ def test_the_parity_units_are_the_sanctuaries_by_each_series_the_engine_owns_wit
     want = REEF4 if ds == "noaa_aoml_seascapes_8day" else NMS18
     assert {u[0] for u in mine} == want, (ds, var)
     assert {u[4] for u in mine} == {SERIES_CADENCE[(ds, var)]}, (ds, var)
+
+
+def test_regression_every_parity_unit_is_named_by_the_one_sanctuary_collection():
+  # 2026-12-19: the units are `ONMS:<CODE>` in `noaa_sanctuaries`, never the superseded `NMS:<CODE>` in `places`, so
+  # the daily job computes, gates and publishes under the canonical key and the stats collection links those Items
+  from om_extract.places import canonical_coll, canonical_place_id, default_coll
+  _, units = unit_rows()
+  assert {u[0] for u in units} == NMS18 and all(p.startswith("ONMS:") for p in NMS18)
+  for place, coll, *_ in units:
+    assert (canonical_place_id(place), canonical_coll(coll)) == (place, coll) and default_coll(place) == coll
+
+
+def test_the_units_keep_their_order_series_by_series_and_cinms_first():
+  # the cut changed the names only: the same 346 lines in the same order (dhw_5km first, CINMS its first place)
+  _, units = unit_rows()
+  assert len(units) == 346 and units[0] == ["ONMS:CINMS", "noaa_sanctuaries", "dhw_5km", "CRW_SST", "daily"]
+  assert [u[0] for u in units[:3]] == ["ONMS:CINMS", "ONMS:CBNMS", "ONMS:CHNMS"]
 
 
 def test_the_dhw_5km_units_are_the_36_daily_ones_of_week_1():

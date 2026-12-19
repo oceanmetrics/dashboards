@@ -400,8 +400,17 @@ def test_the_albanian_eez_is_fetched_from_marine_regions_and_windowed():
 
 @pytest.mark.network
 @pytest.mark.skipif(os.environ.get("OM_OFFLINE") == "1", reason="OM_OFFLINE=1")
-def test_a_sanctuary_is_one_row_of_the_published_places_parquet():
-  geom, src = cp.fetch_geometry("NMS:CINMS", cp.find_layer(cp.load_layers(), "places"))
+def test_a_sanctuary_is_one_row_of_the_published_sanctuaries_parquet():
+  # the one sanctuary collection (2026-12-19): ONMS:CINMS in noaa_sanctuaries once the gazetteer publishes it; until
+  # then the same sanctuary is NMS:CINMS in places. the first of the two the published gazetteer holds is one row
+  layers, got = cp.load_layers(), []
+  for place, coll in (("ONMS:CINMS", "noaa_sanctuaries"), ("NMS:CINMS", "places")):
+    layer = cp.find_layer(layers, coll)
+    try:
+      got.append(cp.fetch_geometry(place, layer) if layer else None)
+    except ValueError:                 # 0 rows: the collection does not hold the place under this id
+      got.append(None)
+  geom, src = next(g for g in got if g is not None)
   assert src["kind"] == "vector" and -121 < geom.bounds[0] < -120 and 33 < geom.bounds[1] < 34
 
 

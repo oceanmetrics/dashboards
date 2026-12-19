@@ -60,8 +60,8 @@ describe('the compute-now link', () => {
   // recognise and replaced with CRW SST without a word (Channel Islands x Seascapes, Albania x IMERG, 2026-10-20)
   it('regression: the dataset is named by its STAC collection id, as erddap-places names it, never the bare id', () => {
     const sea = ind({ id: 'erddap:noaa_aoml_seascapes_8day:CLASS:share', dataset: { id: 'noaa_aoml_seascapes_8day', title: 'S', providers: [] } })
-    expect(computeHref(sea, { id: 'NMS:CINMS', name: 'Channel Islands', coll: 'places' }))
-      .toBe('https://oceanmetrics.io/erddap-places/?noredirect=1#place=NMS:CINMS&dataset=erddap/noaa_aoml_seascapes_8day&variable=CLASS')
+    expect(computeHref(sea, { id: 'ONMS:CINMS', name: 'Channel Islands', coll: 'noaa_sanctuaries' }))
+      .toBe('https://oceanmetrics.io/erddap-places/?noredirect=1#place=ONMS:CINMS&dataset=erddap/noaa_aoml_seascapes_8day&variable=CLASS')
   })
   it('the manifest\'s collection id wins: its case may differ from the dataset id (IMERG)', () => {
     const imerg = ind({ id: 'erddap:IMERG_monthly_global_precip:precipitation:mean',

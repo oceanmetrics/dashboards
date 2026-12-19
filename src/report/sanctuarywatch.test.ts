@@ -14,10 +14,10 @@ function figure(method: MethodId = 'iea-sd'): SwFigure {
   const a = assess(POINTS, method, { grain: 'year', recent: 5, minPeriods: 10 }, { title: 'Sea surface temperature', place: 'Channel Islands', unit: '°C', decimals: 2 })
   return {
     indicator: { id: 'erddap:dhw_5km:CRW_SST:mean', title: 'Sea surface temperature', short: 'SST', unit: '°C', decimals: 2, citation: 'NOAA Coral Reef Watch (2018).', method: 'Daily polygon means, averaged by year.' },
-    place: { id: 'NMS:CINMS', name: 'Channel Islands' },
+    place: { id: 'ONMS:CINMS', name: 'Channel Islands' },
     points: POINTS, method, result: a.result, sentence: a.sentence, alt: a.alt, recent: 5,
     program: { title: 'NOAA Coral Reef Watch', url: 'https://coralreefwatch.noaa.gov' },
-    permalink: 'https://oceanmetrics.io/indicators/#view=report&pi=NMS:CINMS', configHash: 'abc123def456', manifestVersion: '2026.10.20',
+    permalink: 'https://oceanmetrics.io/indicators/#view=report&pi=ONMS:CINMS', configHash: 'abc123def456', manifestVersion: '2026.10.20',
     tab: 'Water quality',
   }
 }
@@ -94,6 +94,6 @@ describe('captions and the staging sheet', () => {
     expect(row).toContain('"Sea surface temperature, Channel Islands (Ocean Metrics Indicators)"')
   })
   it('folder names are safe on every file system', () => {
-    expect(swFolder('NMS:CINMS', 'erddap:dhw_5km:CRW_SST:mean')).toBe('NMS_CINMS__erddap_dhw_5km_CRW_SST_mean')
+    expect(swFolder('ONMS:CINMS', 'erddap:dhw_5km:CRW_SST:mean')).toBe('ONMS_CINMS__erddap_dhw_5km_CRW_SST_mean')
   })
 })

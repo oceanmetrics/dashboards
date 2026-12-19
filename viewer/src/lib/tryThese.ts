@@ -3,6 +3,8 @@
 // under the map or Then vs Now without asking. the same five are on oceanmetrics.io /docs/ "Maps" (oceanmetrics.github.io
 // `data/examples.json`); change both together.
 
+import { SANCTUARIES_RULE } from '@oceanmetrics/catalog/report'
+
 export interface TryThis {
   id: string
   /** the menu row (the one-sentence description of each is on /docs/ "Maps": the entry chunk is at its budget) */
@@ -13,7 +15,7 @@ export interface TryThis {
 
 const SST = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean'
 const MUR = 'layer=grid:jplMURSST41mday:sst'
-const ONE = `${SST}&pi=coll:places&grain=month&t=2024-07&${MUR}&place=NMS:CINMS`
+const ONE = `${SST}&pi=${SANCTUARIES_RULE}&grain=month&t=2024-07&${MUR}&place=ONMS:CINMS`
 
 export const TRY_THESE: readonly TryThis[] = [
   { id: 'layer', label: 'SST under the sanctuaries',
@@ -23,9 +25,9 @@ export const TRY_THESE: readonly TryThis[] = [
   { id: 'anomaly', label: 'The difference per cell',
     hash: `${ONE}&t2=2016-07&anom=1` },
   { id: 'range', label: 'Against a ten-year mean',
-    hash: `${SST}&pi=NMS:CINMS&place=NMS:CINMS&grain=month&t=2024-07&${MUR}&t2=2003-2012` },
+    hash: `${SST}&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=2024-07&${MUR}&t2=2003-2012` },
   { id: 'place', label: 'One place: Florida Keys',
-    hash: 'view=place&place=NMS:FKNMS' },
+    hash: 'view=place&place=ONMS:FKNMS' },
 ]
 
 /** the link of an example: the hash on this page, or a full url on another base (`https://oceanmetrics.io/indicators/`) */

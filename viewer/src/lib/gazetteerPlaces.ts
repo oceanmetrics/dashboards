@@ -4,6 +4,7 @@
 // entry chunk. plain functions, tested with a synthetic reader.
 import { bboxCentre } from '../../../src/coverage/centre.ts'
 import { store } from '../../../src/storage.ts'
+import { canonicalPlaceId } from '@oceanmetrics/catalog/report'
 import type { CoverageIndex, Place } from './matrix.ts'
 import type { Layers, PlaceSet } from './data.ts'
 import type { PlaceSel } from './selection.ts'
@@ -63,16 +64,21 @@ export const isPolygonLayer = (geom: string | null | undefined) => !!geom && /po
 /**
  * every place the selection can name: the computed places (the coverage), and the gazetteer's places of the polygon
  * collections that the coverage does not hold. a computed place keeps its coverage name and values collections.
+ * a place is one place under either of its ids (`NMS:CINMS` is `ONMS:CINMS`): the gazetteer's copy of a computed place
+ * under its other id is not added beside it, and of two gazetteer copies the one with the canonical id is kept.
  */
 export function placeUniverse(idx: CoverageIndex, gaz: GazetteerPlaces | null, layers: Layers): Place[] {
   if (!gaz) return idx.places
-  const have = new Set(idx.places.map(p => p.id))
-  const extra: Place[] = []
+  const have = new Set(idx.places.map(p => canonicalPlaceId(p.id)))
+  const extra = new Map<string, Place>()
   for (const [coll, list] of gaz) {
     if (layers[coll] && !isPolygonLayer(layers[coll].geom)) continue
-    for (const p of list) if (!have.has(p.id)) extra.push(p)
+    for (const p of list) {
+      const id = canonicalPlaceId(p.id)
+      if (!have.has(id) && (!extra.has(id) || p.id === id)) extra.set(id, p)
+    }
   }
-  return extra.length ? [...idx.places, ...extra] : idx.places
+  return extra.size ? [...idx.places, ...extra.values()] : idx.places
 }
 
 /**

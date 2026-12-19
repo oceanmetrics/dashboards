@@ -1,7 +1,8 @@
 // the one selection the Matrix, Map, Report and Place views share: which places and which indicators, as the report spec's
 // rules (src/report/spec.ts). it lives in the spec's own `places` and `indicators` (no second copy) and in the hash as
 // `pi`, `px` (place include, exclude), `ii`, `ix` (indicator include, exclude). plain functions, tested without a browser.
-// - places: `coll:<slug>`, `set:<id>`, a place id, `*`; the default is `coll:places` (the sanctuaries)
+// - places: `coll:<slug>`, `set:<id>`, a place id, `*`; the default is `coll:noaa_sanctuaries` (the sanctuaries; the
+//   package's `SANCTUARIES_RULE`, which an old link's `coll:places` is read as)
 // - indicators: `*` (each series' lead; the default), `all`, `cat:<term>`, `series:<id>`, `series:<id>:*`, ids
 // the keys of the earlier views (Matrix: colls xp ai xi leads; Map: coll) are read as the same selection, so old links open
 // on the same places and indicators.

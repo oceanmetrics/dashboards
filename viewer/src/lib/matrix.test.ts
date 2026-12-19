@@ -265,6 +265,10 @@ describe('selectionRows: the rows of the chosen places', () => {
   it('orderGroups: the group order first, unknown groups after, alphabetically', () => {
     expect(orderGroups(['b_unknown', 'mr_eez', 'places', 'noaa_nerrs', 'a_unknown', 'noaa_sanctuaries'])).toEqual(['noaa_sanctuaries', 'places', 'noaa_nerrs', 'mr_eez', 'a_unknown', 'b_unknown'])
   })
+  it('orderGroups: the sanctuaries\' superseded slug has its collection\'s place (first), not an unknown group\'s', () => {
+    expect(orderGroups(['mr_eez', 'noaa_nerrs', 'places'])).toEqual(['places', 'noaa_nerrs', 'mr_eez'])
+    expect(orderGroups(['a_unknown', 'places'])).toEqual(['places', 'a_unknown'])
+  })
   it('a place that is not in the coverage at all is a row, in A-Z with the computed ones', () => {
     const gaz = [{ id: 'NMS:A', name: 'Alpha', coll: 'places' }, { id: 'NMS:0', name: 'Aardvark (not computed)', coll: 'places' }, { id: 'NMS:B', name: 'Bravo', coll: 'places' }]
     expect(selectionRows(gaz, idx, '').map(g => g.places.map(p => p.id))).toEqual([['NMS:0', 'NMS:A', 'NMS:B']])

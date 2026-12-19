@@ -7,15 +7,15 @@ import {
 } from './order.ts'
 import type { AxisOrder, IndicatorSort, OrderIndicator, OrderPlace, PlaceSort, Shown, StatusRank } from './order.ts'
 
-const titles: Record<string, string> = { places: 'National Marine Sanctuaries', mr_eez: 'Exclusive Economic Zones', noaa_nerrs: 'National Estuarine Research Reserves' }
+const titles: Record<string, string> = { noaa_sanctuaries: 'National Marine Sanctuaries', mr_eez: 'Exclusive Economic Zones', noaa_nerrs: 'National Estuarine Research Reserves' }
 const label = (c: string) => titles[c] ?? c
 const P = (id: string, name: string, coll: string, lat: number | null, lon: number | null): OrderPlace => ({ id, name, coll, lat, lon })
 
 const places: OrderPlace[] = [
-  P('NMS:FKNMS', 'Florida Keys', 'places', 24.6, -81.0),
-  P('NMS:CINMS', 'Channel Islands', 'places', 34.0, -119.9),
-  P('NMS:HIHWNMS', 'Hawaiian Islands Humpback Whale', 'places', 21.0, -157.0),
-  P('NMS:SBNMS', 'Stellwagen Bank', 'places', 42.4, -70.3),
+  P('ONMS:FKNMS', 'Florida Keys', 'noaa_sanctuaries', 24.6, -81.0),
+  P('ONMS:CINMS', 'Channel Islands', 'noaa_sanctuaries', 34.0, -119.9),
+  P('ONMS:HIHWNMS', 'Hawaiian Islands Humpback Whale', 'noaa_sanctuaries', 21.0, -157.0),
+  P('ONMS:SBNMS', 'Stellwagen Bank', 'noaa_sanctuaries', 42.4, -70.3),
   P('MRGID:8456', 'United States EEZ', 'mr_eez', 38.0, -120.0),
   P('MRGID:8403', 'Canadian EEZ', 'mr_eez', 56.0, -130.0),
   P('MRGID:8493', 'Mexican EEZ', 'mr_eez', 23.0, -105.0),
@@ -28,17 +28,17 @@ const iOrder = (o: Partial<AxisOrder<IndicatorSort>>): AxisOrder<IndicatorSort> 
 
 describe('places: the default is groups A-Z by title, places A-Z by name', () => {
   it('orders the groups by their title, not by the collection slug', () => {
-    expect(gids(orderPlaces(places, pOrder({}), label))).toEqual(['mr_eez', 'noaa_nerrs', 'places'])
+    expect(gids(orderPlaces(places, pOrder({}), label))).toEqual(['mr_eez', 'noaa_nerrs', 'noaa_sanctuaries'])
   })
   it('orders the places of a group A-Z by name', () => {
     expect(ids(orderPlaces(places, pOrder({}), label))).toEqual([
       ['MRGID:8403', 'MRGID:8493', 'MRGID:8456'],
       ['NERRS:WEL'],
-      ['NMS:CINMS', 'NMS:FKNMS', 'NMS:HIHWNMS', 'NMS:SBNMS'],
+      ['ONMS:CINMS', 'ONMS:FKNMS', 'ONMS:HIHWNMS', 'ONMS:SBNMS'],
     ])
   })
   it('a tie in name is broken by id, whatever the order given', () => {
-    const twins = [P('B:2', 'Twin', 'places', 0, 0), P('A:1', 'Twin', 'places', 0, 0), P('C:3', 'Alpha', 'places', 0, 0)]
+    const twins = [P('B:2', 'Twin', 'noaa_sanctuaries', 0, 0), P('A:1', 'Twin', 'noaa_sanctuaries', 0, 0), P('C:3', 'Alpha', 'noaa_sanctuaries', 0, 0)]
     expect(ids(orderPlaces(twins, pOrder({}), label))).toEqual([['C:3', 'A:1', 'B:2']])
     expect(ids(orderPlaces([...twins].reverse(), pOrder({}), label))).toEqual([['C:3', 'A:1', 'B:2']])
   })
@@ -57,7 +57,7 @@ describe('places: north to south, south to north, west to east', () => {
     expect(ids(orderPlaces(places, pOrder({ sort: 'ns' }), label))).toEqual([
       ['MRGID:8403', 'MRGID:8456', 'MRGID:8493'],
       ['NERRS:WEL'],
-      ['NMS:SBNMS', 'NMS:CINMS', 'NMS:FKNMS', 'NMS:HIHWNMS'],
+      ['ONMS:SBNMS', 'ONMS:CINMS', 'ONMS:FKNMS', 'ONMS:HIHWNMS'],
     ])
   })
   it('south to north is the reverse of north to south within a group', () => {
@@ -65,16 +65,16 @@ describe('places: north to south, south to north, west to east', () => {
     expect(ids(orderPlaces(places, pOrder({ sort: 'sn' }), label))).toEqual(ns.map(g => [...g].reverse()))
   })
   it('west to east by the centre of the bbox', () => {
-    expect(ids(orderPlaces(places, pOrder({ sort: 'we' }), label))[2]).toEqual(['NMS:HIHWNMS', 'NMS:CINMS', 'NMS:FKNMS', 'NMS:SBNMS'])
+    expect(ids(orderPlaces(places, pOrder({ sort: 'we' }), label))[2]).toEqual(['ONMS:HIHWNMS', 'ONMS:CINMS', 'ONMS:FKNMS', 'ONMS:SBNMS'])
   })
   it('a place with no position goes last, whichever way, then by name', () => {
-    const some = [P('A:1', 'Alpha', 'places', null, null), P('B:2', 'Beta', 'places', 10, 10), P('C:3', 'Gamma', 'places', 20, 20), P('D:4', 'Delta', 'places', null, null)]
+    const some = [P('A:1', 'Alpha', 'noaa_sanctuaries', null, null), P('B:2', 'Beta', 'noaa_sanctuaries', 10, 10), P('C:3', 'Gamma', 'noaa_sanctuaries', 20, 20), P('D:4', 'Delta', 'noaa_sanctuaries', null, null)]
     expect(ids(orderPlaces(some, pOrder({ sort: 'ns' }), label))).toEqual([['C:3', 'B:2', 'A:1', 'D:4']])
     expect(ids(orderPlaces(some, pOrder({ sort: 'sn' }), label))).toEqual([['B:2', 'C:3', 'A:1', 'D:4']])
     expect(ids(orderPlaces(some, pOrder({ sort: 'we' }), label))).toEqual([['B:2', 'C:3', 'A:1', 'D:4']])
   })
   it('a latitude tie falls back to the name', () => {
-    const tie = [P('B:2', 'Beta', 'places', 10, 5), P('A:1', 'Alpha', 'places', 10, 9)]
+    const tie = [P('B:2', 'Beta', 'noaa_sanctuaries', 10, 5), P('A:1', 'Alpha', 'noaa_sanctuaries', 10, 9)]
     expect(ids(orderPlaces(tie, pOrder({ sort: 'ns' }), label))).toEqual([['A:1', 'B:2']])
   })
   it('the antimeridian: a place centred across it sits at its true longitude, west to east', () => {
@@ -82,7 +82,7 @@ describe('places: north to south, south to north, west to east', () => {
     const aleutian = bboxCentre({ xmin: 167.64, ymin: 47.8, xmax: 195, ymax: 54 })!
     const guam = bboxCentre({ xmin: 143, ymin: 13, xmax: 145, ymax: 14 })!
     const hawaii = bboxCentre({ xmin: -160, ymin: 19, xmax: -154, ymax: 22 })!
-    const set = [P('X:G', 'Guam', 'places', guam.lat, guam.lon), P('X:A', 'Aleutian', 'places', aleutian.lat, aleutian.lon), P('X:H', 'Hawaii', 'places', hawaii.lat, hawaii.lon)]
+    const set = [P('X:G', 'Guam', 'noaa_sanctuaries', guam.lat, guam.lon), P('X:A', 'Aleutian', 'noaa_sanctuaries', aleutian.lat, aleutian.lon), P('X:H', 'Hawaii', 'noaa_sanctuaries', hawaii.lat, hawaii.lon)]
     expect(ids(orderPlaces(set, pOrder({ sort: 'we' }), label))).toEqual([['X:A', 'X:H', 'X:G']])
   })
 })
@@ -92,7 +92,7 @@ describe('places: grouping off is one flat list', () => {
     const flat = orderPlaces(places, pOrder({ sort: 'ns', group: false }), label)
     expect(flat).toHaveLength(1)
     expect(flat[0].id).toBe('')
-    expect(flat[0].items.map(p => p.id)).toEqual(['MRGID:8403', 'NERRS:WEL', 'NMS:SBNMS', 'MRGID:8456', 'NMS:CINMS', 'NMS:FKNMS', 'MRGID:8493', 'NMS:HIHWNMS'])
+    expect(flat[0].items.map(p => p.id)).toEqual(['MRGID:8403', 'NERRS:WEL', 'ONMS:SBNMS', 'MRGID:8456', 'ONMS:CINMS', 'ONMS:FKNMS', 'MRGID:8493', 'ONMS:HIHWNMS'])
   })
   it('A to Z across the collections', () => {
     expect(orderPlaces(places, pOrder({ group: false }), label)[0].items.map(p => p.name)).toEqual([
@@ -103,30 +103,30 @@ describe('places: grouping off is one flat list', () => {
 
 describe('places: a custom order', () => {
   it('lists some places and groups first; the rest follow in A-Z, the groups A-Z', () => {
-    const o = pOrder({ sort: 'custom', custom: ['g:places', 'NMS:SBNMS', 'NMS:HIHWNMS'] })
+    const o = pOrder({ sort: 'custom', custom: ['g:noaa_sanctuaries', 'ONMS:SBNMS', 'ONMS:HIHWNMS'] })
     const out = orderPlaces(places, o, label)
-    expect(gids(out)).toEqual(['places', 'mr_eez', 'noaa_nerrs'])
-    expect(ids(out)).toEqual([['NMS:SBNMS', 'NMS:HIHWNMS', 'NMS:CINMS', 'NMS:FKNMS'], ['MRGID:8403', 'MRGID:8493', 'MRGID:8456'], ['NERRS:WEL']])
+    expect(gids(out)).toEqual(['noaa_sanctuaries', 'mr_eez', 'noaa_nerrs'])
+    expect(ids(out)).toEqual([['ONMS:SBNMS', 'ONMS:HIHWNMS', 'ONMS:CINMS', 'ONMS:FKNMS'], ['MRGID:8403', 'MRGID:8493', 'MRGID:8456'], ['NERRS:WEL']])
   })
   it('an id or a group the list names that is not in the selection is ignored', () => {
-    const o = pOrder({ sort: 'custom', custom: ['g:nowhere', 'GONE:1', 'NMS:SBNMS'] })
+    const o = pOrder({ sort: 'custom', custom: ['g:nowhere', 'GONE:1', 'ONMS:SBNMS'] })
     const out = orderPlaces(places, o, label)
-    expect(gids(out)).toEqual(['mr_eez', 'noaa_nerrs', 'places'])
-    expect(ids(out)[2]).toEqual(['NMS:SBNMS', 'NMS:CINMS', 'NMS:FKNMS', 'NMS:HIHWNMS'])
+    expect(gids(out)).toEqual(['mr_eez', 'noaa_nerrs', 'noaa_sanctuaries'])
+    expect(ids(out)[2]).toEqual(['ONMS:SBNMS', 'ONMS:CINMS', 'ONMS:FKNMS', 'ONMS:HIHWNMS'])
   })
   it('a place the list does not know (a new one) falls in after the listed ones, in A-Z', () => {
-    const o = pOrder({ sort: 'custom', custom: ['NMS:SBNMS', 'NMS:HIHWNMS'] })
-    const added = [...places, P('NMS:AANMS', 'Aardvark Bank', 'places', 0, 0)]
-    expect(ids(orderPlaces(added, o, label))[2]).toEqual(['NMS:SBNMS', 'NMS:HIHWNMS', 'NMS:AANMS', 'NMS:CINMS', 'NMS:FKNMS'])
+    const o = pOrder({ sort: 'custom', custom: ['ONMS:SBNMS', 'ONMS:HIHWNMS'] })
+    const added = [...places, P('ONMS:AANMS', 'Aardvark Bank', 'noaa_sanctuaries', 0, 0)]
+    expect(ids(orderPlaces(added, o, label))[2]).toEqual(['ONMS:SBNMS', 'ONMS:HIHWNMS', 'ONMS:AANMS', 'ONMS:CINMS', 'ONMS:FKNMS'])
   })
   it('the first mention of an id counts', () => {
-    const o = pOrder({ sort: 'custom', custom: ['NMS:SBNMS', 'NMS:CINMS', 'NMS:SBNMS'] })
-    expect(ids(orderPlaces(places, o, label))[2].slice(0, 2)).toEqual(['NMS:SBNMS', 'NMS:CINMS'])
+    const o = pOrder({ sort: 'custom', custom: ['ONMS:SBNMS', 'ONMS:CINMS', 'ONMS:SBNMS'] })
+    expect(ids(orderPlaces(places, o, label))[2].slice(0, 2)).toEqual(['ONMS:SBNMS', 'ONMS:CINMS'])
   })
   it('with grouping off the group entries are ignored and the ids order the whole list', () => {
-    const o = pOrder({ sort: 'custom', group: false, custom: ['g:places', 'NMS:SBNMS', 'MRGID:8456'] })
+    const o = pOrder({ sort: 'custom', group: false, custom: ['g:noaa_sanctuaries', 'ONMS:SBNMS', 'MRGID:8456'] })
     expect(orderPlaces(places, o, label)[0].items.map(p => p.id)).toEqual(
-      ['NMS:SBNMS', 'MRGID:8456', 'MRGID:8403', 'NMS:CINMS', 'NMS:FKNMS', 'NMS:HIHWNMS', 'MRGID:8493', 'NERRS:WEL'])
+      ['ONMS:SBNMS', 'MRGID:8456', 'MRGID:8403', 'ONMS:CINMS', 'ONMS:FKNMS', 'ONMS:HIHWNMS', 'MRGID:8493', 'NERRS:WEL'])
   })
   it('an empty custom list is the A-Z order', () => {
     expect(ids(orderPlaces(places, pOrder({ sort: 'custom' }), label))).toEqual(ids(orderPlaces(places, pOrder({}), label)))
@@ -193,17 +193,17 @@ describe('indicators: grouping off and a custom order', () => {
 describe('the status sorts (the Matrix sort select): most first, a tie A-Z, without a rank A-Z', () => {
   const rank = (above: Record<string, number>, below: Record<string, number>, latest: Record<string, string> = {}): StatusRank =>
     ({ above: id => above[id] ?? 0, below: id => below[id] ?? 0, latest: id => latest[id] ?? null })
-  const r = rank({ 'NMS:SBNMS': 3, 'NMS:CINMS': 1, 'NMS:FKNMS': 1, 'MRGID:8493': 2, sst: 2, ph: 1, chl: 2 }, { 'NMS:HIHWNMS': 4, 'NMS:FKNMS': 2, dhw: 5, oxy: 1 },
-    { 'NMS:FKNMS': '2025-07-01', 'NMS:CINMS': '2025-01-01', 'NMS:SBNMS': '2024-01-01', 'MRGID:8456': '2023-01-01' })
+  const r = rank({ 'ONMS:SBNMS': 3, 'ONMS:CINMS': 1, 'ONMS:FKNMS': 1, 'MRGID:8493': 2, sst: 2, ph: 1, chl: 2 }, { 'ONMS:HIHWNMS': 4, 'ONMS:FKNMS': 2, dhw: 5, oxy: 1 },
+    { 'ONMS:FKNMS': '2025-07-01', 'ONMS:CINMS': '2025-01-01', 'ONMS:SBNMS': '2024-01-01', 'MRGID:8456': '2023-01-01' })
   it('places by the count above, within each group (Channel Islands and Florida Keys tie on 1: A-Z)', () => {
     expect(ids(orderPlaces(places, pOrder({ sort: 'above' }), label, r))).toEqual([
-      ['MRGID:8493', 'MRGID:8403', 'MRGID:8456'], ['NERRS:WEL'], ['NMS:SBNMS', 'NMS:CINMS', 'NMS:FKNMS', 'NMS:HIHWNMS']])
+      ['MRGID:8493', 'MRGID:8403', 'MRGID:8456'], ['NERRS:WEL'], ['ONMS:SBNMS', 'ONMS:CINMS', 'ONMS:FKNMS', 'ONMS:HIHWNMS']])
   })
   it('places by the count below, flat', () => {
-    expect(orderPlaces(places, pOrder({ sort: 'below', group: false }), label, r)[0].items.map(p => p.id).slice(0, 3)).toEqual(['NMS:HIHWNMS', 'NMS:FKNMS', 'MRGID:8403'])
+    expect(orderPlaces(places, pOrder({ sort: 'below', group: false }), label, r)[0].items.map(p => p.id).slice(0, 3)).toEqual(['ONMS:HIHWNMS', 'ONMS:FKNMS', 'MRGID:8403'])
   })
   it('places by the most recent period; a place with none goes last', () => {
-    expect(orderPlaces(places, pOrder({ sort: 'recent', group: false }), label, r)[0].items.map(p => p.id).slice(0, 5)).toEqual(['NMS:FKNMS', 'NMS:CINMS', 'NMS:SBNMS', 'MRGID:8456', 'MRGID:8403'])
+    expect(orderPlaces(places, pOrder({ sort: 'recent', group: false }), label, r)[0].items.map(p => p.id).slice(0, 5)).toEqual(['ONMS:FKNMS', 'ONMS:CINMS', 'ONMS:SBNMS', 'MRGID:8456', 'MRGID:8403'])
   })
   it('without a rank a status sort is A to Z', () => {
     expect(ids(orderPlaces(places, pOrder({ sort: 'below' }), label))).toEqual(ids(orderPlaces(places, pOrder({}), label)))
@@ -237,86 +237,86 @@ const itemsOf = (s: Shown[] | null, g: string) => s?.find(x => x.id === g)?.item
 
 describe('moving an item', () => {
   it('after another item of its group', () => {
-    expect(itemsOf(moveItem(shownPlaces(), true, 'NMS:CINMS', 'NMS:HIHWNMS', 'after'), 'places')).toEqual(['NMS:FKNMS', 'NMS:HIHWNMS', 'NMS:CINMS', 'NMS:SBNMS'])
+    expect(itemsOf(moveItem(shownPlaces(), true, 'ONMS:CINMS', 'ONMS:HIHWNMS', 'after'), 'noaa_sanctuaries')).toEqual(['ONMS:FKNMS', 'ONMS:HIHWNMS', 'ONMS:CINMS', 'ONMS:SBNMS'])
   })
   it('before another item of its group', () => {
-    expect(itemsOf(moveItem(shownPlaces(), true, 'NMS:SBNMS', 'NMS:CINMS', 'before'), 'places')).toEqual(['NMS:SBNMS', 'NMS:CINMS', 'NMS:FKNMS', 'NMS:HIHWNMS'])
+    expect(itemsOf(moveItem(shownPlaces(), true, 'ONMS:SBNMS', 'ONMS:CINMS', 'before'), 'noaa_sanctuaries')).toEqual(['ONMS:SBNMS', 'ONMS:CINMS', 'ONMS:FKNMS', 'ONMS:HIHWNMS'])
   })
   it('is refused into another group while the axis is grouped', () => {
-    expect(canMoveItem(shownPlaces(), true, 'NERRS:WEL', 'NMS:CINMS')).toBe(false)
-    expect(moveItem(shownPlaces(), true, 'NERRS:WEL', 'NMS:CINMS', 'after')).toBeNull()
+    expect(canMoveItem(shownPlaces(), true, 'NERRS:WEL', 'ONMS:CINMS')).toBe(false)
+    expect(moveItem(shownPlaces(), true, 'NERRS:WEL', 'ONMS:CINMS', 'after')).toBeNull()
   })
   it('goes anywhere in a flat list', () => {
     const flat = shownOf(orderPlaces(places, pOrder({ group: false }), label), p => p.id)
-    expect(canMoveItem(flat, false, 'NERRS:WEL', 'NMS:CINMS')).toBe(true)
-    expect(moveItem(flat, false, 'NERRS:WEL', 'NMS:CINMS', 'before')![0].items.slice(0, 3)).toEqual(['MRGID:8403', 'NERRS:WEL', 'NMS:CINMS'])
+    expect(canMoveItem(flat, false, 'NERRS:WEL', 'ONMS:CINMS')).toBe(true)
+    expect(moveItem(flat, false, 'NERRS:WEL', 'ONMS:CINMS', 'before')![0].items.slice(0, 3)).toEqual(['MRGID:8403', 'NERRS:WEL', 'ONMS:CINMS'])
   })
   it('onto itself, to where it already is, or an unknown id: nothing changes', () => {
-    expect(moveItem(shownPlaces(), true, 'NMS:CINMS', 'NMS:CINMS', 'after')).toBeNull()
-    expect(moveItem(shownPlaces(), true, 'NMS:CINMS', 'NMS:FKNMS', 'before')).toBeNull()
-    expect(moveItem(shownPlaces(), true, 'NMS:CINMS', 'NOPE', 'before')).toBeNull()
+    expect(moveItem(shownPlaces(), true, 'ONMS:CINMS', 'ONMS:CINMS', 'after')).toBeNull()
+    expect(moveItem(shownPlaces(), true, 'ONMS:CINMS', 'ONMS:FKNMS', 'before')).toBeNull()
+    expect(moveItem(shownPlaces(), true, 'ONMS:CINMS', 'NOPE', 'before')).toBeNull()
   })
   it('does not change the order it is given', () => {
     const s = shownPlaces()
-    moveItem(s, true, 'NMS:CINMS', 'NMS:SBNMS', 'after')
+    moveItem(s, true, 'ONMS:CINMS', 'ONMS:SBNMS', 'after')
     expect(s).toEqual(shownPlaces())
   })
   it('one place at a time (the keys): it names the neighbour it went past', () => {
-    const n = nudgeItem(shownPlaces(), true, 'NMS:CINMS', 1)!
-    expect([n.past, n.side, itemsOf(n.shown, 'places')]).toEqual(['NMS:FKNMS', 'after', ['NMS:FKNMS', 'NMS:CINMS', 'NMS:HIHWNMS', 'NMS:SBNMS']])
-    const m = nudgeItem(shownPlaces(), true, 'NMS:SBNMS', -1)!
-    expect([m.past, m.side]).toEqual(['NMS:HIHWNMS', 'before'])
+    const n = nudgeItem(shownPlaces(), true, 'ONMS:CINMS', 1)!
+    expect([n.past, n.side, itemsOf(n.shown, 'noaa_sanctuaries')]).toEqual(['ONMS:FKNMS', 'after', ['ONMS:FKNMS', 'ONMS:CINMS', 'ONMS:HIHWNMS', 'ONMS:SBNMS']])
+    const m = nudgeItem(shownPlaces(), true, 'ONMS:SBNMS', -1)!
+    expect([m.past, m.side]).toEqual(['ONMS:HIHWNMS', 'before'])
   })
   it('one place at the first or last place of its group does nothing', () => {
-    expect(nudgeItem(shownPlaces(), true, 'NMS:CINMS', -1)).toBeNull()
-    expect(nudgeItem(shownPlaces(), true, 'NMS:SBNMS', 1)).toBeNull()
+    expect(nudgeItem(shownPlaces(), true, 'ONMS:CINMS', -1)).toBeNull()
+    expect(nudgeItem(shownPlaces(), true, 'ONMS:SBNMS', 1)).toBeNull()
     expect(nudgeItem(shownPlaces(), true, 'NERRS:WEL', 1)).toBeNull()
   })
 })
 
 describe('moving a group', () => {
   it('the whole group before or after another, its items kept', () => {
-    const out = moveGroup(shownPlaces(), true, 'places', 'mr_eez', 'before')!
-    expect(out.map(g => g.id)).toEqual(['places', 'mr_eez', 'noaa_nerrs'])
-    expect(itemsOf(out, 'places')).toEqual(['NMS:CINMS', 'NMS:FKNMS', 'NMS:HIHWNMS', 'NMS:SBNMS'])
+    const out = moveGroup(shownPlaces(), true, 'noaa_sanctuaries', 'mr_eez', 'before')!
+    expect(out.map(g => g.id)).toEqual(['noaa_sanctuaries', 'mr_eez', 'noaa_nerrs'])
+    expect(itemsOf(out, 'noaa_sanctuaries')).toEqual(['ONMS:CINMS', 'ONMS:FKNMS', 'ONMS:HIHWNMS', 'ONMS:SBNMS'])
   })
   it('to where it already is, onto itself, or when the axis is flat: nothing changes', () => {
     expect(moveGroup(shownPlaces(), true, 'mr_eez', 'noaa_nerrs', 'before')).toBeNull()
     expect(moveGroup(shownPlaces(), true, 'mr_eez', 'mr_eez', 'after')).toBeNull()
-    expect(moveGroup(shownPlaces(), false, 'places', 'mr_eez', 'before')).toBeNull()
+    expect(moveGroup(shownPlaces(), false, 'noaa_sanctuaries', 'mr_eez', 'before')).toBeNull()
   })
   it('one place at a time, and not past the first or last', () => {
-    expect(nudgeGroup(shownPlaces(), true, 'mr_eez', 1)!.shown.map(g => g.id)).toEqual(['noaa_nerrs', 'mr_eez', 'places'])
+    expect(nudgeGroup(shownPlaces(), true, 'mr_eez', 1)!.shown.map(g => g.id)).toEqual(['noaa_nerrs', 'mr_eez', 'noaa_sanctuaries'])
     expect(nudgeGroup(shownPlaces(), true, 'mr_eez', -1)).toBeNull()
-    expect(nudgeGroup(shownPlaces(), true, 'places', 1)).toBeNull()
+    expect(nudgeGroup(shownPlaces(), true, 'noaa_sanctuaries', 1)).toBeNull()
   })
 })
 
 describe('the custom list a move writes', () => {
   const arrangeBy = (o: AxisOrder<PlaceSort>) => orderPlaces(places, o, label)
   it('lists only what the order needs: one moved place writes two ids', () => {
-    const moved = moveItem(shownPlaces(), true, 'NMS:CINMS', 'NMS:HIHWNMS', 'after')!
+    const moved = moveItem(shownPlaces(), true, 'ONMS:CINMS', 'ONMS:HIHWNMS', 'after')!
     const o = placesCustom(places, moved, pOrder({}), label)
-    expect(o).toEqual({ sort: 'custom', group: true, custom: ['NMS:FKNMS', 'NMS:HIHWNMS'] })
+    expect(o).toEqual({ sort: 'custom', group: true, custom: ['ONMS:FKNMS', 'ONMS:HIHWNMS'] })
     expect(shownOf(arrangeBy(o), p => p.id)).toEqual(moved)
   })
   it('a moved group writes its group entry only', () => {
-    const moved = moveGroup(shownPlaces(), true, 'places', 'mr_eez', 'before')!
-    expect(placesCustom(places, moved, pOrder({}), label).custom).toEqual(['g:places'])
+    const moved = moveGroup(shownPlaces(), true, 'noaa_sanctuaries', 'mr_eez', 'before')!
+    expect(placesCustom(places, moved, pOrder({}), label).custom).toEqual(['g:noaa_sanctuaries'])
   })
   it('a place moved to the front writes it alone', () => {
-    const moved = moveItem(shownPlaces(), true, 'NMS:SBNMS', 'NMS:CINMS', 'before')!
-    expect(placesCustom(places, moved, pOrder({}), label).custom).toEqual(['NMS:SBNMS'])
+    const moved = moveItem(shownPlaces(), true, 'ONMS:SBNMS', 'ONMS:CINMS', 'before')!
+    expect(placesCustom(places, moved, pOrder({}), label).custom).toEqual(['ONMS:SBNMS'])
   })
   it('reads back to the same order, in a flat list too', () => {
     const flat = shownOf(orderPlaces(places, pOrder({ group: false, sort: 'ns' }), label), p => p.id)
-    const moved = moveItem(flat, false, 'NERRS:WEL', 'NMS:HIHWNMS', 'after')!
+    const moved = moveItem(flat, false, 'NERRS:WEL', 'ONMS:HIHWNMS', 'after')!
     const o = placesCustom(places, moved, pOrder({ group: false, sort: 'ns' }), label)
     expect(o.group).toBe(false)
     expect(shownOf(arrangeBy(o), p => p.id)[0].items).toEqual(moved[0].items)
   })
   it('the full list is groups then items, in order', () => {
-    expect(customOf(shownPlaces(), true).slice(0, 5)).toEqual(['g:mr_eez', 'g:noaa_nerrs', 'g:places', 'MRGID:8403', 'MRGID:8493'])
+    expect(customOf(shownPlaces(), true).slice(0, 5)).toEqual(['g:mr_eez', 'g:noaa_nerrs', 'g:noaa_sanctuaries', 'MRGID:8403', 'MRGID:8493'])
     expect(customOf(shownPlaces(), false)[0]).toBe('MRGID:8403')
   })
   it('indicators: a moved indicator writes the ones it needs and reads back', () => {
@@ -352,7 +352,7 @@ describe('the URL form', () => {
     expect(orderParams({ ...DEFAULT_ORDER, places: pOrder({ group: false }) })).toEqual([['pg', '0']])
   })
   it('a custom list is written for custom only', () => {
-    expect(orderParams({ ...DEFAULT_ORDER, places: pOrder({ sort: 'custom', custom: ['g:places', 'NMS:A'] }) })).toEqual([['ps', 'custom'], ['po', 'g:places,NMS:A']])
+    expect(orderParams({ ...DEFAULT_ORDER, places: pOrder({ sort: 'custom', custom: ['g:noaa_sanctuaries', 'NMS:A'] }) })).toEqual([['ps', 'custom'], ['po', 'g:noaa_sanctuaries,NMS:A']])
     expect(orderParams({ ...DEFAULT_ORDER, places: pOrder({ sort: 'ns', custom: ['NMS:A'] }) })).toEqual([['ps', 'ns']])
   })
   it('reads every key back', () => {

@@ -167,7 +167,7 @@ describe('a card’s model', () => {
 
 describe('downloads', () => {
   it('file names replace ":" and keep the rest', () => {
-    expect(fileName('NMS:FKNMS', 'erddap:dhw_5km:CRW_SST:mean', 'csv')).toBe('NMS-FKNMS_erddap-dhw_5km-CRW_SST-mean.csv')
+    expect(fileName('ONMS:FKNMS', 'erddap:dhw_5km:CRW_SST:mean', 'csv')).toBe('ONMS-FKNMS_erddap-dhw_5km-CRW_SST-mean.csv')
     expect(fileName('MRGID:8371', 'sdg:ER_MRN_MPA', 'parquet')).toBe('MRGID-8371_sdg-ER_MRN_MPA.parquet')
   })
   const rows = [
@@ -216,8 +216,8 @@ describe('downloads', () => {
   })
   it('the citation gets the place in its Values clause, or a clause of its own', () => {
     const c = 'Producer. Dataset. https://x. Values: Ocean Metrics Indicators, manifest 2026.10.20, x:y, CC BY 4.0, https://oceanmetrics.io/indicators/'
-    expect(placeCitation({ id: 'x:y', citation: c }, 'NMS:FKNMS')).toBe('Producer. Dataset. https://x. Values: Ocean Metrics Indicators, manifest 2026.10.20, x:y, place NMS:FKNMS, CC BY 4.0, https://oceanmetrics.io/indicators/')
-    expect(placeCitation({ id: 'x:y' }, 'NMS:FKNMS')).toBe('Values: Ocean Metrics Indicators, x:y, place NMS:FKNMS.')
+    expect(placeCitation({ id: 'x:y', citation: c }, 'ONMS:FKNMS')).toBe('Producer. Dataset. https://x. Values: Ocean Metrics Indicators, manifest 2026.10.20, x:y, place ONMS:FKNMS, CC BY 4.0, https://oceanmetrics.io/indicators/')
+    expect(placeCitation({ id: 'x:y' }, 'ONMS:FKNMS')).toBe('Values: Ocean Metrics Indicators, x:y, place ONMS:FKNMS.')
   })
 })
 

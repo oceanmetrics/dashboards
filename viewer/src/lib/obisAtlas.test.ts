@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { ATLAS_INDICATOR, ATLAS_ITEM, OBIS_COLLECTION_HREF, obisAtlasUrl, placeToken } from './obisAtlas.ts'
 import { store } from '../../../src/storage.ts'
 
-const cinms = { id: 'NMS:CINMS', name: 'Channel Islands', lat: 33.725, lon: -119.75 }
+const cinms = { id: 'ONMS:CINMS', name: 'Channel Islands', lat: 33.725, lon: -119.75 }
 
 describe('the atlas link of an OBIS card', () => {
   it('all taxa: the layer, the indicator, all years, the place by its token, the camera on its centre', () => {
     expect(obisAtlasUrl('obis:es50', cinms, { collection: '' })).toBe(
-      'https://oceanmetrics.io/atlas/?c=obis_h3&i=all&dim.indicator=es&dim.period=all&res=auto&map=-119.75,33.725,6#pl=p.NMS%253ACINMS.Channel%2520Islands')
+      'https://oceanmetrics.io/atlas/?c=obis_h3&i=all&dim.indicator=es&dim.period=all&res=auto&map=-119.75,33.725,6#pl=p.ONMS%253ACINMS.Channel%2520Islands')
   })
 
   it('an EOV: the slug becomes the atlas item, the five metrics become dim.indicator', () => {
@@ -40,19 +40,19 @@ describe('the atlas link of an OBIS card', () => {
   })
 
   it('no centre, no camera; a centre off the globe, no camera; another app', () => {
-    expect(obisAtlasUrl('obis:records', { id: 'NMS:CINMS' }, { collection: '' })).not.toContain('map=')
+    expect(obisAtlasUrl('obis:records', { id: 'ONMS:CINMS' }, { collection: '' })).not.toContain('map=')
     expect(obisAtlasUrl('obis:records', { ...cinms, lat: 95 }, { collection: '' })).not.toContain('map=')
     expect(obisAtlasUrl('obis:records', cinms, { app: 'https://staging.example/atlas', collection: '' })!.startsWith('https://staging.example/atlas/?c=obis_h3&')).toBe(true)
   })
 
   it('a place across 180 keeps its centre longitude; a name with a space and a colon is encoded as the atlas does', () => {
-    expect(obisAtlasUrl('obis:records', { id: 'NMS:PMNM', name: 'A B', lat: 25, lon: -175.5 }, { collection: '' })).toContain('map=-175.5,25,6#pl=p.NMS%253APMNM.A%2520B')
+    expect(obisAtlasUrl('obis:records', { id: 'ONMS:PMNM', name: 'A B', lat: 25, lon: -175.5 }, { collection: '' })).toContain('map=-175.5,25,6#pl=p.ONMS%253APMNM.A%2520B')
   })
 })
 
 describe('the place token', () => {
   it('is p.<id>.<name>, the id at most 120 encoded characters, the name at most 60, never half a character', () => {
-    expect(placeToken('NMS:CINMS', ' Channel Islands ')).toBe('p.NMS%3ACINMS.Channel%20Islands')
+    expect(placeToken('ONMS:CINMS', ' Channel Islands ')).toBe('p.ONMS%3ACINMS.Channel%20Islands')
     expect(placeToken('x'.repeat(121))).toBeNull()
     expect(placeToken('')).toBeNull()
     expect(placeToken('A', 'é'.repeat(40))!.split('.')[2].length).toBeLessThanOrEqual(60)

@@ -2,7 +2,7 @@
 // them then, plan §6). a preset is the shared selection (places and indicators, as for every view) plus a layout and a title.
 // it is offered only when it expands to at least one place and one indicator, so the OBIS one appears once OBIS indicators are published.
 import { DEFAULT_SPEC } from '../../../../src/report/spec.ts'
-import { expandIndicators, expandPlaces } from '@oceanmetrics/catalog/report'
+import { expandIndicators, expandPlaces, sameRules, SANCTUARIES_RULE } from '@oceanmetrics/catalog/report'
 import type { ReportSpec } from '../../../../src/report/spec.ts'
 import type { IndicatorLike, PlaceLike, PlaceSetLike } from '@oceanmetrics/catalog/report'
 
@@ -19,10 +19,10 @@ const places = (...include: string[]): ReportSpec['places'] => ({ include, exclu
 const indicators = (...include: string[]): ReportSpec['indicators'] => ({ include, exclude: [] })
 
 export const PRESETS: Preset[] = [
-  preset('sanctuary-condition', 'Sanctuary condition', { places: places('coll:places'), indicators: indicators('*'), layout: 'scorecard' }),
-  preset('cinms', 'One sanctuary: Channel Islands', { places: places('NMS:CINMS'), indicators: indicators('*'), layout: 'cards' }),
+  preset('sanctuary-condition', 'Sanctuary condition', { places: places(SANCTUARIES_RULE), indicators: indicators('*'), layout: 'scorecard' }),
+  preset('cinms', 'One sanctuary: Channel Islands', { places: places('ONMS:CINMS'), indicators: indicators('*'), layout: 'cards' }),
   preset('climate', 'Climate drivers and water quality', {
-    places: places('coll:places'), indicators: indicators('cat:drivers-pressures', 'cat:water-quality'), layout: 'scorecard',
+    places: places(SANCTUARIES_RULE), indicators: indicators('cat:drivers-pressures', 'cat:water-quality'), layout: 'scorecard',
   }),
   preset('obis', 'Biodiversity (OBIS)', { places: places('coll:mr_eez'), indicators: indicators('series:obis-all:*'), layout: 'scorecard' }),
   preset('response', 'Response (SDG 14)', { places: places('coll:mr_eez'), indicators: indicators('cat:response'), layout: 'scorecard' }),
@@ -33,8 +33,7 @@ export function availablePresets(all: Preset[], inds: IndicatorLike[], placesLis
   return all.filter(p => expandPlaces(p.spec.places, placesList, sets).length > 0 && expandIndicators(p.spec.indicators, inds).length > 0)
 }
 
-/** the preset a spec is, if it is exactly one (the builder's select shows it) */
+/** the preset a spec is, if it is exactly one (the builder's select shows it); the place rules are compared through the alias (`coll:places` is the sanctuaries' preset too) */
 export function presetOf(spec: ReportSpec, all: Preset[] = PRESETS): Preset | null {
-  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-  return all.find(p => same(p.spec.places, spec.places) && same(p.spec.indicators, spec.indicators) && p.spec.layout === spec.layout) ?? null
+  return all.find(p => sameRules(p.spec, spec) && p.spec.places.context === spec.places.context && p.spec.layout === spec.layout) ?? null
 }

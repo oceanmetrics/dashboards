@@ -9,13 +9,18 @@
 // every row, latest.json and feeds/index.json are validated against their schemas (@oceanmetrics/catalog/validate)
 // before anything is written. scripts/publish_changes.sh uploads them (called by publish_catalog.sh). the pure part,
 // changeFiles(), is shared with scripts/backfill_changes.mjs.
+// a renamed place or collection (the sanctuaries: `places` / `NMS:<CODE>` became `noaa_sanctuaries` / `ONMS:<CODE>`,
+// 2026-12-19) is one place across the rename: the earlier table is read under the later table's names before the diff
+// (inLaterNames), a same-day re-run across the rename adds nothing twice (mergeRenamed), and the feeds file the
+// earlier change rows under the names the catalog uses now (inFeedNames). the alias is @oceanmetrics/catalog/report's.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { asyncBufferFromFile, parquetMetadataAsync, parquetReadObjects, parquetSchema } from 'hyparquet'
 import { parquetWriteBuffer } from 'hyparquet-writer'
-import { atomFeed, CHANGE_KINDS, countKinds, diffCoverage, feedsFor, feedsIndex, mergeChanges } from '@oceanmetrics/catalog/changes'
+import { atomFeed, CHANGE_KINDS, changeKey, countKinds, diffCoverage, feedsFor, feedsIndex, mergeChanges } from '@oceanmetrics/catalog/changes'
 import type { ChangeRow, DiffRow, FeedsPlaces } from '@oceanmetrics/catalog/changes'
 import type { IndicatorsManifest } from '@oceanmetrics/catalog'
+import { canonicalColl, canonicalPlaceId } from '@oceanmetrics/catalog/report'
 import { validate } from '@oceanmetrics/catalog/validate'
 import { store } from '../storage.ts'
 
@@ -41,6 +46,75 @@ export function feedPlaces(rows: Pick<DiffRow, 'place_id' | 'place_name' | 'coll
   const places = new Map<string, { id: string; name: string | null; coll: string }>()
   for (const r of rows) if (!places.has(r.place_id)) places.set(r.place_id, { id: r.place_id, name: r.place_name ?? null, coll: r.place_coll ?? r.coll })
   return { places: [...places.values()], sets: (manifest.place_sets ?? []).map(s => ({ id: s.id, title: s.title, groups: s.groups })) }
+}
+
+// ---- names: one place across a rename ----
+
+const cellOf = (place: string, coll: string, indicator: string) => `${place}\u0000${coll}\u0000${indicator}`
+const ownCell = (r: Pick<DiffRow, 'place_id' | 'coll' | 'indicator'>) => cellOf(r.place_id, r.coll, r.indicator)
+const canonCell = (r: Pick<DiffRow, 'place_id' | 'coll' | 'indicator'>) => cellOf(canonicalPlaceId(r.place_id), canonicalColl(r.coll), r.indicator)
+
+/**
+ * the earlier coverage table as the later one names its cells: a later cell (place x values collection x indicator)
+ * with no earlier cell of its own name gets the rows of the earlier cell that is the same one in canonical form
+ * (`canonicalPlaceId`, `canonicalColl`), so a rename alone is no change and a real change across it is one row, under
+ * the later table's names. both sides are compared in canonical form, not the earlier one rewritten to it: a later
+ * table that still holds a place under its old names (a statistic not recomputed yet) keeps matching its own earlier
+ * cell. the earlier rows stay as they are (a cell without a later one gives no row); the same array when nothing is renamed.
+ */
+export function inLaterNames(prev: DiffRow[], next: DiffRow[]): DiffRow[] {
+  const own = new Set(prev.map(ownCell))
+  // canonical cell -> the later names it has that no earlier cell has
+  const later = new Map<string, Map<string, { place_id: string; coll: string }>>()
+  for (const r of next) {
+    const k = ownCell(r)
+    if (own.has(k)) continue
+    const c = canonCell(r)
+    if (!later.has(c)) later.set(c, new Map())
+    later.get(c)!.set(k, { place_id: r.place_id, coll: r.coll })
+  }
+  if (!later.size) return prev
+  // one earlier cell per canonical cell (the first in the table), every row of it (one per grain)
+  const source = new Map<string, string>()
+  for (const r of prev) { const c = canonCell(r); if (later.has(c) && !source.has(c)) source.set(c, ownCell(r)) }
+  const out = [...prev]
+  for (const r of prev) {
+    const c = canonCell(r)
+    if (source.get(c) !== ownCell(r)) continue
+    for (const n of later.get(c)!.values()) out.push({ ...r, place_id: n.place_id, coll: n.coll })
+  }
+  return out
+}
+
+const canonChange = (r: ChangeRow) => changeKey({ ...r, place_id: canonicalPlaceId(r.place_id), coll: canonicalColl(r.coll) })
+
+/** mergeChanges across a rename: a new row is left out when the day's published file holds the same change under the place's other name */
+export function mergeRenamed(published: ChangeRow[], fresh: ChangeRow[]): ChangeRow[] {
+  const have = new Set(published.map(canonChange))
+  return mergeChanges(published, fresh.filter(r => !have.has(canonChange(r))))
+}
+
+/**
+ * the change rows under the names the feeds' places have now: a row of a place the index holds under another name
+ * (the same canonical id) takes that place's id and collection, and a row whose place is not in the index but whose
+ * group is an index collection under another slug takes that slug. so a renamed place's feed keeps its earlier
+ * changes and no feed is written under a superseded name. a row the index names already is the same object.
+ */
+export function inFeedNames(rows: ChangeRow[], index: FeedsPlaces): ChangeRow[] {
+  const ids = new Map(index.places.map(p => [p.id, p]))
+  const byCanon = new Map<string, FeedsPlaces['places'][number]>()
+  for (const p of index.places) if (!byCanon.has(canonicalPlaceId(p.id))) byCanon.set(canonicalPlaceId(p.id), p)
+  const colls = new Set(index.places.map(p => p.coll))
+  const collByCanon = new Map<string, string>()
+  for (const c of colls) if (!collByCanon.has(canonicalColl(c))) collByCanon.set(canonicalColl(c), c)
+  return rows.map(r => {
+    if (ids.has(r.place_id)) return r
+    const p = byCanon.get(canonicalPlaceId(r.place_id))
+    if (p) return { ...r, place_id: p.id, place_coll: p.coll }
+    const g = r.place_coll ?? r.coll
+    const now = colls.has(g) ? g : collByCanon.get(canonicalColl(g))
+    return now && now !== g ? { ...r, place_coll: now } : r
+  })
 }
 
 const PARQUET_COLUMNS: [keyof ChangeRow, 'STRING' | 'DOUBLE'][] = [
@@ -118,14 +192,17 @@ export function changeFiles(o: ChangeFilesOptions): Map<string, string | Uint8Ar
     recent: dates.map(d => ({ date: d, href: `changes/${d}.json`, counts: countKinds(o.days.get(d)!) })),
   }
   fail('changes/latest.json', validate('changes-latest', latest).errors)
-  // the feeds read the recent files, newest first
+  // the feeds read the recent files, newest first. a row is filed under the names its place has now (inFeedNames), and
+  // its entry is the row as it was written: the entry id and link of a change are the same before and after a rename
   const rows = foldOpened(dates.flatMap(d => o.days.get(d)!))
-  const feeds = feedsFor(rows, o.places)
+  const named = inFeedNames(rows, o.places)
+  const written = new Map(named.map((r, i) => [r, rows[i]]))
+  const feeds = feedsFor(named, o.places)
   const newest = (rs: ChangeRow[]) => rs.reduce<string | null>((m, r) => (m == null || r.seen > m ? r.seen : m), null)
   const allNewest = newest(rows)
   for (const f of feeds) {
     const n = newest(f.rows) ?? allNewest
-    out.set(`feeds/${f.file}`, atomFeed(f.rows, {
+    out.set(`feeds/${f.file}`, atomFeed(f.rows.map(r => written.get(r) ?? r), {
       title: f.title, id: f.feedId, link: f.link, self: f.href, updated: n ? `${n}T00:00:00Z` : o.checkedAt,
       subtitle: f.rows.length ? undefined : 'No change seen yet.',
     }))
@@ -137,9 +214,12 @@ export function changeFiles(o: ChangeFilesOptions): Map<string, string | Uint8Ar
   return out
 }
 
-/** the day's rows: the published file of the day merged with the new diff (a re-run adds only what is new) */
+/**
+ * the day's rows: the published file of the day merged with the new diff (a re-run adds only what is new). the earlier
+ * table is read under the later one's names first, so a renamed place or collection is the same cell (inLaterNames).
+ */
 export function dayRows(prev: DiffRow[], next: DiffRow[], date: string, manifest: Pick<IndicatorsManifest, 'indicators'>, published: ChangeRow[] = []): ChangeRow[] {
-  return mergeChanges(published, diffCoverage(prev, next, { seen: date, manifest }))
+  return mergeRenamed(published, diffCoverage(inLaterNames(prev, next), next, { seen: date, manifest }))
 }
 
 // ---- reading ----

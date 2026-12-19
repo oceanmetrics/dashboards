@@ -15,7 +15,7 @@ const TYPES: Record<string, string> = {
 }
 
 // dev only: serve a folder outside the Vite root at `prefix`, with Range support. Vite's own file serving answers
-// 403 to the colons in `NMS:FKNMS` and `erddap:dhw_5km:...` paths, so the path is decoded here and checked to stay
+// 403 to the colons in `ONMS:FKNMS` and `erddap:dhw_5km:...` paths, so the path is decoded here and checked to stay
 // inside the folder.
 function serveDir(prefix: string, dir: string): Plugin {
   return {

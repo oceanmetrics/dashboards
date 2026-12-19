@@ -8,7 +8,7 @@ import { SOURCE_HREF } from './credits.ts'
 
 export const ERDDAP_PLACES_HREF = 'https://oceanmetrics.io/erddap-places/'
 
-// ids keep their colons (NMS:CINMS), spaces are %20 (erddap-places reads + and %20 as a space)
+// ids keep their colons (ONMS:CINMS), spaces are %20 (erddap-places reads + and %20 as a space)
 const enc = (s: string) => encodeURIComponent(s).replace(/%3A/gi, ':')
 
 // erddap-places forwards every visit to Indicators since 2026-10-24 (its index.html -> redirect/redirect.html), which

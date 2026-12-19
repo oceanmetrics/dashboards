@@ -10,7 +10,7 @@
   "properties": {
     "place_id": { "type": "string" },
     "place_name": { "type": "string", "description": "The place's name in the gazetteer index (its id when the index lacks it), so the Matrix needs no other file." },
-    "coll": { "type": "string", "description": "The values collection the row was read from (`places`, `mr_eez`): which values file holds it." },
+    "coll": { "type": "string", "description": "The values collection the row was read from (`noaa_sanctuaries`, `mr_eez`): which values file holds it." },
     "place_coll": { "type": ["string", "null"], "description": "The place's home gazetteer collection (`noaa_nerrs`, `mr_eez`): the first of its collections in the gazetteer's layers.json order, else `coll` (a place the index does not list, or a build without the index). The viewer groups places by it. Optional: coverage built before 2026-10-20 has no such column." },
     "display_id": { "type": ["string", "null"], "description": "A place whose home collection is a derived layer of the gazetteer (layers.json `kind: \"derived\"`, e.g. `fao_high_seas`) is drawn as a feature of another layer (`display.via`, e.g. `fao_major_areas`): this is the id of that feature, the place's index `source_id` (`FAO:21`). Null for any other place. Optional: coverage built before 2026-10-20 has no such column." },
     "lat": { "type": ["number", "null"], "minimum": -90, "maximum": 90, "description": "The latitude of the centre of the place's bounding box in the gazetteer index (4 decimals), for ordering places north to south. Null when the index has no bbox for the place. Optional: coverage built before 2026-10-20 has no such column." },

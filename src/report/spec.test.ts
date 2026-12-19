@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { expandPlaces } from '@oceanmetrics/catalog/report'
+import { expandPlaces, SANCTUARIES_RULE } from '@oceanmetrics/catalog/report'
 import { DEFAULT_SPEC, budget, budgetLine, coverageCounts, exceptionRank, specFromParams, specId, specParams } from './spec.ts'
 import type { ReportSpec } from './spec.ts'
 
 const ids = (xs: { id: string }[]) => xs.map(x => x.id)
 const PLACES = [
-  { id: 'NMS:CINMS', coll: 'places' }, { id: 'NMS:FKNMS', coll: 'places' }, { id: 'NMS:TBNMS', coll: 'places' },
+  { id: 'ONMS:CINMS', coll: 'noaa_sanctuaries' }, { id: 'ONMS:FKNMS', coll: 'noaa_sanctuaries' }, { id: 'ONMS:TBNMS', coll: 'noaa_sanctuaries' },
   { id: 'MRGID:8456', coll: 'mr_eez' }, { id: 'MRGID:8371', coll: 'mr_eez' },
 ]
 const kv = (s: string) => new Map(s.split('&').filter(Boolean).map(p => { const i = p.indexOf('='); return [p.slice(0, i), p.slice(i + 1)] as [string, string] }))
@@ -18,7 +18,7 @@ describe('the report spec in a URL', () => {
   it('writes only what differs, in a fixed order, and round-trips', () => {
     const s: ReportSpec = {
       ...DEFAULT_SPEC,
-      places: { include: ['coll:mr_eez'], exclude: ['NMS:TBNMS'], context: true },
+      places: { include: ['coll:mr_eez'], exclude: ['ONMS:TBNMS'], context: true },
       indicators: { include: ['cat:water-quality', 'series:obis-all'], exclude: ['obis:simpson'] },
       layout: 'scorecard',
       style: { status: 'names-pct', recent: 10, baseline: [1991, 2020] },
@@ -29,7 +29,7 @@ describe('the report spec in a URL', () => {
       title: 'Sanctuary condition',
     }
     expect(specParams(s)).toEqual([
-      ['pi', 'coll:mr_eez'], ['px', 'NMS:TBNMS'], ['ctx', '1'], ['ii', 'cat:water-quality,series:obis-all'], ['ix', 'obis:simpson'],
+      ['pi', 'coll:mr_eez'], ['px', 'ONMS:TBNMS'], ['ctx', '1'], ['ii', 'cat:water-quality,series:obis-all'], ['ix', 'obis:simpson'],
       ['layout', 'scorecard'], ['status', 'names-pct'], ['recent', '10'], ['base', '1991-2020'], ['from', '1982'], ['to', '2020'],
       ['split', 'place'], ['ys', 'free'], ['asof', '2026.10.20'], ['title', 'Sanctuary condition'],
     ])
@@ -68,12 +68,25 @@ describe('the report spec in a URL', () => {
 // the rules themselves (matchPlaces, expandPlaces, matchIndicators, expandIndicators, seriesLeads) moved to
 // @oceanmetrics/catalog/report with their tests (catalog 0.5.0); what stays is the spec's use of them
 describe('the spec over the rules', () => {
-  it('the spec reads the places rules of @oceanmetrics/catalog/report: coll:places is strict for the default', () => {
+  it('the spec reads the places rules of @oceanmetrics/catalog/report: the default group is strict', () => {
     const pl = [
-      { id: 'NMS:A', coll: 'places', valuesColls: ['places'] },
-      { id: 'MRGID:8439', coll: 'mr_eez', valuesColls: ['mr_eez', 'places'] },
+      { id: 'ONMS:A', coll: 'noaa_sanctuaries', valuesColls: ['noaa_sanctuaries'] },
+      { id: 'MRGID:8439', coll: 'mr_eez', valuesColls: ['mr_eez', 'noaa_sanctuaries'] },
     ]
-    expect(ids(expandPlaces(DEFAULT_SPEC.places, pl))).toEqual(['NMS:A'])
+    expect(ids(expandPlaces(DEFAULT_SPEC.places, pl))).toEqual(['ONMS:A'])
+  })
+  it('the default selects the sanctuaries of a catalog from before the one sanctuary collection too (places, NMS ids)', () => {
+    const old = [{ id: 'NMS:A', coll: 'places', valuesColls: ['places'] }, { id: 'MRGID:8439', coll: 'mr_eez', valuesColls: ['mr_eez', 'places'] }]
+    expect(ids(expandPlaces(DEFAULT_SPEC.places, old))).toEqual(['NMS:A'])
+  })
+  it('an old link\'s place rules read as the same selection: coll:places is the default, an NMS id its ONMS one', () => {
+    expect(specFromParams(kv('pi=coll:places'))).toEqual(DEFAULT_SPEC)
+    expect(specParams(specFromParams(kv('pi=coll:places')))).toEqual([])
+    const s = specFromParams(kv('pi=coll:places,NMS:CINMS&px=NMS:TBNMS'))
+    expect(s.places).toEqual({ include: ['coll:noaa_sanctuaries', 'ONMS:CINMS'], exclude: ['ONMS:TBNMS'], context: false })
+    expect(specParams(s)).toEqual([['pi', 'coll:noaa_sanctuaries,ONMS:CINMS'], ['px', 'ONMS:TBNMS']])
+    // a spec that still holds the old rule (a stored report.json) writes the same keys
+    expect(specParams({ ...DEFAULT_SPEC, places: { include: ['coll:places'], exclude: ['NMS:TBNMS'], context: false } })).toEqual([['px', 'ONMS:TBNMS']])
   })
   it('the spec keeps ctx between the places and the indicators keys', () => {
     expect(specParams({ ...DEFAULT_SPEC, places: { include: ['*'], exclude: ['x:1'], context: true }, indicators: { include: ['all'], exclude: ['y:2'] } }))
@@ -82,18 +95,19 @@ describe('the spec over the rules', () => {
   it('the default spec never shares its arrays with a spec read from a URL', () => {
     const s = specFromParams(new Map())
     s.places.include.push('x:1')
-    expect(DEFAULT_SPEC.places.include).toEqual(['coll:places'])
+    expect(DEFAULT_SPEC.places.include).toEqual(['coll:noaa_sanctuaries'])
   })
-  it('the default places are the sanctuaries (coll:places), written as nothing', () => {
-    expect(DEFAULT_SPEC.places.include).toEqual(['coll:places'])
+  it('the default places are the sanctuaries (coll:noaa_sanctuaries, the package\'s SANCTUARIES_RULE), written as nothing', () => {
+    expect(DEFAULT_SPEC.places.include).toEqual([SANCTUARIES_RULE])
+    expect(SANCTUARIES_RULE).toBe('coll:noaa_sanctuaries')
     expect(specParams({ ...DEFAULT_SPEC, places: { ...DEFAULT_SPEC.places, include: ['*'] } })).toEqual([['pi', '*']])
   })
   it('coverage counts the chosen places with a value, per indicator', () => {
     const rows = [
-      { place_id: 'NMS:CINMS', indicator: 'erddap:sst:mean', last_value: 15.2 },
-      { place_id: 'NMS:CINMS', indicator: 'erddap:sst:mean', last_value: 15.1 },   // a second grain
-      { place_id: 'NMS:FKNMS', indicator: 'erddap:sst:mean', last_value: null },
-      { place_id: 'NMS:FKNMS', indicator: 'erddap:npp:mean', last_value: 300 },
+      { place_id: 'ONMS:CINMS', indicator: 'erddap:sst:mean', last_value: 15.2 },
+      { place_id: 'ONMS:CINMS', indicator: 'erddap:sst:mean', last_value: 15.1 },   // a second grain
+      { place_id: 'ONMS:FKNMS', indicator: 'erddap:sst:mean', last_value: null },
+      { place_id: 'ONMS:FKNMS', indicator: 'erddap:npp:mean', last_value: 300 },
       { place_id: 'MRGID:8456', indicator: 'erddap:npp:mean', last_value: 1 },     // not chosen
     ]
     expect([...coverageCounts(rows, PLACES.slice(0, 2))]).toEqual([['erddap:sst:mean', 1], ['erddap:npp:mean', 1]])

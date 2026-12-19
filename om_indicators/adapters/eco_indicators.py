@@ -8,13 +8,17 @@ reads the published outputs of the public repo noaa-onms/eco-indicators at one p
 the means were made by that repo's copernicus.qmd (terra::extract mean over each sanctuary polygon of the Copernicus
 Marine grid; polygons are noaa-onms/climate-dashboard's sanctuaries.rds). indicators:
 
-  cmems:<dataset_id>:<var>:mean   var cleaned of its depth suffix (`thetao_depth=0.49402499` -> `thetao`), coll `places`
+  cmems:<dataset_id>:<var>:mean   var cleaned of its depth suffix (`thetao_depth=0.49402499` -> `thetao`), coll
+                                  `noaa_sanctuaries` (the gazetteer's one sanctuary collection; `places` until 2026-12-19)
 
 rules (each one a named function below, each tested):
 
-  places     `place_id()`: eco-indicators' NMS code -> the gazetteer id `NMS:<code>`, with CPNMS (Chumash Proposed
-             Action) mapped to NMS:CHNMS (Chumash Heritage); the Monterey Bay sub-areas MBNMS-david and MBNMS-main are
+  places     `place_id()`: eco-indicators' NMS code -> the gazetteer id `ONMS:<code>`, with CPNMS (Chumash Proposed
+             Action) mapped to ONMS:CHNMS (Chumash Heritage); the Monterey Bay sub-areas MBNMS-david and MBNMS-main are
              dropped (`DROPPED`); any other code raises, so a new sanctuary is a decision, not a silent loss.
+  outlines   the polygons are eco-indicators' own, not the gazetteer's. where the gazetteer's outline has since changed
+             (Florida Keys, the 2025 expansion) the values are still those of the older outline: om_indicators/outlines.py
+             holds the sentence, appended to the provenance `method` of a values file that holds the place.
   variables  `DATASETS`: the physics, biogeochemistry and plankton variables kept, per dataset. the myint (interim)
              physics dataset duplicates the my record and is dropped, as are the `*_uncertainty` and `flags` variables.
   month      `month_rows()`: value = the monthly mean, n = 1, sd = the spatial SD; a month with no mean gets no row.
@@ -35,7 +39,10 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Callable
 
+from om_extract.places import SANCTUARIES_COLLECTION
+
 from om_indicators import __version__, contract
+from om_indicators.outlines import with_outline_notes
 from om_indicators.adapters import erddap_places as ep
 
 REPO = "noaa-onms/eco-indicators"
@@ -44,7 +51,7 @@ RAW = f"https://raw.githubusercontent.com/{REPO}"
 API_COMMITS = f"https://api.github.com/repos/{REPO}/commits"
 PATH_VALUES = "data/copernicus.csv"
 PATH_VARIABLES = "data/copernicus_variables.csv"
-COLL = "places"
+COLL = SANCTUARIES_COLLECTION        # `noaa_sanctuaries`
 LICENSE = "CC-BY-4.0"
 ADAPTER = "om_indicators.adapters.eco_indicators"
 CMEMS_LICENCE = "https://marine.copernicus.eu/user-corner/service-commitments-and-licence"
@@ -52,11 +59,11 @@ GAZETTEER_INDEX = ep._child(ep._join(ep.DEFAULT_BASE, "../"), "index/places_inde
 
 # eco-indicators' NMS code -> gazetteer place_id. the polygons are climate-dashboard's, matched to the gazetteer by
 # code. CPNMS is "Chumash Proposed Action" in eco-indicators' sanctuaries.geojson, which the gazetteer names Chumash
-# Heritage National Marine Sanctuary (NMS:CHNMS).
+# Heritage National Marine Sanctuary (ONMS:CHNMS). the ids are the collection's `ONMS:<CODE>` (`NMS:<CODE>` until 2026-12-19).
 PLACE_IDS = {
-  "CBNMS": "NMS:CBNMS", "CINMS": "NMS:CINMS", "CPNMS": "NMS:CHNMS", "FGBNMS": "NMS:FGBNMS", "FKNMS": "NMS:FKNMS",
-  "GFNMS": "NMS:GFNMS", "GRNMS": "NMS:GRNMS", "HIHWNMS": "NMS:HIHWNMS", "MBNMS": "NMS:MBNMS", "MNMS": "NMS:MNMS",
-  "NMSAS": "NMS:NMSAS", "OCNMS": "NMS:OCNMS", "SBNMS": "NMS:SBNMS",
+  "CBNMS": "ONMS:CBNMS", "CINMS": "ONMS:CINMS", "CPNMS": "ONMS:CHNMS", "FGBNMS": "ONMS:FGBNMS", "FKNMS": "ONMS:FKNMS",
+  "GFNMS": "ONMS:GFNMS", "GRNMS": "ONMS:GRNMS", "HIHWNMS": "ONMS:HIHWNMS", "MBNMS": "ONMS:MBNMS", "MNMS": "ONMS:MNMS",
+  "NMSAS": "ONMS:NMSAS", "OCNMS": "ONMS:OCNMS", "SBNMS": "ONMS:SBNMS",
 }
 # sub-areas of Monterey Bay that the gazetteer does not have (the whole sanctuary is MBNMS)
 DROPPED = frozenset({"MBNMS-david", "MBNMS-main"})
@@ -80,7 +87,7 @@ PRODUCER_NAME = REPO
 METHOD = (
   "monthly means over each sanctuary polygon of Copernicus Marine Service products, extracted by noaa-onms/eco-indicators "
   "(copernicus.qmd: terra::extract mean over the polygon, with the spatial SD); the polygons are noaa-onms/climate-dashboard's "
-  "sanctuaries.rds, matched to gazetteer ids by NMS code (CPNMS, Chumash Proposed Action, to NMS:CHNMS; the Monterey Bay "
+  "sanctuaries.rds, matched to gazetteer ids by NMS code (CPNMS, Chumash Proposed Action, to ONMS:CHNMS; the Monterey Bay "
   "sub-areas are dropped). month = the monthly mean (n = 1, sd = the spatial SD); year = the mean of the 12 monthly "
   f"means, written only for years with all 12 months. Copernicus Marine Service licence: {CMEMS_LICENCE}")
 
@@ -132,7 +139,7 @@ def read_means(text: str) -> dict[tuple[str, str, str], dict[str, dict[dt.date, 
 def month_rows(pid: str, ind: str, unit: str, mean: dict[dt.date, float | None], sd: dict[dt.date, float | None],
                coll: str = COLL) -> list[dict]:
   """month rows of one place and variable: value = the monthly mean, n = 1, sd = the spatial SD; no row without a mean.
-  `coll` is the sanctuaries' `places` here; the place producer (om_indicators/producers/cmems_place.py) shares these rules
+  `coll` is the sanctuaries' `noaa_sanctuaries` here; the place producer (om_indicators/producers/cmems_place.py) shares these rules
   for any other collection."""
   return [{"place_id": pid, "coll": coll, "indicator": ind, "time_grain": "month", "time": m, "class": None,
            "value": v, "n": 1.0, "unit": unit, "sd": sd.get(m)}
@@ -223,12 +230,13 @@ def run(out: Path, ref: str | None = None, cache: Path = Path("cache/eco-indicat
 
   inds = indicator_rows(read_means(texts[PATH_VALUES]), read_variables(texts[PATH_VARIABLES]))
   index_path = Path(index) if index else f.cached(GAZETTEER_INDEX, "places_index", None)
-  ep.resolve_places(index_path, {r["place_id"] for e in inds.values() for r in e["rows"]})
+  ep.resolve_places(index_path, {r["place_id"] for e in inds.values() for r in e["rows"]}, COLL)
 
   summary: dict = {"files": [], "ref": sha, "commit_date": date}
   for ind, e in sorted(inds.items()):
     prov = {"producer": {"name": PRODUCER_NAME, "url": REPO_URL, "version": sha}, "sources": sources,
-            "source_version": f"{REPO} {sha[:7]}" + (f", {date[:10]}" if date else ""), "method": METHOD,
+            "source_version": f"{REPO} {sha[:7]}" + (f", {date[:10]}" if date else ""),
+            "method": with_outline_notes(METHOD, {r["place_id"] for r in e["rows"]}),
             "dataset": e["dataset"],
             "code": {"name": "om-indicators", "version": __version__, "commit": ep._commit(), "adapter": ADAPTER},
             "license": LICENSE, "created": contract.utc_now()}

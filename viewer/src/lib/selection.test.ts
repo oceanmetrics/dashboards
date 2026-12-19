@@ -15,7 +15,7 @@ describe('the selection of a state', () => {
     expect(t.spec.places).toEqual(DEFAULT_SPEC.places)
   })
   it('the default places are the sanctuaries and the default indicators each series lead', () => {
-    expect(DEFAULT_SPEC.places).toEqual({ include: ['coll:places'], exclude: [], context: false })
+    expect(DEFAULT_SPEC.places).toEqual({ include: ['coll:noaa_sanctuaries'], exclude: [], context: false })
     expect(DEFAULT_SPEC.indicators).toEqual({ include: ['*'], exclude: [] })
   })
   it('groupSelection is one group or set, the indicators kept', () => {
@@ -64,7 +64,7 @@ describe('keeping a link\'s own place or indicator in the selection', () => {
     expect(includePlace(p, place)).toBe(p)
   })
   it('a place outside the selection joins include by id, and leaves exclude', () => {
-    expect(includePlace(DEFAULT_SPEC.places, place)).toEqual({ include: ['coll:places', 'MRGID:1'], exclude: [], context: false })
+    expect(includePlace(DEFAULT_SPEC.places, place)).toEqual({ include: ['coll:noaa_sanctuaries', 'MRGID:1'], exclude: [], context: false })
     expect(includePlace({ include: ['coll:mr_eez'], exclude: ['MRGID:1'], context: false }, place).exclude).toEqual([])
     expect(includePlace({ include: ['none'], exclude: [], context: false }, place).include).toEqual(['MRGID:1'])
   })

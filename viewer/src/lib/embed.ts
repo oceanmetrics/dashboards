@@ -1,10 +1,12 @@
 // the embed route's hash: `#card=<place_id>|<indicator>&method=<iea-sd|names-pct|values>&depth=<skim|swim|dive>[&vocab=][&coll=][&fig=1]`.
 // fig=1 draws the card as a still figure (no buttons, table, downloads or elements): what the figure job saves as PNG.
 // one IndicatorCard with no app chrome, for iframes (SanctuaryWatch figures, ONMS and MBON pages) and for the figure job.
+// the place id and the collection are read in their canonical form (names.ts): an embed written as `#card=NMS:CINMS|…` is `ONMS:CINMS`.
 import { DEPTHS, METHOD_IDS } from './hash.ts'
 import type { Depth } from './hash.ts'
 import type { VocabId } from './data.ts'
 import type { MethodId } from '@oceanmetrics/status'
+import { CANONICAL } from './names.ts'
 
 export interface EmbedState {
   place: string
@@ -33,9 +35,9 @@ export function parseEmbedHash(hash: string): EmbedState | null {
   const depth = kv.get('depth') as Depth
   const vocab = kv.get('vocab')
   return {
-    place: card.slice(0, sep),
+    place: CANONICAL.place(card.slice(0, sep)),
     indicator: card.slice(sep + 1),
-    coll: kv.get('coll') || null,
+    coll: kv.get('coll') ? CANONICAL.coll(kv.get('coll')!) : null,
     method: METHOD_IDS.includes(method) ? method : null,
     depth: DEPTHS.includes(depth) ? depth : 'swim',
     vocab: vocab === 'names' || vocab === 'eov' ? vocab : 'onms',
@@ -45,8 +47,8 @@ export function parseEmbedHash(hash: string): EmbedState | null {
 
 /** the hash of a card (the inverse of parseEmbedHash; defaults left out) */
 export function embedHash(s: Pick<EmbedState, 'place' | 'indicator'> & Partial<EmbedState>): string {
-  const parts = [`card=${encodeURIComponent(s.place).replace(/%3A/gi, ':')}|${encodeURIComponent(s.indicator).replace(/%3A/gi, ':')}`]
-  if (s.coll) parts.push('coll=' + encodeURIComponent(s.coll))
+  const parts = [`card=${encodeURIComponent(CANONICAL.place(s.place)).replace(/%3A/gi, ':')}|${encodeURIComponent(s.indicator).replace(/%3A/gi, ':')}`]
+  if (s.coll) parts.push('coll=' + encodeURIComponent(CANONICAL.coll(s.coll)))
   if (s.method) parts.push('method=' + s.method)
   if (s.depth && s.depth !== 'swim') parts.push('depth=' + s.depth)
   if (s.vocab && s.vocab !== 'onms') parts.push('vocab=' + s.vocab)

@@ -14,7 +14,7 @@ function fig(placeId: string, place: string, ind: string): SwFigure {
     program: { title: 'NOAA CRW' }, permalink: 'https://x/#view=place', configHash: 'abc123def456', manifestVersion: '2026.10.20', tab: 'Water quality',
   }
 }
-const A = fig('NMS:CINMS', 'Channel Islands', 'erddap:sst'), B = fig('NMS:FKNMS', 'Florida Keys', 'erddap:sst')
+const A = fig('ONMS:CINMS', 'Channel Islands', 'erddap:sst'), B = fig('ONMS:FKNMS', 'Florida Keys', 'erddap:sst')
 
 describe('swFigureFiles', () => {
   it('a figure\'s five text files, in the order the job writes them', () => {
@@ -34,8 +34,8 @@ describe('swBundleFiles', () => {
   const files = swBundleFiles([A, B], COLORS, 'Interactive')
   it('a folder per place and indicator, then figures.csv', () => {
     expect(files.map(f => f.path)).toEqual([
-      ...['data.json', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `NMS_CINMS__erddap_sst/${n}`),
-      ...['data.json', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `NMS_FKNMS__erddap_sst/${n}`),
+      ...['data.json', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `ONMS_CINMS__erddap_sst/${n}`),
+      ...['data.json', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `ONMS_FKNMS__erddap_sst/${n}`),
       'figures.csv',
     ])
   })

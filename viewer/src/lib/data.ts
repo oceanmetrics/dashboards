@@ -3,6 +3,7 @@
 import { parquetReadObjects } from 'hyparquet'
 import type { CoverageRow } from '../../../src/coverage/build.ts'
 import { store } from '../../../src/storage.ts'
+import { canonicalColl, SANCTUARIES_COLL } from '@oceanmetrics/catalog/report'
 import type { Grain, MethodId } from '@oceanmetrics/status'
 
 export type VocabId = 'onms' | 'names' | 'eov'
@@ -138,12 +139,12 @@ export async function loadCatalog(base: string, fetchFn: typeof fetch = fetch): 
 
 /**
  * short titles for the gazetteer collections places are grouped by (a place's `place_coll`); the gazetteer's own layer
- * titles are long ("... (200 NM)") and fill in the rest. `places` is the gazetteer's collection of the places
- * erddap-places precomputes: the 18 `NMS:*` sanctuaries (`noaa_sanctuaries` holds the ONMS section ids, a different id space).
+ * titles are long ("... (200 NM)") and fill in the rest. the sanctuaries are one collection, `noaa_sanctuaries` (ids
+ * `ONMS:<CODE>`); a catalog built before 2026-12-19 holds them as `places` (ids `NMS:<CODE>`), which reads as the same
+ * group through the alias (`groupTitle`, `groupRank`), never by a second entry here.
  */
 export const GROUP_TITLES: Record<string, string> = {
-  noaa_sanctuaries: 'National Marine Sanctuaries',
-  places: 'National Marine Sanctuaries',
+  [SANCTUARIES_COLL]: 'National Marine Sanctuaries',
   noaa_nerrs: 'National Estuarine Research Reserves',
   noaa_marine_monuments: 'Marine National Monuments',
   mr_eez: 'Exclusive Economic Zones',
@@ -154,7 +155,14 @@ export const GROUP_TITLES: Record<string, string> = {
   protectedseas_mpa: 'Marine protected areas (ProtectedSeas)',
 }
 /** the groups in the order the Matrix lists them: sanctuaries first, then the other protected areas, then the Marine Regions ones */
-export const GROUP_ORDER = ['noaa_sanctuaries', 'places', 'noaa_nerrs', 'noaa_marine_monuments', 'mpa_inventory', 'protectedseas_mpa', 'mr_eez', 'fao_high_seas', 'mr_high_seas']
+export const GROUP_ORDER = [SANCTUARIES_COLL, 'noaa_nerrs', 'noaa_marine_monuments', 'mpa_inventory', 'protectedseas_mpa', 'mr_eez', 'fao_high_seas', 'mr_high_seas']
+/** a group's short title; a superseded slug has the title of the collection that replaced it */
+export const groupTitle = (coll: string): string | undefined => GROUP_TITLES[coll] ?? GROUP_TITLES[canonicalColl(coll)]
+/** a group's place in GROUP_ORDER (a superseded slug has its collection's); one that is not listed sorts after them */
+export const groupRank = (coll: string): number => {
+  const at = GROUP_ORDER.indexOf(canonicalColl(coll))
+  return at < 0 ? 1e9 : at
+}
 
 export const LAYERS_URL = store('gazetteer/index/layers.json')
 export const GAZETTEER_URL = 'https://oceanmetrics.io/places/'
@@ -182,7 +190,7 @@ export function parseLayers(json: unknown): Layers {
 
 /** a group's short title, else the gazetteer's title, else the slug; a place set (`set:<id>`) has its own title */
 export function collTitle(coll: string, layers: Layers = {}, sets: readonly PlaceSet[] = []): string {
-  return sets.find(s => `set:${s.id}` === coll)?.title ?? GROUP_TITLES[coll] ?? layers[coll]?.title ?? coll
+  return sets.find(s => `set:${s.id}` === coll)?.title ?? groupTitle(coll) ?? layers[coll]?.title ?? coll
 }
 
 /** a collection in the gazetteer's places browser */

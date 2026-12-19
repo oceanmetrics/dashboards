@@ -14,6 +14,7 @@ import type { PlaceRow } from './valuesData.ts'
 import type { CoverageRow } from '../../../src/coverage/build.ts'
 import { indexCoverage } from './matrix.ts'
 import { VOCAB_IDS } from './data.ts'
+import { samePlaceId } from '@oceanmetrics/catalog/report'
 
 const DIR = resolve(__dirname, '../../../catalog')
 const have = existsSync(resolve(DIR, 'indicators.json')) && existsSync(resolve(DIR, 'coverage.parquet'))
@@ -63,7 +64,8 @@ describe.skipIf(!have)('the Place view on the real catalog', () => {
   }, 60_000)   // every status-grain row of the real catalog (17k with OBIS)
 
   it('FKNMS has a card for every indicator the matrix has a cell for, each with a sentence, in every vocabulary', () => {
-    const { place, rows } = placeCoverage(cov, 'NMS:FKNMS')
+    // by the id the catalog on disk holds: ONMS:FKNMS, or NMS:FKNMS in one built before the one sanctuary collection
+    const { place, rows } = placeCoverage(cov, cov.find(r => samePlaceId(r.place_id, 'ONMS:FKNMS'))?.place_id ?? 'ONMS:FKNMS')
     expect(place?.name).toContain('Florida Keys')
     const idx = indexCoverage(rows)
     const covered = manifest.indicators.filter(i => idx.rows.has(`${place!.id}\u0000${i.id}`))

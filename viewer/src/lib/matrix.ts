@@ -7,7 +7,7 @@ import { fmt, periodLabel, STATUS_WORDS, TREND_WORDS } from '@oceanmetrics/statu
 import type { Grain, Status, Trend } from '@oceanmetrics/status'
 import { shownGrainOrder } from '../../../src/coverage/build.ts'
 import type { CoverageRow } from '../../../src/coverage/build.ts'
-import { GROUP_ORDER } from './data.ts'
+import { groupRank } from './data.ts'
 import type { Indicator, Term, VocabId, Vocab } from './data.ts'
 import { DEFAULT_ORDER, orderIndicators, orderPlaces } from '../../../src/report/order.ts'
 import type { AxisOrder, IndicatorSort, PlaceSort, StatusRank } from '../../../src/report/order.ts'
@@ -43,8 +43,7 @@ const key = (placeId: string, indicator: string) => `${placeId}\u0000${indicator
 
 /** groups in the order the Matrix lists them (GROUP_ORDER: sanctuaries first), then unknown ones alphabetically */
 export function orderGroups(colls: Iterable<string>): string[] {
-  const rank = new Map(GROUP_ORDER.map((c, n) => [c, n]))
-  return [...new Set(colls)].sort((a, b) => (rank.get(a) ?? 1e9) - (rank.get(b) ?? 1e9) || a.localeCompare(b))
+  return [...new Set(colls)].sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b))
 }
 
 /** one place per place_id however many values collections hold it; its group is the first row's `place_coll ?? coll` */
