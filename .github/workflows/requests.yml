@@ -64,11 +64,11 @@ on:
   workflow_dispatch:
     inputs:
       place:
-        description: place_id, like NMS:CINMS (one unit; not used with daily)
+        description: place_id, like ONMS:CINMS (one unit; not used with daily)
         required: false
         type: string
       coll:
-        description: the place's collection slug, like places
+        description: the place's collection slug, like noaa_sanctuaries
         required: false
         type: string
       dataset:

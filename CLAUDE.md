@@ -62,15 +62,24 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   change of exactly 1 SD is not a change.
 - **Places are grouped by `place_coll`** (the home gazetteer collection, written by the coverage builder from the
   gazetteer index and `layers.json`), never by the values `coll`. The values file of a cell always comes from its
-  coverage row's `coll` (`valuesCollOf()`): a place with rows in two values collections is one place. In the
-  gazetteer index the `NMS:*` sanctuaries live only in the `places` collection, which since erddap-places' places 2.0.0
-  holds those 18 alone (the `noaa_sanctuaries` collection holds `ONMS:*` ids, another id space); the default selection is
-  `DEFAULT_SPEC.places` (`coll:places`) in `src/report/spec.ts`. Never special-case a place or group from the marinebon API era.
+  coverage row's `coll` (`valuesCollOf()`): a place with rows in two values collections is one place. **The sanctuaries are
+  one collection** (Ben 2026-12-19): `noaa_sanctuaries`, ids `ONMS:<CODE>`, 18 places; the default selection is
+  `DEFAULT_SPEC.places` (`SANCTUARIES_RULE`, `coll:noaa_sanctuaries`) in `src/report/spec.ts`. The collection `places` and the ids
+  `NMS:<CODE>` are superseded names of the same places, and the alias is the packages' alone (`canonicalPlaceId`, `canonicalColl`,
+  `canonicalRule`, `samePlaceId`, `SANCTUARIES_COLL` of `@oceanmetrics/catalog/report`; `om_extract.places` in Python): import it, never
+  copy it and never write `'places'` or an `NMS:` id as the sanctuaries. Where it is applied: the hash, read and written canonical
+  (`viewer/src/lib/names.ts`; `catalogNames` then puts the state into the names of a catalog built before the cut), the group titles
+  and order (`groupTitle`, `groupRank` in `data.ts`), the change diff and the feeds (`src/coverage/changes.ts`: `inLaterNames`,
+  `mergeRenamed`, `inFeedNames`), the adapters (an Item is read under its own `gazetteer:collection`; a legacy Item with a canonical
+  twin is `superseded`, one without is read under `places` while the index lists it; OBIS merges a release's two collections into
+  one file) and the request triage (`canonical_place`). A place whose outline changed since its values were computed (Florida
+  Keys) has one sentence in `om_indicators/outlines.py`, appended to the `method` of the values files that hold it. Never
+  special-case a place or group from the marinebon API era.
   A place of a **derived** layer (`fao_high_seas`) carries `display_id` (its index `source_id`: the feature of the layer that
   draws it). **Place sets** (`config/place_sets.yml` -> the manifest's `place_sets`; the rule `set:<id>`;
   `viewer/src/lib/sets.ts`) are named lists of groups: the Matrix expands them, the Map layers them. **One selection**
   (`viewer/src/lib/selection.ts`, the Select section above the tabs) is shared by the Matrix, Map, Report and Place views: the report spec's
-  own `places` and `indicators` rules, in the hash as `pi`, `px` (place ids, `coll:<slug>`, `set:<id>`; default `coll:places`) and `ii`, `ix`
+  own `places` and `indicators` rules, in the hash as `pi`, `px` (place ids, `coll:<slug>`, `set:<id>`; default `coll:noaa_sanctuaries`) and `ii`, `ix`
   (`*` = leads, `all`, `cat:`, `series:`, ids). The old keys (`colls`, `xp`, `xi`, `ai`, `leads`, a Map's `coll`) are read as the same selection on
   parse. Other hash keys: `q`, `vocab`, `depth`, `cell`, the Matrix's `page` (60 places a page) and `unfold` (the OBIS series opened), `axes=p`, `empty=1`, `t` (shared by every view since 2026-10-22; the Map reads it, the Matrix from
   build week 3), `t2` (the compare mode's second period, shared like `t`), the Map's `anom=1`, `bm=carto`, `pal` and `layer=<kind>:<id>[:<variable>]` (the layer slot, `map/layerSlot.ts`; `grid:dhw_5km:CRW_SST`), and the order `ps pg po is ig io` (README "Matrix view"). The place picker lists every polygon
@@ -154,7 +163,7 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   allowed; no published file is the first publish). The `daily` job (09:30 UTC) runs the 36 parity units of
   `scripts/parity_units.tsv` through the same script (`stats_unit.sh daily`: retry, skip and list, publish on PASS);
   the gate's rule lives in om-extract (`parity.gate()`), never here, and `tests/test_stats_unit.py` runs the script on fakes. `adapters/cmems_places.py` reads that
-  folder into `values/indicator=<id>/coll=<the place's collection>/`; the sanctuaries (`coll=places`) stay
+  folder into `values/indicator=<id>/coll=<the place's collection>/`; the sanctuaries (`coll=noaa_sanctuaries`; the producer's rows under the old `places` too: `owner_path()`) stay
   eco-indicators' (a values file another adapter wrote is never overwritten), and the manifest states the dataset of the
   family's own producer when an indicator has files from both. Its scientific stack is the `cmems` dependency group
   (`uv sync --group cmems`), imported inside functions, so the base install and the triage runner stay light.

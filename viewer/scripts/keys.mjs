@@ -59,7 +59,7 @@ check(!!link, `Tab reaches a place link to the places page${link ? ` ("${link.f.
 if (link) check(await page.evaluate(() => document.activeElement?.getAttribute('target') === '_blank'), 'the place link opens in a new tab')
 // the Place view's controls
 await page.goto('about:blank')
-await page.goto(`${URL_BASE}${Q}#view=place&place=NMS:CINMS`, { waitUntil: 'networkidle0' })
+await page.goto(`${URL_BASE}${Q}#view=place&place=ONMS:CINMS`, { waitUntil: 'networkidle0' })
 await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
 {
   const ctl = await tabUntil(f => f.tag === 'BUTTON', 60)
@@ -168,7 +168,7 @@ for (const [kind, key] of [['place', 'px='], ['indicator', 'ix=']]) {
 
 // the Report view: Tab reaches Edit, Enter opens the builder (preset, layout, style: no trees, the Select section above the tabs chooses)
 await page.goto('about:blank')
-await page.goto(`${URL_BASE}${Q}#view=report&pi=coll:places&layout=scorecard`, { waitUntil: 'networkidle0' })
+await page.goto(`${URL_BASE}${Q}#view=report&pi=coll:noaa_sanctuaries&layout=scorecard`, { waitUntil: 'networkidle0' })
 await page.waitForSelector('.lens[data-state=done] .rv', { timeout: 30000 })
 const edit = await tabUntil(f => f.tag === 'BUTTON' && f.label === 'Edit', 80)
 check(!!edit, `report: Tab reaches the Edit button${edit ? ` (${edit.presses} presses)` : ''}`)
@@ -281,7 +281,7 @@ if (t) {
   }
 }
 // Place view, place: type "channel", ArrowDown, Enter goes to that place
-await fresh('#view=place&place=NMS:FKNMS')
+await fresh('#view=place&place=ONMS:FKNMS')
 await page.waitForSelector('.pv .controls', { timeout: 30000 })
 was = await page.evaluate(() => location.hash)
 t = await openWith(/Florida Keys/, 'place picker')
@@ -290,7 +290,7 @@ if (t) {
   await page.keyboard.press('ArrowDown')   // the group the match is in
   await page.keyboard.press('ArrowDown')   // the match
   await page.keyboard.press('Enter')
-  check(await hashChanged(was, 'place=NMS:CINMS'), `place picker: Enter on a result opens that place (${await page.evaluate(() => location.hash)})`)
+  check(await hashChanged(was, 'place=ONMS:CINMS'), `place picker: Enter on a result opens that place (${await page.evaluate(() => location.hash)})`)
 }
 
 // Map frame: Tab to Globe, Enter writes proj=globe, Tab back to Flat drops it; Tab to Full screen, Enter goes full screen
@@ -390,7 +390,7 @@ if (groups0.length > 1) {
 }
 
 // places as rows: ArrowUp/Down on a place row; a group of places moves too (two groups in the selection)
-await fresh('#axes=p&pi=coll:places,coll:noaa_nerrs')
+await fresh('#axes=p&pi=coll:noaa_sanctuaries,coll:noaa_nerrs')
 const prow = await heads('tbody th[data-ax=places][data-kind=item]')
 await moveBtn('places', 'item', prow[1])
 await page.keyboard.press('ArrowUp')
@@ -418,7 +418,7 @@ const drag = (axis, kind, from, to, half) => page.evaluate(([a, k, f, t, h]) => 
   src.dispatchEvent(new DragEvent('dragend', { bubbles: true }))
   return mark
 }, [axis, kind, from, to, half])
-await fresh('#pi=coll:places,coll:noaa_nerrs')
+await fresh('#pi=coll:noaa_sanctuaries,coll:noaa_nerrs')
 const dcols = await heads('thead th[data-ax=places][data-kind=item]')
 const dres = await drag('places', 'item', dcols[0], dcols[2], 'after')
 check(dres === 'after', `drag: a column over another one shows a drop bar after it (${dres})`)
@@ -429,7 +429,7 @@ const lastCol = dcols[dcols.length - 1]
 const refused = await drag('places', 'item', dafter[0], lastCol, 'before')
 check(refused === 'no', `drag: a place cannot be dropped into another group (${refused})`)
 // grouping off: anything goes anywhere
-await fresh('#pi=coll:places,coll:noaa_nerrs&pg=0')
+await fresh('#pi=coll:noaa_sanctuaries,coll:noaa_nerrs&pg=0')
 check(await page.evaluate(() => !document.querySelector('tr.groups')), 'order: grouping off draws no group row')
 const fcols = await heads('thead th[data-ax=places][data-kind=item]')
 const fres = await drag('places', 'item', fcols[fcols.length - 1], fcols[0], 'before')
@@ -438,7 +438,7 @@ await waitHash(/ps=custom/)
 check((await heads('thead th[data-ax=places][data-kind=item]'))[0] === fcols[fcols.length - 1], 'drag: the place from the last column is now first')
 
 // the Order control in the Select section: Tab to it, Enter opens its panel, a sort key writes ps=, Esc returns focus
-await fresh('#pi=coll:places,coll:mr_eez')
+await fresh('#pi=coll:noaa_sanctuaries,coll:mr_eez')
 was = await page.evaluate(() => location.hash)
 t = await tabUntil(f => f.tag === 'BUTTON' && /\btrig\b/.test(f.cls) && /^(A to Z|Places:|Indicators:)/.test(f.label ?? ''), 300)
 check(!!t, `order control: Tab reaches its button${t ? ` ("${t.f.label}")` : ''}`)

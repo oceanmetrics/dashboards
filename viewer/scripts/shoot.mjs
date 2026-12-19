@@ -33,7 +33,7 @@ const PLACE_PHONE = { width: 390, height: 2000, deviceScaleFactor: 2, isMobile: 
 // the Map view: shot when the map container says data-state=done (the map is idle with the data layer on it)
 const MAP = { width: 1440, height: 1500, deviceScaleFactor: 2 }
 const MAP_PHONE = { width: 390, height: 2400, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
-const SST = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:places'
+const SST = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries'
 const MPA = 'view=map&ind=sdg:ER_MRN_MPA&pi=coll:mr_eez&color=value'
 // the layer under the map: a grid slice of the dataset at the step of t, computed in the browser. --layer swaps the dataset
 // (`--layer grid:jplMURSST41mday:sst`, the oceanmetrics mirror, when PacIOOS does not answer)
@@ -44,22 +44,22 @@ const COMPARE = SST + '&grain=month&t=2024-07&t2=2016-07&layer=' + arg('--compar
 const WIDE = { width: 1280, height: 1500, deviceScaleFactor: 2 }
 // build week 2: the layer over one place (the retry shots), and the year-range Then over it
 // (`--t 2024-01` for a layer whose July is empty there, such as IMERG's precipitation: `--compare-layer grid:IMERG_monthly_global_precip:precipitation`)
-const LAYER_ONE = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=NMS:CINMS&place=NMS:CINMS&grain=month&t=' + arg('--t', '2024-07') + '&layer=' + arg('--compare-layer', 'grid:jplMURSST41mday:sst')
+const LAYER_ONE = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=' + arg('--t', '2024-07') + '&layer=' + arg('--compare-layer', 'grid:jplMURSST41mday:sst')
 const RANGE = LAYER_ONE + '&t2=2003-2012'
 // build week 2, second pass (map_wk2b_*): a place framed by the viewport (row 24: at 390 it fills the frame's width), the year-range
 // Then with the "Compare with" select whole, and the difference without the Palette select and with its Then said once; Papahanaumokuakea
 // over the antimeridian with its slice (row 21); a period past the layer's record drawing its last step (rows 18, 33: IMERG ends 2025-09)
 const IMERG = 'grid:IMERG_monthly_global_precip:precipitation'
-const PMNM = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=NMS:PMNM&place=NMS:PMNM&grain=month&t=2024-01&layer=' + IMERG
-const CLAMP = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=NMS:CINMS&place=NMS:CINMS&grain=month&t=2026-08&layer=' + IMERG
-const FKNMS = 'view=place&place=NMS:FKNMS'
-const FKNMS_SST = 'cell=NMS:FKNMS|erddap:dhw_5km:CRW_SST:mean'
+const PMNM = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:PMNM&place=ONMS:PMNM&grain=month&t=2024-01&layer=' + IMERG
+const CLAMP = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=2026-08&layer=' + IMERG
+const FKNMS = 'view=place&place=ONMS:FKNMS'
+const FKNMS_SST = 'cell=ONMS:FKNMS|erddap:dhw_5km:CRW_SST:mean'
 // the way forward from an empty cell: Wells (a NERRS reserve) has no sea surface temperature computed (not computed yet), and the
 // SDG series is not offered for a reserve; an EEZ opened on an indicator it has no values for
-const WELLS = 'pi=coll:places,coll:noaa_nerrs'
-const LIVE = 'pi=coll:places,coll:noaa_nerrs&cell=NERRS:WEL|erddap:dhw_5km:CRW_SST:mean'
-const NA = 'pi=coll:places,coll:noaa_nerrs&cell=NERRS:WEL|sdg:ER_MRN_MPA&empty=1'
-const OPENED = 'view=place&place=NMS:FKNMS&ind=erddap:dhw_5km:CRW_SST:mean'
+const WELLS = 'pi=coll:noaa_sanctuaries,coll:noaa_nerrs'
+const LIVE = 'pi=coll:noaa_sanctuaries,coll:noaa_nerrs&cell=NERRS:WEL|erddap:dhw_5km:CRW_SST:mean'
+const NA = 'pi=coll:noaa_sanctuaries,coll:noaa_nerrs&cell=NERRS:WEL|sdg:ER_MRN_MPA&empty=1'
+const OPENED = 'view=place&place=ONMS:FKNMS&ind=erddap:dhw_5km:CRW_SST:mean'
 const UNCOMPUTED = 'view=place&place=MRGID:8405&ind=erddap:IMERG_monthly_global_precip:precipitation:mean'
 
 // the Report view: a report is tall, so a fixed window (the top of it), not the whole page
@@ -67,11 +67,11 @@ const REPORT = { width: 1440, height: 1500, deviceScaleFactor: 2 }
 const REPORT_PHONE = { width: 390, height: 2000, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 const PAPER = { width: 794, height: 1123, deviceScaleFactor: 2 }
 const SANCT = 'view=report&layout=scorecard&title=Sanctuary%20condition'
-const CINMS = 'view=report&pi=NMS:CINMS&title=One%20sanctuary%3A%20Channel%20Islands'
+const CINMS = 'view=report&pi=ONMS:CINMS&title=One%20sanctuary%3A%20Channel%20Islands'
 const OVER = 'view=report&layout=cards&title=Too%20many%20cards'
 const CARD = { width: 760, height: 1000, deviceScaleFactor: 2 }
 const CARD_PHONE = { width: 390, height: 1000, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
-const EMBED_HASH = 'card=NMS:CINMS|erddap:dhw_5km:CRW_SST:mean'
+const EMBED_HASH = 'card=ONMS:CINMS|erddap:dhw_5km:CRW_SST:mean'
 const print = async page => { await page.emulateMediaType('print') }
 // a long report reads its entries as they scroll near (a dossier); the print job (Export, Print) loads them all, so here the page is walked first
 const printAll = async page => {
@@ -82,13 +82,13 @@ const printAll = async page => {
 // the other layouts, with the real catalog: sea surface temperature for the sanctuaries, one sanctuary's indicators, the same
 // indicator mapped over the sanctuaries and over the EEZs, and a dossier of one sanctuary
 const SST_ID = 'erddap:dhw_5km:CRW_SST:mean'
-const SMALL = `view=report&pi=coll:places&ii=${SST_ID}&layout=small-multiples&title=Sea%20surface%20temperature%2C%20the%20sanctuaries`
-const QUAD = 'view=report&pi=NMS:CINMS&layout=quad&title=Channel%20Islands%3A%20where%20its%20indicators%20stand'
-const MAPSHEET = `view=report&pi=coll:places&ii=${SST_ID}&layout=map-sheet&title=Sea%20surface%20temperature%2C%20the%20sanctuaries`
+const SMALL = `view=report&pi=coll:noaa_sanctuaries&ii=${SST_ID}&layout=small-multiples&title=Sea%20surface%20temperature%2C%20the%20sanctuaries`
+const QUAD = 'view=report&pi=ONMS:CINMS&layout=quad&title=Channel%20Islands%3A%20where%20its%20indicators%20stand'
+const MAPSHEET = `view=report&pi=coll:noaa_sanctuaries&ii=${SST_ID}&layout=map-sheet&title=Sea%20surface%20temperature%2C%20the%20sanctuaries`
 const MAPSHEET_EEZ = 'view=report&pi=coll:mr_eez&ii=sdg:ER_MRN_MPA&layout=map-sheet&title=Marine%20protected%20area%20cover%2C%20the%20EEZs'
-const DOSSIER = 'view=report&pi=NMS:CINMS&layout=dossier&title=Channel%20Islands%20dossier'
+const DOSSIER = 'view=report&pi=ONMS:CINMS&layout=dossier&title=Channel%20Islands%20dossier'
 
-const REMOVED = 'px=NMS:NMSAS,NMS:FKNMS&ix=erddap:IMERG_monthly_global_precip:precipitation:mean'
+const REMOVED = 'px=ONMS:NMSAS,ONMS:FKNMS&ix=erddap:IMERG_monthly_global_precip:precipitation:mean'
 const scrollRight = async page => { await page.evaluate(() => { const b = document.querySelector('.box'); b.scrollLeft = b.scrollWidth }) }
 // a picker's button is found by the small word above it (Places, Indicators, Place); `scope` is the section it is in ('.select' for the
 // Select section, 'section.controls' for a view's own controls); the panel loads on the first open
@@ -209,8 +209,8 @@ const focusMove = (axis, kind, id) => async page => {
   await page.evaluate(([a, k, i]) => [...document.querySelectorAll('th[data-ax]')].find(e => e.dataset.ax === a && e.dataset.kind === k && e.dataset.id === i)?.querySelector('button.mvb')?.focus(), [axis, kind, id])
   await new Promise(r => setTimeout(r, 300))
 }
-const ORDER_NS = 'pi=coll:places,coll:mr_eez&ps=ns&pg=0'
-const ORDER_CUSTOM = 'pi=coll:places,coll:noaa_nerrs&ps=custom&po=g:places,NMS:FKNMS,NMS:CINMS'
+const ORDER_NS = 'pi=coll:noaa_sanctuaries,coll:mr_eez&ps=ns&pg=0'
+const ORDER_CUSTOM = 'pi=coll:noaa_sanctuaries,coll:noaa_nerrs&ps=custom&po=g:noaa_sanctuaries,ONMS:FKNMS,ONMS:CINMS'
 
 // build week 3, the Matrix: the summary line, a sort by the count below, an OBIS series folded and open, page 2 of the political set;
 // both themes at 1280 (one device pixel, so the PNGs stay small) and 390 (matrix_wk3_<what>_<theme>_<width>)
@@ -251,7 +251,7 @@ const SHOTS = [
   ['matrix_oceanmetrics_light_eov_dive', 'oceanmetrics', 'light', DESKTOP, 'vocab=eov&depth=dive'],
   ['place_FKNMS_oceanmetrics_light', 'oceanmetrics', 'light', PLACE, FKNMS],
   ['place_FKNMS_oceanmetrics_dark', 'oceanmetrics', 'dark', PLACE, FKNMS],
-  ['place_CINMS_mbon_light', 'mbon', 'light', PLACE, 'view=place&place=NMS:CINMS'],
+  ['place_CINMS_mbon_light', 'mbon', 'light', PLACE, 'view=place&place=ONMS:CINMS'],
   ['place_FKNMS_oceanmetrics_light_390', 'oceanmetrics', 'light', PLACE_PHONE, FKNMS],
   ['place_FKNMS_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PLACE_PHONE, FKNMS],
   ['place_eez_oceanmetrics_light', 'oceanmetrics', 'light', PLACE, 'view=place&place=MRGID:8371'],
@@ -283,7 +283,7 @@ const SHOTS = [
   ['drawer_live_oceanmetrics_light_390', 'oceanmetrics', 'light', PHONE, LIVE],
   ['drawer_na_oceanmetrics_light', 'oceanmetrics', 'light', TALL, NA],
   ['drawer_na_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, NA],
-  ['place_obis_onthemap_CINMS_oceanmetrics_light', 'oceanmetrics', 'light', PLACE, 'view=place&place=NMS:CINMS&ind=obis:es50'],
+  ['place_obis_onthemap_CINMS_oceanmetrics_light', 'oceanmetrics', 'light', PLACE, 'view=place&place=ONMS:CINMS&ind=obis:es50'],
   ['place_opened_FKNMS_oceanmetrics_light', 'oceanmetrics', 'light', PLACE, OPENED],
   ['place_opened_FKNMS_oceanmetrics_dark', 'oceanmetrics', 'dark', PLACE, OPENED],
   ['place_opened_FKNMS_oceanmetrics_light_390', 'oceanmetrics', 'light', PLACE_PHONE, OPENED],
@@ -300,27 +300,27 @@ const SHOTS = [
   ['map_layer_sst_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, LAYER],
   ['map_layer_sst_oceanmetrics_light_390', 'oceanmetrics', 'light', MAP_PHONE, LAYER],
   // framed on one place, where the slice's cells show: the dataset's own lattice inside the place, the class on the outline
-  ['map_layer_sst_cinms_oceanmetrics_light', 'oceanmetrics', 'light', MAP, LAYER + '&place=NMS:CINMS'],
-  ['map_layer_sst_cinms_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, LAYER + '&place=NMS:CINMS'],
-  ['map_layer_sst_fknms_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, LAYER + '&place=NMS:FKNMS'],
-  ['map_layer_sst_cinms_oceanmetrics_dark_390', 'oceanmetrics', 'dark', MAP_PHONE, LAYER + '&place=NMS:CINMS'],
+  ['map_layer_sst_cinms_oceanmetrics_light', 'oceanmetrics', 'light', MAP, LAYER + '&place=ONMS:CINMS'],
+  ['map_layer_sst_cinms_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, LAYER + '&place=ONMS:CINMS'],
+  ['map_layer_sst_fknms_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, LAYER + '&place=ONMS:FKNMS'],
+  ['map_layer_sst_cinms_oceanmetrics_dark_390', 'oceanmetrics', 'dark', MAP_PHONE, LAYER + '&place=ONMS:CINMS'],
   ['map_compare_sst_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, COMPARE],
   ['map_compare_sst_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE],
   ['map_compare_sst_oceanmetrics_light_390', 'oceanmetrics', 'light', MAP_PHONE, COMPARE],
   ['map_compare_sst_oceanmetrics_dark_390', 'oceanmetrics', 'dark', MAP_PHONE, COMPARE],
   // closer: the swipe through the Channel Islands, and the difference (anom=1) there
-  ['map_compare_sst_cinms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, COMPARE + '&place=NMS:CINMS'],
-  ['map_compare_sst_cinms_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=NMS:CINMS'],
+  ['map_compare_sst_cinms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, COMPARE + '&place=ONMS:CINMS'],
+  ['map_compare_sst_cinms_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=ONMS:CINMS'],
   // the basemap kept on CARTO's own style by the hash (bm=carto: no GEBCO tiers)
-  ['map_layer_sst_cinms_carto_oceanmetrics_light', 'oceanmetrics', 'light', MAP, LAYER + '&place=NMS:CINMS&bm=carto'],
-  ['map_compare_sst_cinms_anom_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=NMS:CINMS&anom=1'],
-  ['map_compare_sst_cinms_globe_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=NMS:CINMS&proj=globe&swipe=0.35'],
-  ['map_compare_sst_cinms_anom_oceanmetrics_light_390', 'oceanmetrics', 'light', MAP_PHONE, COMPARE + '&place=NMS:CINMS&anom=1'],
+  ['map_layer_sst_cinms_carto_oceanmetrics_light', 'oceanmetrics', 'light', MAP, LAYER + '&place=ONMS:CINMS&bm=carto'],
+  ['map_compare_sst_cinms_anom_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=ONMS:CINMS&anom=1'],
+  ['map_compare_sst_cinms_globe_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=ONMS:CINMS&proj=globe&swipe=0.35'],
+  ['map_compare_sst_cinms_anom_oceanmetrics_light_390', 'oceanmetrics', 'light', MAP_PHONE, COMPARE + '&place=ONMS:CINMS&anom=1'],
   // build week 2: the cell readout (both periods and the difference), at 1280 by a hover and at 390 by a tap
-  ['map_wk2_hover_cinms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, COMPARE + '&place=NMS:CINMS', hoverCell(0.3, 0.33)],
-  ['map_wk2_hover_cinms_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=NMS:CINMS', hoverCell(0.65, 0.36)],
-  ['map_wk2_hover_cinms_anom_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=NMS:CINMS&anom=1', hoverCell(0.45, 0.36)],
-  ['map_wk2_hover_layer_cinms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, COMPARE.replace(/&t2=[^&]+/, '') + '&place=NMS:CINMS', hoverCell(0.45, 0.36)],
+  ['map_wk2_hover_cinms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, COMPARE + '&place=ONMS:CINMS', hoverCell(0.3, 0.33)],
+  ['map_wk2_hover_cinms_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=ONMS:CINMS', hoverCell(0.65, 0.36)],
+  ['map_wk2_hover_cinms_anom_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE + '&place=ONMS:CINMS&anom=1', hoverCell(0.45, 0.36)],
+  ['map_wk2_hover_layer_cinms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, COMPARE.replace(/&t2=[^&]+/, '') + '&place=ONMS:CINMS', hoverCell(0.45, 0.36)],
   ['map_wk2_hover_cinms_oceanmetrics_light_390', 'oceanmetrics', 'light', MAP_PHONE, LAYER_ONE + '&t2=2016-07', hoverCell(0.35, 0.4, true)],
   ['map_wk2_hover_cinms_oceanmetrics_dark_390', 'oceanmetrics', 'dark', MAP_PHONE, LAYER_ONE + '&t2=2016-07', hoverCell(0.6, 0.4, true)],
   // the palette: Spectral reversed (erddap-places' red = warm) on the swipe, the legend's ramp with it (one place sliced, and at 390
@@ -402,8 +402,8 @@ const SHOTS = [
   ['uncomputed_large_group_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, 'pi=coll:protectedseas_mpa'],
   ['uncomputed_drawer_oceanmetrics_light', 'oceanmetrics', 'light', TALL, 'pi=coll:noaa_marine_monuments&cell=MC:monuments:alice-springs|erddap:dhw_5km:CRW_SST:mean'],
   // the Map of a selection of several groups, and of some places of one
-  ['map_selection_groups_oceanmetrics_light', 'oceanmetrics', 'light', MAP, 'view=map&ind=erddap:IMERG_monthly_global_precip:precipitation:mean&pi=coll:places,coll:noaa_nerrs'],
-  ['map_selection_places_oceanmetrics_light', 'oceanmetrics', 'light', MAP, 'view=map&ind=obis:species&pi=MRGID:5668,MRGID:8456,NMS:CINMS&grain=decade'],
+  ['map_selection_groups_oceanmetrics_light', 'oceanmetrics', 'light', MAP, 'view=map&ind=erddap:IMERG_monthly_global_precip:precipitation:mean&pi=coll:noaa_sanctuaries,coll:noaa_nerrs'],
+  ['map_selection_places_oceanmetrics_light', 'oceanmetrics', 'light', MAP, 'view=map&ind=obis:species&pi=MRGID:5668,MRGID:8456,ONMS:CINMS&grain=decade'],
   // the order of the rows and columns: the control open, a flat north-to-south order (places in columns, then as rows), a custom order, a drag
   ['order_panel_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, '', openOrder],
   ['order_panel_oceanmetrics_dark', 'oceanmetrics', 'dark', DESKTOP, ORDER_NS, openOrder],
@@ -419,15 +419,15 @@ const SHOTS = [
   ['order_custom_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, ORDER_CUSTOM],
   ['order_custom_placerows_oceanmetrics_dark', 'oceanmetrics', 'dark', DESKTOP, ORDER_CUSTOM + '&axes=p'],
   ['order_custom_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, ORDER_CUSTOM],
-  ['order_drag_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, 'pi=coll:places,coll:noaa_nerrs', dragOver('places', 'NMS:NMSAS', 'NMS:CHNMS')],
-  ['order_drag_refused_oceanmetrics_dark', 'oceanmetrics', 'dark', DESKTOP, 'pi=coll:places,coll:noaa_nerrs&axes=p', dragOver('places', 'NMS:NMSAS', 'NERRS:ACE')],
-  ['order_drag_placerows_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, 'pi=coll:places&axes=p', dragOver('places', 'NMS:CBNMS', 'NMS:FKNMS')],
-  ['order_move_buttons_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, '', focusMove('places', 'item', 'NMS:CINMS')],
-  ['order_move_buttons_placerows_oceanmetrics_dark', 'oceanmetrics', 'dark', DESKTOP, 'axes=p', focusMove('places', 'item', 'NMS:CINMS')],
-  ['order_move_group_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, 'pi=coll:places,coll:noaa_nerrs&axes=p', focusMove('places', 'group', 'places')],
+  ['order_drag_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, 'pi=coll:noaa_sanctuaries,coll:noaa_nerrs', dragOver('places', 'ONMS:NMSAS', 'ONMS:CHNMS')],
+  ['order_drag_refused_oceanmetrics_dark', 'oceanmetrics', 'dark', DESKTOP, 'pi=coll:noaa_sanctuaries,coll:noaa_nerrs&axes=p', dragOver('places', 'ONMS:NMSAS', 'NERRS:ACE')],
+  ['order_drag_placerows_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, 'pi=coll:noaa_sanctuaries&axes=p', dragOver('places', 'ONMS:CBNMS', 'ONMS:FKNMS')],
+  ['order_move_buttons_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, '', focusMove('places', 'item', 'ONMS:CINMS')],
+  ['order_move_buttons_placerows_oceanmetrics_dark', 'oceanmetrics', 'dark', DESKTOP, 'axes=p', focusMove('places', 'item', 'ONMS:CINMS')],
+  ['order_move_group_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, 'pi=coll:noaa_sanctuaries,coll:noaa_nerrs&axes=p', focusMove('places', 'group', 'noaa_sanctuaries')],
   // the order in the Report (a Scorecard of the sanctuaries north to south, its indicators in the vocabulary's order) and the Map's table
-  ['order_report_scorecard_oceanmetrics_light', 'oceanmetrics', 'light', REPORT, 'view=report&layout=scorecard&pi=coll:places&ps=ns&pg=0&is=vocab'],
-  ['order_report_scorecard_oceanmetrics_dark_390', 'oceanmetrics', 'dark', REPORT_PHONE, 'view=report&layout=scorecard&pi=coll:places&ps=ns&pg=0&is=vocab'],
+  ['order_report_scorecard_oceanmetrics_light', 'oceanmetrics', 'light', REPORT, 'view=report&layout=scorecard&pi=coll:noaa_sanctuaries&ps=ns&pg=0&is=vocab'],
+  ['order_report_scorecard_oceanmetrics_dark_390', 'oceanmetrics', 'dark', REPORT_PHONE, 'view=report&layout=scorecard&pi=coll:noaa_sanctuaries&ps=ns&pg=0&is=vocab'],
   ['order_map_table_oceanmetrics_light', 'oceanmetrics', 'light', MAP, SST + '&color=status&ps=ns&pg=0'],
   // the Report view
   ['report_scorecard_oceanmetrics_light', 'oceanmetrics', 'light', REPORT, SANCT],

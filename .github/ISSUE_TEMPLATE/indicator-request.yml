@@ -16,7 +16,7 @@ body:
     attributes:
       label: Place
       description: A gazetteer place id, as the [places browser](https://oceanmetrics.io/places/) shows it.
-      placeholder: NMS:CINMS
+      placeholder: ONMS:CINMS
     validations:
       required: true
   - type: input

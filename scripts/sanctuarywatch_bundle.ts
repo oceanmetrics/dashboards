@@ -2,7 +2,7 @@
 // settings.md, captions.md, alt.txt, and with --png the figure.png and figure.svg from the embed route) plus one
 // figures.csv for the whole set. the status is assessed exactly as the coverage builder does (@oceanmetrics/status), and the
 // bundle's text and data come from src/report/sanctuarywatch.ts, which the viewer's Export uses too.
-//   node --experimental-strip-types scripts/sanctuarywatch_bundle.ts --place NMS:CINMS [--catalog catalog]
+//   node --experimental-strip-types scripts/sanctuarywatch_bundle.ts --place ONMS:CINMS [--catalog catalog]
 //     [--out <catalog>/sanctuarywatch] [--viewer https://oceanmetrics.io/indicators/] [--png]
 // --png opens <viewer>embed/#card=<place>|<indicator>&fig=1 (a still card) headless (the same component the viewer draws) and saves it;
 // the daily job runs it so each figure.png keeps a stable URL under indicators/sanctuarywatch/.

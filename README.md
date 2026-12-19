@@ -8,9 +8,9 @@ compute them:
 
 | producer | indicators | places | adapter |
 |---|---|---|---|
-| [erddap-places](https://github.com/oceanmetrics/erddap-places) precomputed stats | ERDDAP grids: SST, bleaching alerts, chlorophyll, pH, O₂, nutrients, NPP, precipitation, Seascapes ... | NOAA sanctuaries and a few others (gazetteer collection `places`) | `om_indicators/adapters/erddap_places.py`: daily → month and year rows |
+| [erddap-places](https://github.com/oceanmetrics/erddap-places) precomputed stats | ERDDAP grids: SST, bleaching alerts, chlorophyll, pH, O₂, nutrients, NPP, precipitation, Seascapes ... | NOAA sanctuaries (gazetteer collection `noaa_sanctuaries`) and requested places | `om_indicators/adapters/erddap_places.py`: daily → month and year rows |
 | `oceanmetrics/places` `proto/eez_indicators` | UN SDG 14 series (14.5.1, 14.1.1, 14.6.1) | Marine Regions EEZs (`mr_eez`) | `om_indicators/adapters/sdg.py`: latest year |
-| [noaa-onms/eco-indicators](https://github.com/noaa-onms/eco-indicators) | Copernicus Marine long records (1993- physics, 1997- ocean colour and plankton types) | NOAA sanctuaries (`places`) | `om_indicators/adapters/eco_indicators.py`: monthly means → month and year rows |
+| [noaa-onms/eco-indicators](https://github.com/noaa-onms/eco-indicators) | Copernicus Marine long records (1993- physics, 1997- ocean colour and plankton types) | NOAA sanctuaries (`noaa_sanctuaries`) | `om_indicators/adapters/eco_indicators.py`: monthly means → month and year rows |
 | `om_indicators/producers/cmems_place.py` (this repo; run by a maintainer on a request; the computation is om-extract's Copernicus Marine reader, `om_extract/readers/copernicus.py`) | The same Copernicus Marine products, for one place at a time: surface-layer monthly means | Any gazetteer place whose polygon can be fetched (vector collections, the Marine Regions EEZs), e.g. the Albanian EEZ | `om_indicators/adapters/cmems_places.py`: the producer's published folder → month and year rows |
 | [obisindicators](https://github.com/marinebon/obisindicators) `obis-h3` release | OBIS records, richness, Shannon, Simpson, ES(50), Hill, Berger-Parker, density, by year, decade and EOV | Marine Regions EEZs, the high seas and the high seas by FAO major fishing area (`mr_eez`, `mr_high_seas`, `fao_high_seas`) | `om_indicators/adapters/obis.py`: exact point-in-polygon indicators |
 
@@ -32,7 +32,7 @@ schemas are `values-row` and `values-provenance` in [oceanmetrics/platform](http
 ```sql
 -- every SST value for every sanctuary, straight from the bucket (published daily)
 SELECT place_id, time, value FROM read_parquet(
-  'https://storage.oceanmetrics.io/indicators/values/indicator=erddap:dhw_5km:CRW_SST:mean/coll=places/data.parquet')
+  'https://storage.oceanmetrics.io/indicators/values/indicator=erddap:dhw_5km:CRW_SST:mean/coll=noaa_sanctuaries/data.parquet')
 WHERE time_grain = 'year' ORDER BY place_id, time;
 ```
 
@@ -94,7 +94,7 @@ build flags `--gazetteer-index <file|URL|none>` and `--layers <file|URL|none>`, 
 under `cache/gazetteer/`). A place in two values collections (e.g. a requested place also in a precomputed set) is one place; each
 cell reads the values file of its own coverage row. Each group says how many of its places are computed of the
 gazetteer's total and links to it (a group nothing is computed for also links to a request, and a group of more than 300 places lists the
-first 300 and says how to narrow it). Opens on the National Marine Sanctuaries (the `places` collection: the `NMS:*` ids; `noaa_sanctuaries` holds the ONMS section ids, another id space). An indicator with no value for
+first 300 and says how to narrow it). Opens on the National Marine Sanctuaries (the `noaa_sanctuaries` collection, ids `ONMS:<CODE>`; until 2026-12-19 they were the collection `places` with ids `NMS:<CODE>`, and a link, a rule or a catalog that still says so reads as the same places through the alias of `@oceanmetrics/catalog/report`). An indicator with no value for
 any place on display is hidden, unless none has a value (places no one has computed yet: all stay, so each empty cell can be asked for).
 A place of a **derived** gazetteer layer (the high seas by FAO area, `fao_high_seas`, which has no geometry of its own) also carries `display_id` in `coverage.parquet`: its index `source_id` (`FAO:21`), the id of the feature of the layer that draws it (`fao_major_areas`); null for any other place.
 Every row also carries `lat` and `lon`, the centre of the place's bbox in the gazetteer index (`src/coverage/centre.ts`: the index writes the bbox of a place that crosses the antimeridian with its east beyond 180, so the longitude is unwrapped before the middle is taken, then put back in -180..180; 4 decimals; null when the index has no bbox). They order places north to south and west to east ("Order" below); the places picked from the whole gazetteer get the same centre from the same function.
@@ -103,7 +103,9 @@ Every row also carries `lat` and `lon`, the centre of the place's bbox in the ga
 but the Place view's body; the Place view carries it in its hash and its links). It is the report spec's own `places` and `indicators` rules
 (`src/report/spec.ts`; `viewer/src/lib/selection.ts`), written as hash keys:
 - `pi` / `px`: the places included and excluded: `coll:<slug>` (a gazetteer collection), `set:<id>` (a place set: its groups), a place id, or `*`
-  (every computed place). Default `coll:places` (the sanctuaries), written as nothing.
+  (every computed place). Default `coll:noaa_sanctuaries` (the sanctuaries, `SANCTUARIES_RULE`), written as nothing. Every key that carries a place id or a
+  collection slug (`place`, `coll`, `cell`, `pi`, `px`, `po`, the old `colls` and `xp`) is read and written in its canonical form: `place=NMS:FKNMS` opens
+  `ONMS:FKNMS` and `pi=coll:places` is the default (`viewer/src/lib/names.ts`; on a catalog built before the cut the state is put into that catalog's own names after it loads).
 - `ii` / `ix`: the indicators included and excluded: `*` (each series' lead; the default, written as nothing), `all` (every indicator),
   `cat:<term>`, `series:<id>` (its lead), `series:<id>:*`, or an id.
 - the order: `ps pg po is ig io` (see "The order" below).
@@ -149,7 +151,7 @@ the defaults write nothing:
   (`g:places`, `g:mr_eez` for places; `g:<term id>` for indicators, e.g. `g:drivers`), which order the groups; the id entries order the items of each group by their place in
   the list (an item moves only within its group while the axis is grouped). An id the selection does not hold is ignored; an item or group that is not listed follows the listed ones,
   in A-Z, so a new indicator or place appears without breaking a custom order. A move writes the shortest list that gives the order (entries that change nothing are dropped:
-  moving one place writes one or two ids, `ps=custom&po=NMS:CINMS`). Choosing another sort key keeps the list in the session, but the URL carries it only for `custom`.
+  moving one place writes one or two ids, `ps=custom&po=ONMS:CINMS`). Choosing another sort key keeps the list in the session, but the URL carries it only for `custom`.
   The default order leaves `order` out of `report.json`, so the ids of reports made before it hold.
 
 To move a header: **drag** a place, indicator or group header (row or column, whichever orientation) onto another header of its group (a bar shows the side it would land on;
@@ -290,6 +292,11 @@ back to the Place view; `?theme=` and `?brand=` work as in the app, and `main.em
   `.atom` keyless). Backfilled on 2026-10-23 over the 16 version pairs since 10-20: 16,871 `new` on 10-20 (15,764 the
   first full build), 1 `status` on 10-21 (NMS:PMNM's CRW SST, a first status: above its own record), 1 `new` on 10-22,
   868 `new` on 10-23 (OBIS `place_exact` for the 18 sanctuaries; 2,664 coverage rows).
+  **A renamed place is one place** (the sanctuaries, 2026-12-19: `places` / `NMS:<CODE>` became `noaa_sanctuaries` / `ONMS:<CODE>`): the two tables are
+  compared cell by cell through `canonicalPlaceId` / `canonicalColl` (`inLaterNames`), so a rename alone writes no row and a real change across it writes one, under
+  the later table's names; a day's re-run does not repeat a row published under the old names (`mergeRenamed`); and the feeds file the last 30 days' rows under the
+  names the catalog holds now (`inFeedNames`), so `feeds/place=ONMS:<CODE>.xml` and `feeds/coll=noaa_sanctuaries.xml` carry the history and
+  `feeds/place=NMS:<CODE>.xml` and `feeds/coll=places.xml` are no longer written (an entry keeps the id and link it was first published with).
 - **Viewer:** `.github/workflows/pages.yml` tests, builds (`VITE_BASE=/indicators/`) and checks the size budget on
   every push touching the viewer, then deploys to https://oceanmetrics.io/indicators/.
 
@@ -449,7 +456,7 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
 - **Globe and full screen** (the buttons on the map frame, `MapFrameControls.svelte`; rules in `frame.ts`): Flat / Globe sets MapLibre's `globe` projection (`proj=globe` in the hash, honoured by the embed too); every layer kind draws on it: the gazetteer PMTiles, the derived FAO layer, the Marine Regions WMS tiles and the hollow circles. A `--map-sea` colour (the themes) fills what the basemap tiles do not cover (the Arctic cap). **Full screen** uses the Fullscreen API on the wrapper that holds the map, its credit line and the side column (legend, selected place), not MapLibre's control, which takes the canvas alone: the side column floats over the map on the raised `--overlay-*` surface (under the map on a phone). Where the element API is missing (iPhone Safari), the wrapper is expanded to a fixed full-viewport box instead. The button says what it does (Full screen / Exit full screen); Esc and the button leave, and focus stays on the button.
 - **Place sets** (`config/place_sets.yml`, the manifest's `place_sets`; `viewer/src/lib/sets.ts`): a named list of place groups offered as one choice above the groups, with a line of what it combines, in the place picker (a tick: the rule `set:<id>`) and in a link as `pi=set:political` (the old `coll=set:political` on the Map and `colls=set:political` in the Matrix read as the same). `political` is **Ocean by jurisdiction**: the EEZs (`mr_eez`) and the high seas by FAO major fishing area (`fao_high_seas`), which together cover the ocean. A record on a shared boundary counts in each place, so place totals are never summed. An `ecological` set (MEOW and PPOW) waits on UNEP-WCMC's permission and has no data here. The Map draws a set by layering its groups, the vector and derived groups first and the reference (WMS) groups on top (`viewer/src/lib/map/parts.ts`), with one legend, one table and one colour scale across all their places; a click answers from the top group down, so an EEZ over a high-seas piece is the EEZ, and open sea is the piece.
 - **Derived groups:** a gazetteer layer with `kind: "derived"` (layers.json `display: {via, id_from}`) is drawn as the features of its `via` layer (`fao_major_areas`, PMTiles) whose `place_id` is a place's `display_id`; only those features are drawn, each coloured by the value of its place, and a click selects the place, not the FAO area. An FAO polygon covers its EEZs too: it is drawn under the EEZ WMS, and under a set the WMS fills every EEZ opaque (the places with no class in the no-data tint), so only each area's high-seas part shows. We host no geometry of the Marine Regions layers; the FAO major areas are the gazetteer's own PMTiles.
-- **Geometry** is the group's gazetteer collection: vector collections (`places`, `noaa_nerrs`) from the gazetteer's PMTiles, reference
+- **Geometry** is the group's gazetteer collection: vector collections (`noaa_sanctuaries`, `noaa_nerrs`) from the gazetteer's PMTiles, reference
   collections (`mr_eez`) by Marine Regions' own WMS (one request per tile, an SLD plus `ENV`; no Marine Regions geometry is hosted by
   us). Values are read from every values file of the indicator that holds places of the group.
 - **Members that are not computed** are drawn as faint outlines (`--map-member`) in a vector group (the other 29 reserves beside Wells),
@@ -536,10 +543,10 @@ Anyone with a GitHub account can ask for an indicator the catalog does not hold 
    true is the dispatch's `OM_STATS_PUBLISH=publish` (upload, requested-items list, catalog rebuild); false is a dry run
    whatever the repository variable says; publishing still needs the gate's PASS. `reference_version` (an S3 version id of
    the published file) tests the gate against that older file instead, and such a run never publishes. For example,
-   the sanctuary NMS:CINMS, sea surface temperature, published:
+   the sanctuary ONMS:CINMS, sea surface temperature, published:
 
    ```sh
-   gh workflow run requests.yml -R oceanmetrics/indicators -f place=NMS:CINMS -f coll=places -f dataset=dhw_5km -f variable=CRW_SST -f publish=true
+   gh workflow run requests.yml -R oceanmetrics/indicators -f place=ONMS:CINMS -f coll=noaa_sanctuaries -f dataset=dhw_5km -f variable=CRW_SST -f publish=true
    ```
 
 Requesters are answered on the issue only; no email is sent.

@@ -75,7 +75,7 @@ jobs:
         run: |
           export PATH=/opt/homebrew/bin:$PATH
           CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-            node --experimental-strip-types scripts/sanctuarywatch_bundle.ts --place NMS:CINMS --catalog catalog --png
+            node --experimental-strip-types scripts/sanctuarywatch_bundle.ts --place ONMS:CINMS --catalog catalog --png
       - name: publish
         if: github.event_name == 'schedule' || inputs.publish
         run: scripts/publish_catalog.sh catalog

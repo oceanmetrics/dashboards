@@ -14,7 +14,7 @@ Range requests served).
 
 ```sql
 SELECT place_id, time, value
-FROM read_parquet('https://storage.oceanmetrics.io/indicators/values/indicator=erddap:dhw_5km:CRW_SST:mean/coll=places/data.parquet')
+FROM read_parquet('https://storage.oceanmetrics.io/indicators/values/indicator=erddap:dhw_5km:CRW_SST:mean/coll=noaa_sanctuaries/data.parquet')
 WHERE time_grain = 'year' ORDER BY place_id, time;
 ```
 
@@ -23,8 +23,10 @@ WHERE time_grain = 'year' ORDER BY place_id, time;
   sentence feeds and mails use; `changes/latest.json`: when the catalog was last checked, the last day with a change and
   the last 30 change files. Schemas `changes-row` and `changes-latest` in `@oceanmetrics/catalog`.
 - `feeds/`: Atom feeds of the changes: `all.xml`, `coll=<collection>.xml`, `set=<place set>.xml` and
-  `place=<place id>.xml` (e.g. `feeds/place=NMS:CINMS.xml`), listed in `feeds/index.json`. Statuses are relative to each
-  place's own record, never better or worse.
+  `place=<place id>.xml` (e.g. `feeds/place=ONMS:CINMS.xml`), listed in `feeds/index.json`. Statuses are relative to each
+  place's own record, never better or worse. The National Marine Sanctuaries are the collection `noaa_sanctuaries` with ids
+  `ONMS:<CODE>` since 2026-12-19 (`places` and `NMS:<CODE>` before): a file or a feed under the old names is no longer
+  written.
 - `producers/cmems/`: the Copernicus Marine place producer's own output (`index.json`, and `<dataset>/<variable>/<place>/`
   with `data.parquet` and `provenance.json`), for the places a maintainer accepted from a request. It is not the catalog: the
   daily build reads it into `values/`, and the catalog sync never deletes it.
