@@ -177,7 +177,9 @@ def run(out: Path, release: str | None = None, cache: Path = Path("cache/obis"),
                  "end_datetime": snapshot, "checksum": "sha256:" + rel_sha, "item": None, "role": "manifest"}
   index_path = Path(index) if index else f.cached(GAZETTEER_INDEX, "places_index", None)
 
-  summary: dict = {"files": [], "release": rel, "obis_snapshot": snapshot, "worms_version": rj.get("worms_version")}
+  summary: dict = {"files": [], "retired": [], "release": rel, "obis_snapshot": snapshot,
+                   "worms_version": rj.get("worms_version")}
+  resolved = 0
   for coll, info in sorted(layer["collections"].items()):
     srcs, tables = [src_release], {}
     for name in ("years", "indicators"):
@@ -186,7 +188,17 @@ def run(out: Path, release: str | None = None, cache: Path = Path("cache/obis"),
       tables[name] = pq.read_table(path).to_pylist()
       srcs.append({"href": url, "title": f"obis-h3 {rel} place_exact {coll} {name}", "updated": None,
                    "end_datetime": snapshot, "checksum": "sha256:" + sha, "item": None, "role": "data"})
-    ep.resolve_places(index_path, {r["place_id"] for r in tables["years"]}, coll)
+    # a release is cut once and the gazetteer moves on: a place the gazetteer no longer lists in this collection (the 47
+    # unit rows of noaa_sanctuaries before its 2.0.0, 2026-12-19) is retired, its rows skipped and named in the summary,
+    # as the stats adapter does; a place listed more than once still raises
+    ids = {r["place_id"] for name in tables for r in tables[name]}
+    retired = ep.resolve_places(index_path, ids, coll, retire=True)
+    resolved += len(ids - retired)
+    if retired:
+      summary["retired"] += sorted(f"{coll}/{pid}" for pid in retired)
+      tables = {name: [r for r in rows if r["place_id"] not in retired] for name, rows in tables.items()}
+    if not tables["years"] and not tables["indicators"]:
+      continue
     by_ind = place_rows(tables["years"], tables["indicators"], coll, int(snapshot[:4]))
     prov = {"producer": {**PRODUCER, "version": rel}, "sources": srcs,
             "source_version": f"OBIS snapshot {snapshot}, WoRMS {rj.get('worms_version')}, obis-h3 {rel}",
@@ -200,4 +212,8 @@ def run(out: Path, release: str | None = None, cache: Path = Path("cache/obis"),
       path = contract.write_values(rows, out, prov)
       summary["files"].append({"indicator": ind, "coll": coll, "path": str(path), "rows": len(rows),
                                "places": len({r["place_id"] for r in rows})})
+  # nothing resolved at all is a broken index or a wrong release, never a retirement
+  if not resolved:
+    raise ValueError(f"no place of release {rel} is in the gazetteer index {index_path}: nothing written "
+                     f"({len(summary['retired'])} place(s) not found)")
   return summary

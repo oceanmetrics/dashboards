@@ -212,11 +212,45 @@ def test_run_refuses_a_release_json_of_another_release(tmp_path):
     run(tmp_path, make_release(tmp_path, release_in_file="v1"), release=REL)
 
 
-def test_run_refuses_places_the_gazetteer_does_not_have_in_that_collection(tmp_path):
+def test_regression_a_place_the_gazetteer_no_longer_lists_is_skipped_and_named(tmp_path):
+  # 2026-12-19: noaa_sanctuaries 2.0.0 replaces its 47 unit ids; the frozen release still holds them
   root = make_release(tmp_path)
-  pq.write_table(pa.table({"place_id": ["MRGID:1", "MRGID:2", "MRGID:9"], "collection": ["mr_eez", "mr_eez", "mr_eez"]}),
-                 tmp_path / "places_index.parquet")                                  # MRGID:9 is not in mr_high_seas
-  with pytest.raises(ValueError, match=r"place_id 'MRGID:9' resolves to 0 rows with collection 'mr_high_seas'"):
+  pq.write_table(pa.table({"place_id": ["MRGID:1", "MRGID:9"], "collection": ["mr_eez", "mr_high_seas"]}),
+                 tmp_path / "places_index.parquet")                                  # MRGID:2 left mr_eez
+  s = run(tmp_path, root, release=REL)
+  assert s["retired"] == ["mr_eez/MRGID:2"]
+  files = {(f["indicator"], f["coll"]): f for f in s["files"]}
+  assert (files[("obis:records", "mr_eez")]["rows"], files[("obis:records", "mr_eez")]["places"]) == (2, 1)
+  t, _ = c.read_values(c.values_path(tmp_path / "out", "obis:records", "mr_eez"))
+  assert {r["place_id"] for r in t.to_pylist()} == {"MRGID:1"}
+
+
+def test_a_collection_with_no_place_left_writes_no_file(tmp_path):
+  root = make_release(tmp_path)
+  pq.write_table(pa.table({"place_id": ["MRGID:1", "MRGID:2"], "collection": ["mr_eez", "mr_eez"]}),
+                 tmp_path / "places_index.parquet")                                  # mr_high_seas has no place left
+  s = run(tmp_path, root, release=REL)
+  assert s["retired"] == ["mr_high_seas/MRGID:9"]
+  assert {f["coll"] for f in s["files"]} == {"mr_eez"}
+  assert not c.values_path(tmp_path / "out", "obis:records", "mr_high_seas").exists()
+
+
+def test_nothing_retired_is_an_empty_list(tmp_path):
+  assert run(tmp_path, make_release(tmp_path), release=REL)["retired"] == []
+
+
+def test_run_refuses_an_index_that_holds_no_place_of_the_release(tmp_path):
+  root = make_release(tmp_path)
+  pq.write_table(pa.table({"place_id": ["MRGID:77"], "collection": ["mr_eez"]}), tmp_path / "places_index.parquet")
+  with pytest.raises(ValueError, match=r"no place of release v20261012 is in the gazetteer index .* \(3 place\(s\) not found\)"):
+    run(tmp_path, root, release=REL)
+
+
+def test_run_refuses_a_place_listed_twice_in_its_collection(tmp_path):
+  root = make_release(tmp_path)
+  pq.write_table(pa.table({"place_id": ["MRGID:1", "MRGID:1", "MRGID:2", "MRGID:9"],
+                           "collection": ["mr_eez", "mr_eez", "mr_eez", "mr_high_seas"]}), tmp_path / "places_index.parquet")
+  with pytest.raises(ValueError, match=r"place_id 'MRGID:1' resolves to 2 rows with collection 'mr_eez'"):
     run(tmp_path, root, release=REL)
 
 
