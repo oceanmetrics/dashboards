@@ -9,7 +9,9 @@
 #                                      engine's: `om-extract compare --allow-newer` (the criterion of 2026-10-23 on the
 #                                      published window, the engine's newer days allowed; no published file is the
 #                                      first publish). prints one `<unit> verdict: ...` line, writes OUT/compare/
-#                                      (compare.txt, compare.json, verdict.txt, reference.txt); exit 0 PASS, 1 FAIL
+#                                      (compare.txt, compare.json, verdict.txt, reference.txt); exit 0 PASS, 1 FAIL.
+#                                      a unit of config/mask_changes_2026-12.tsv may differ by its reviewed change of the
+#                                      mask, once (below)
 #   stats_unit.sh publish OUT          om-publish.sh the unit's three files (parquet, provenance, item) to both stores
 #   stats_unit.sh daily UNITS.tsv ROOT every unit of the TSV (place, coll, dataset, variable, cadence) due today: checked,
 #                                      computed (up to OM_TRIES tries, OM_RETRY_WAIT s apart: a PacIOOS outage), gated,
@@ -31,6 +33,12 @@
 # OM_CADENCE (daily: `due`, the default, runs the units due on the day; `all` every unit), OM_TODAY (daily: the UTC date
 # the cadence is read against, yyyy-mm-dd; default today).
 #
+# the accept list, config/mask_changes_2026-12.tsv: the 91 units whose mask gains cells from om-extract 0.6.8 on. the gate
+# passes it to the engine (`compare --accept-mask`) when the engine has that option (0.6.9), with the published file's
+# provenance beside the published file; an older engine is called as before. so the switch is the om-extract `rev` in
+# pyproject.toml (then `uv lock`): moving it to 0.6.9 or later brings the new mask and the list together. the rule itself
+# is the engine's (`parity.mask_change()`), never here.
+#
 # a unit is never published in part: OUT is emptied before each compute, a failed compute leaves nothing to publish, and
 # publish refuses unless OUT holds exactly the unit's parquet, provenance and item and the gate wrote PASS for them.
 set -euo pipefail
@@ -38,6 +46,7 @@ set -euo pipefail
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 HOST="${OM_STORAGE_HOST:-https://storage.oceanmetrics.io}"
 BUCKET=oceanmetrics.io-public
+ACCEPT_MASK="$(dirname "$SELF")/../config/mask_changes_2026-12.tsv"
 
 need() { for v in "$@"; do [ -n "${!v:-}" ] || { echo "error: $v is not set" >&2; exit 2; }; done; }
 key() { echo "gazetteer/stats/$REQ_DATASET/$REQ_VARIABLE/$REQ_PLACE.parquet"; }
@@ -59,13 +68,14 @@ compute() {
 }
 
 gate() {
-  local out=$1 eng ref url code rc src args line
+  local out=$1 eng ref url code rc src args line help
+  local -a accept=()
   need REQ_PLACE REQ_DATASET REQ_VARIABLE
   eng="$out/gazetteer/stats/$REQ_DATASET/$REQ_VARIABLE/$REQ_PLACE.parquet"
   mkdir -p "$out/compare"
   rm -f "$out/compare/verdict.txt"
   ref="$out/compare/published.parquet"
-  rm -f "$ref"
+  rm -f "$ref" "$out/compare/published.provenance.json"
   fail() { line="$(tag) verdict: FAIL -> $1"; echo "$line" | tee "$out/compare/verdict.txt"; exit 1; }
   [ -s "$eng" ] || fail "the engine wrote no stats file ($eng): not published"
   if [ -n "${REF_VERSION:-}" ]; then
@@ -86,11 +96,19 @@ gate() {
       *) fail "the published file could not be read (HTTP $code, $url): not published" ;;
     esac
   fi
+  # the accept list, for an engine that reads it: the mask of the published file is in its provenance. without one (an
+  # outage) the engine accepts nothing, and a test reference, whose provenance is another version's, never gets the list
+  help=$(uv run om-extract compare --help 2> /dev/null || true)
+  if [ -s "$ref" ] && [ -z "${REF_VERSION:-}" ] && [[ "$help" == *--accept-mask* ]]; then
+    curl -sS -f -L --retry 3 --retry-delay 20 -o "$out/compare/published.provenance.json" "${url%.parquet}.provenance.json" \
+      || rm -f "$out/compare/published.provenance.json"
+    accept=(--accept-mask "$ACCEPT_MASK")
+  fi
   echo "reference: $src" > "$out/compare/reference.txt"
   echo "$(tag): engine $eng ($(wc -c < "$eng" | tr -d ' ') B) against $src"
   rc=0
-  uv run om-extract compare "$eng" "${args[@]}" --allow-newer --json "$out/compare/compare.json" \
-    > "$out/compare/compare.txt" 2>&1 || rc=$?
+  uv run om-extract compare "$eng" "${args[@]}" --allow-newer "${accept[@]+"${accept[@]}"}" \
+    --json "$out/compare/compare.json" > "$out/compare/compare.txt" 2>&1 || rc=$?
   cat "$out/compare/compare.txt"
   # the verdict and its reasons as one line
   line="$(tag) $(sed -n '/^verdict:/,$p' "$out/compare/compare.txt" | sed 's/^ *//' |

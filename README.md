@@ -562,6 +562,17 @@ Anyone with a GitHub account can ask for a metric the catalog does not hold yet 
      requested-items list, the catalog is rebuilt and published, and the bot comments the Place view link and closes
      the issue. A FAIL stops the run: nothing is uploaded.
 
+   **The mask fix of om-extract 0.6.8, and its switch.** From 0.6.8 the engine weighs the cells an outline only clips,
+   which it used to leave out. 91 of the 346 parity units gain cells, so their statistics change on every date and the
+   gate would refuse them. `config/mask_changes_2026-12.tsv` lists the 91, each with its cells and weight sum before and
+   after, and `stats_unit.sh gate` hands the list to `om-extract compare --accept-mask`: a listed unit passes when its file
+   differs from the published one by that change and nothing else (the same dates, only the listed cells and weight
+   gained, the published cells still there; the rule and its tests are in oceanmetrics/extract, README "The accept list").
+   The verdict says so: `PASS -> the mask change accepted by the list (230 -> 233 cells, ...)`. A line works once, and a unit
+   that is not listed is gated as ever. **The switch is the om-extract `rev` in `pyproject.toml`** (and `uv lock`): an
+   engine without the option (to 0.6.8) is called exactly as before; 0.6.9 or later brings the new mask and the list
+   together, and each listed unit is replaced the next time it is due. When all are, the list does nothing and can go.
+
    **Daily.** At 09:30 UTC the `daily` job runs the parity units of `scripts/parity_units.tsv` that are due that day by
    their `cadence` column: `daily` (the 18 sanctuaries × `dhw_5km` CRW_SST and CRW_BAA), `monthly` on the 1st (the
    sanctuaries series taken from erddap-places in build week 6, whose upstreams are monthly and frozen) and `weekly` on

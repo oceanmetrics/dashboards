@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,7 +41,7 @@ if [ "$1" = om-extract ] && [ "$2" = run ]; then
   if [ -n "${{FAKE_FAIL:-}}" ] && echo "$REQ_PLACE" | grep -Eq "$FAKE_FAIL"; then echo "HTTP 503 from PacIOOS" >&2; exit 1; fi
   while [ $# -gt 0 ]; do [ "$1" = --stats-dir ] && sd=$2; shift; done
   d="$sd/$REQ_DATASET/$REQ_VARIABLE"; mkdir -p "$d" "$sd/items"
-  cp "$FAKE_ENGINE" "$d/$REQ_PLACE.parquet"; echo '{{}}' > "$d/$REQ_PLACE.provenance.json"
+  cp "$FAKE_ENGINE" "$d/$REQ_PLACE.parquet"; echo "$FAKE_PROV" > "$d/$REQ_PLACE.provenance.json"
   echo '{{}}' > "$sd/items/x.json"
   exit 0
 fi
@@ -51,15 +52,30 @@ if [ "$1" = om-extract ] && [ "$2" = stats-collection ]; then
   mkdir -p "$o"; echo '{{}}' > "$o/collection.json"; echo png > "$o/stats.thumb.png"
   exit 0
 fi
+if [ "$1" = om-extract ] && [ "$2" = compare ] && [ -n "${{FAKE_COMPARE:-}}" ]; then
+  # an engine `old` (no --accept-mask: the call is logged and the installed one compares) or `new` (it passes a unit that
+  # is in the list it is given, when the published provenance is beside the published file), whatever is installed
+  if [ "$3" = --help ]; then
+    echo "  --allow-newer"; [ "$FAKE_COMPARE" = new ] && echo "  --accept-mask LIST"; exit 0
+  fi
+  echo "$*" >> "$FAKE_LOG.compare"
+  if [ "$FAKE_COMPARE" = new ]; then
+    prov="${{4%.parquet}}.provenance.json"
+    while [ $# -gt 0 ]; do [ "$1" = --accept-mask ] && list=$2; shift; done
+    if [ -s "$prov" ] && grep -q "^$REQ_DATASET	$REQ_VARIABLE	$REQ_PLACE	" "$list"; then echo "verdict: PASS -> listed"; exit 0; fi
+    echo "verdict: FAIL -> differs"; echo "  n not exact"; exit 1
+  fi
+fi
 if [ "$1" = om-extract ]; then shift; exec {sys.executable} -c 'import sys; from om_extract.cli import main; sys.exit(main(sys.argv[1:]))' "$@"; fi
 if [ "$1" = python ]; then shift; exec {sys.executable} "$@"; fi
 exit 9
 """
 
 FAKE_CURL = """#!/bin/sh
-# fake curl: -o FILE gets $FAKE_REF when $FAKE_CODE is 200; -w prints the code
-while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; esac; shift; done
-echo "$FAKE_CODE" >> "$FAKE_LOG.curl"
+# fake curl: -o FILE gets $FAKE_REF when $FAKE_CODE is 200; -w prints the code; a provenance is $FAKE_REF_PROV, or a 404
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; esac; url=$1; shift; done
+echo "$url" >> "$FAKE_LOG.curl"
+case "$url" in *.provenance.json) [ -n "$FAKE_REF_PROV" ] && echo "$FAKE_REF_PROV" > "$out" && exit 0; exit 22 ;; esac
 [ "$FAKE_CODE" = 200 ] && cp "$FAKE_REF" "$out"
 [ "$FAKE_CODE" = 200 ] || echo 'not found' > "$out"
 printf '%s' "$FAKE_CODE"
@@ -80,6 +96,7 @@ def setup(tmp_path, engine, ref=None, code=200, fail=""):
     pq.write_table(ref, tmp_path / "ref.parquet")
   return {**os.environ, "PATH": f"{b}:{os.environ['PATH']}", "FAKE_ENGINE": str(tmp_path / "engine.parquet"),
           "FAKE_REF": str(tmp_path / "ref.parquet"), "FAKE_CODE": str(code), "FAKE_FAIL": fail,
+          "FAKE_PROV": "{}", "FAKE_REF_PROV": "",
           "FAKE_LOG": str(tmp_path / "log"), "OM_PUBLISH": str(b / "om-publish"), "OM_RETRY_WAIT": "0",
           "REQ_PLACE": "ONMS:CINMS", "REQ_COLL": "noaa_sanctuaries", "REQ_DATASET": "dhw_5km", "REQ_VARIABLE": "CRW_SST"}
 
@@ -167,6 +184,108 @@ def test_publish_refuses_anything_but_one_whole_unit(tmp_path):
   (out / "gazetteer/stats/items/x.json").unlink()
   p = sh(env, "publish", str(out))
   assert p.returncode == 1 and "not one whole unit" in p.stderr and published(tmp_path) == []
+
+
+# ---- the accept list of the mask fix (om-extract 0.6.8): used when the engine has --accept-mask, the pin is the switch ----
+
+MASK_LIST = ROOT / "config" / "mask_changes_2026-12.tsv"
+HOST = "https://storage.oceanmetrics.io/gazetteer/stats/dhw_5km/CRW_SST"
+
+
+def mask_lines():
+  rows = [l.split("\t") for l in MASK_LIST.read_text().splitlines() if l and not l.startswith("#")]
+  return rows[0], rows[1:]
+
+
+def log(tmp_path, name):
+  f = tmp_path / f"log.{name}"
+  return f.read_text().splitlines() if f.exists() else []
+
+
+def test_an_engine_without_accept_mask_is_called_exactly_as_before(tmp_path):
+  # ONMS:FGBNMS is listed, and is refused all the same: an older pin behaves as it did
+  env = {**setup(tmp_path, stats(bump=1e-3), stats()), "FAKE_COMPARE": "old", "REQ_PLACE": "ONMS:FGBNMS"}
+  g, p, line = unit(tmp_path, env)
+  out = tmp_path / "out"
+  assert log(tmp_path, "compare") == [
+    f"om-extract compare {out}/gazetteer/stats/dhw_5km/CRW_SST/ONMS:FGBNMS.parquet {out}/compare/published.parquet "
+    f"--allow-newer --json {out}/compare/compare.json"]
+  assert log(tmp_path, "curl") == [f"{HOST}/ONMS:FGBNMS.parquet"]
+  assert g.returncode == 1 and "verdict: FAIL -> differs" in line and published(tmp_path) == []
+
+
+def test_an_engine_with_accept_mask_gets_the_list_and_the_published_provenance_and_a_listed_unit_is_published(tmp_path):
+  env = {**setup(tmp_path, stats(bump=1e-3), stats()), "FAKE_COMPARE": "new", "REQ_PLACE": "ONMS:FGBNMS",
+         "FAKE_REF_PROV": '{"mask_cells": 49}'}
+  g, p, line = unit(tmp_path, env)
+  assert f"--allow-newer --accept-mask {SCRIPT.parent}/../config/mask_changes_2026-12.tsv --json" in log(tmp_path, "compare")[0]
+  assert log(tmp_path, "curl") == [f"{HOST}/ONMS:FGBNMS.parquet", f"{HOST}/ONMS:FGBNMS.provenance.json"]
+  assert json.loads((tmp_path / "out/compare/published.provenance.json").read_text()) == {"mask_cells": 49}
+  assert g.returncode == 0 and line == "dhw_5km/CRW_SST/ONMS:FGBNMS verdict: PASS -> listed"
+  assert p.returncode == 0 and len(published(tmp_path)) == 1
+
+
+def test_an_unlisted_unit_is_refused_with_the_list(tmp_path):
+  env = {**setup(tmp_path, stats(bump=1e-3), stats()), "FAKE_COMPARE": "new", "FAKE_REF_PROV": '{"mask_cells": 215}'}
+  g, p, line = unit(tmp_path, env)                                    # ONMS:CINMS gains no cell
+  assert g.returncode == 1 and line == "dhw_5km/CRW_SST/ONMS:CINMS verdict: FAIL -> differs: n not exact"
+  assert published(tmp_path) == []
+
+
+def test_a_listed_unit_without_a_published_provenance_is_refused(tmp_path):
+  env = {**setup(tmp_path, stats(bump=1e-3), stats()), "FAKE_COMPARE": "new", "REQ_PLACE": "ONMS:FGBNMS"}
+  g, p, line = unit(tmp_path, env)
+  assert g.returncode == 1 and not (tmp_path / "out/compare/published.provenance.json").exists() and published(tmp_path) == []
+
+
+def test_a_first_publish_gets_no_list(tmp_path):
+  env = {**setup(tmp_path, stats(), None, code=404), "FAKE_COMPARE": "new", "REQ_PLACE": "ONMS:FGBNMS"}
+  unit(tmp_path, env)
+  assert "--first-publish --allow-newer --json" in log(tmp_path, "compare")[0] and len(log(tmp_path, "curl")) == 1
+
+
+@pytest.mark.skipif("--accept-mask" not in subprocess.run(
+  [sys.executable, "-m", "om_extract.cli", "compare", "--help"], capture_output=True, text=True).stdout,
+  reason="the pinned om-extract has no --accept-mask (before 0.6.9)")
+def test_with_the_pinned_engine_the_listed_change_passes_once_and_any_other_change_is_refused(tmp_path):
+  # dhw_5km at the Flower Garden Banks: 49 cells of weight 13.45 before the fix, 66 of 15.24 after it, data in every cell
+  def sst(n, w, mean):
+    k = len(D)
+    return pa.table({"date": pa.array(D, pa.date32()), "n": pa.array([n] * k, pa.int64()),
+                     "mean": pa.array([mean] * k, pa.float64()), "min": pa.array([23.0] * k, pa.float64()),
+                     "max": pa.array([25.0] * k, pa.float64()), "weight_sum": pa.array([w] * k, pa.float64()),
+                     "place_id": ["ONMS:FGBNMS"] * k, "dataset_id": ["dhw_5km"] * k, "variable": ["CRW_SST"] * k})
+  old, new = sst(49, 13.449806722970292, 24.1), sst(66, 15.238255134007744, 24.0)
+  def run(name, engine, ref, cells_new, cells_old):
+    d = tmp_path / name
+    d.mkdir()
+    env = {**setup(d, engine, ref), "REQ_PLACE": "ONMS:FGBNMS", "FAKE_PROV": json.dumps({"mask_cells": cells_new}),
+           "FAKE_REF_PROV": json.dumps({"mask_cells": cells_old})}
+    return unit(d, env)[2].removeprefix("dhw_5km/CRW_SST/ONMS:FGBNMS verdict: "), len(published(d))
+  assert run("listed", new, old, 66, 49) == (
+    "PASS -> the mask change accepted by the list (49 -> 66 cells, weight 13.4498 -> 15.2383)", 1)
+  assert run("again", new, new, 66, 66) == ("PASS -> exact", 1)
+  line, n = run("other", sst(66, 15.238255134007744, 23.9), new, 66, 66)
+  assert n == 0 and line.startswith("FAIL -> differs: mean: max rel") and "the published file's provenance says 66" in line
+
+
+def test_the_list_has_the_91_changed_units_of_the_parity_units_each_with_the_mask_of_its_place_and_dataset():
+  head, rows = mask_lines()
+  assert head == ["dataset", "variable", "place", "cells_old", "cells_new", "weight_sum_old", "weight_sum_new"]
+  _, units = unit_rows()
+  listed = [(r[2], r[0], r[1]) for r in rows]
+  cadence = {(u[0], u[2], u[3]): u[4] for u in units}
+  assert len(rows) == 91 and len(set(listed)) == 91 and set(listed) <= set(cadence)
+  by = [cadence[u] for u in listed]
+  assert (by.count("daily"), by.count("weekly"), by.count("monthly")) == (10, 2, 79)
+  assert {p.removeprefix("ONMS:") for p, _, _ in listed} == {"CHNMS", "FGBNMS", "FKNMS", "GFNMS", "HIHWNMS", "MBNMS", "NMSAS", "PMNM"}
+  mask = {}
+  for ds, _, place, *m in rows:
+    assert mask.setdefault((ds, place), m) == m                        # one mask per place and dataset
+    assert 0 < int(m[0]) < int(m[1]) and 0 < float(m[2]) < float(m[3])   # cells and weight gained, never lost
+  # every variable of a listed place and dataset is listed
+  assert {u for u in cadence if (u[1], u[0]) in mask} == set(listed)
+  assert mask[("dhw_5km", "ONMS:HIHWNMS")] == ["230", "233", "122.4570307210492", "122.8655121086066"]
 
 
 # ---- the daily loop ----
