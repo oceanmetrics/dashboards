@@ -54,6 +54,15 @@ describe('figureSvg', () => {
   it('a size changes the viewBox', () => {
     expect(figureSvg(fig(), PAL, { width: 400, height: 300 })).toContain('viewBox="0 0 400 300"')
   })
+  it('a monthly series is drawn on its own grain and its window says months; year is the default', () => {
+    const pts = Array.from({ length: 30 }, (_, i) => ({ t: `${2020 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-01`, v: 10 + (i % 4) }))
+    const a = assess(pts, 'iea-sd', { grain: 'month', recent: 6, minPeriods: 10 }, { title: 'Chl', place: 'P', unit: 'mg', decimals: 1 })
+    const m = figureSvg({ points: pts, result: a.result, method: 'iea-sd', title: 'Chl', unit: 'mg', alt: a.alt, recent: 6, grain: 'month' }, PAL)
+    const g = lineChart({ width: 760, height: 420, series: completeGrid(pts, 'month'), grain: 'month', overlay: overlayOf(a.result) })
+    expect(m).toContain(`<path d="${g.d}"`)
+    expect(m).toContain('last 6 months')
+    expect(figureSvg({ ...fig(), grain: 'year' }, PAL)).toBe(svg)
+  })
 })
 
 describe('the palette tokens', () => {

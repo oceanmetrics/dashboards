@@ -26,6 +26,10 @@ export function producerCredits(m: Pick<Manifest, 'indicators'>): Credit[] {
   return [...by.values()]
 }
 
+/** the organisations that produce or license an indicator's dataset, each once (the embed's credit and the report export's provider) */
+export const providerNames = (ind: Pick<Indicator, 'dataset'>): string[] =>
+  [...new Set(ind.dataset.providers.filter(p => p.roles.some(r => r === 'producer' || r === 'licensor')).map(p => p.name))]
+
 /** the dataset's source link: its landing page, else the producer STAC */
 export const datasetLink = (ind: Indicator) => ind.dataset.via ?? ind.dataset.stac ?? ind.producer.url ?? null
 
