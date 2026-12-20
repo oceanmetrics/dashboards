@@ -36,7 +36,8 @@ jobs:
       # analytics only when the repository variable VITE_GA_ID is set (a GA4 id; the bar loads it, README "Analytics")
       - run: npm run build
         env:
-          VITE_BASE: /indicators/
+          # the project site is served at /<repository name>/, so a rename of the repository needs only a new run
+          VITE_BASE: /${{ github.event.repository.name }}/
           VITE_GA_ID: ${{ vars.VITE_GA_ID }}
       # no gtag.js script tag in any page, and the id in the bundle exactly when the variable is set
       - run: node scripts/check-ga.mjs viewer/dist --id "$VITE_GA_ID"
