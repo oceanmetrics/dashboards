@@ -122,7 +122,7 @@
 <div class="pv">
   {#if !place}
     <p class="crumb"><a class="back" href={backHref}><Icon name="ui-prev" size={16} />Back to the matrix</a></p>
-    <Notice kind="warn">No indicator is computed yet for <code>{view.place}</code> in this catalog. <a href={backHref}>Back to the matrix</a>: each empty cell of this place can be computed in erddap-places or asked for.</Notice>
+    <Notice kind="warn">No metric is computed yet for <code>{view.place}</code> in this catalog. <a href={backHref}>Back to the matrix</a>: each empty cell of this place can be computed in erddap-places or asked for.</Notice>
   {:else}
     <nav class="crumb" aria-label="Breadcrumb">
       <ol>
@@ -138,24 +138,24 @@
     <header class="top">
       <span class="mbon-label">Place · {titles(place.coll)}</span>
       <h2 class="om-h2" id="pv-title" tabindex="-1" bind:this={title}>{place.name}</h2>
-      <p class="meta om-meta"><code>{place.id}</code> <span aria-hidden="true">·</span> <a href={gazetteerPlaceHref(place.coll, place.id)} target="_blank" rel="noopener">in the gazetteer<Icon name="ui-external" size={14} /><span class="mbon-sr-only"> (opens in a new tab)</span></a> <span aria-hidden="true">·</span> <a href={watchPlaceHref(place.id, place.name)} target="_blank" rel="noopener">Watch this place<span class="mbon-sr-only"> by email (opens in a new tab)</span></a> <span aria-hidden="true">·</span> {covered.length} indicators, {withStatus} with a status relative to their own record</p>
+      <p class="meta om-meta"><code>{place.id}</code> <span aria-hidden="true">·</span> <a href={gazetteerPlaceHref(place.coll, place.id)} target="_blank" rel="noopener">in the gazetteer<Icon name="ui-external" size={14} /><span class="mbon-sr-only"> (opens in a new tab)</span></a> <span aria-hidden="true">·</span> <a href={watchPlaceHref(place.id, place.name)} target="_blank" rel="noopener">Watch this place<span class="mbon-sr-only"> by email (opens in a new tab)</span></a> <span aria-hidden="true">·</span> {covered.length} metrics, {withStatus} with a status relative to their own record</p>
     </header>
 
     <section class="controls om-controls" aria-label="Place view controls">
       <PlacePicker mode="place" idx={idxAll} universe={idxAll.places} {layers} label={placeLabel(place)} current={place.id} onchoose={choosePlace} />
-      <IndicatorPicker mode="single" label={opened ? opened.short : 'Jump to an indicator'} indicators={catalog.manifest.indicators} vocabs={catalog.manifest.vocabularies}
+      <IndicatorPicker mode="single" label={opened ? opened.short : 'Jump to a metric'} indicators={catalog.manifest.indicators} vocabs={catalog.manifest.vocabularies}
         vocab={view.vocab} onvocab={v => onpatch({ vocab: v })} chosen={chosenInd} withValues={hasHere} nPlaces={1} canShowEmpty
         hintOf={i => (hasHere.get(i.id)?.size ? '' : 'not computed yet')} onchoose={id => onpatch({ ind: id })} />
       <div class="group om-stack-s" role="group" aria-label="Status method">
         <span class="mbon-label">Status method</span>
         <div class="row om-row">
-          <Button variant="quiet" size="sm" pressed={view.method == null} onclick={() => onpatch({ method: null })}>Each indicator’s own</Button>
+          <Button variant="quiet" size="sm" pressed={view.method == null} onclick={() => onpatch({ method: null })}>Each metric’s own</Button>
           {#each METHOD_IDS as m (m)}
             <Button variant="quiet" size="sm" pressed={view.method === m} onclick={() => onpatch({ method: m })}>{m}</Button>
           {/each}
         </div>
       </div>
-      <p class="note om-note-w">{view.method ? `${METHOD_NOTES[view.method]} Applies to every continuous indicator at its status grain.` : 'Each card uses the status method the manifest names for its indicator; change one card or all of them.'}</p>
+      <p class="note om-note-w">{view.method ? `${METHOD_NOTES[view.method]} Applies to every continuous metric at its status grain.` : 'Each card uses the status method the manifest names for its metric; change one card or all of them.'}</p>
     </section>
 
     {#if opened}
@@ -174,7 +174,7 @@
           </article>
         {/if}
       </section>
-      {#if groups.length}<h3 class="mbon-label all">Other indicators for this place</h3>{/if}
+      {#if groups.length}<h3 class="mbon-label all">Other metrics for this place</h3>{/if}
     {/if}
 
     {#each groups as g (g.term.id)}
@@ -209,7 +209,7 @@
         </div>
       </section>
     {/each}
-    {#if groups.length === 0}<p class="note om-note-w">No indicator has coverage for this place.</p>{/if}
+    {#if groups.length === 0}<p class="note om-note-w">No metric has coverage for this place.</p>{/if}
   {/if}
 </div>
 

@@ -17,7 +17,7 @@ function figure(method: MethodId = 'iea-sd'): SwFigure {
     place: { id: 'ONMS:CINMS', name: 'Channel Islands' },
     points: POINTS, method, result: a.result, sentence: a.sentence, alt: a.alt, recent: 5,
     program: { title: 'NOAA Coral Reef Watch', url: 'https://coralreefwatch.noaa.gov' },
-    permalink: 'https://oceanmetrics.io/indicators/#view=report&pi=ONMS:CINMS', configHash: 'abc123def456', manifestVersion: '2026.10.20',
+    permalink: 'https://oceanmetrics.io/dashboards/#view=report&pi=ONMS:CINMS', configHash: 'abc123def456', manifestVersion: '2026.10.20',
     tab: 'Water quality',
   }
 }
@@ -82,8 +82,8 @@ describe('captions and the staging sheet', () => {
     expect(c.long).toContain('Source: NOAA Coral Reef Watch (2018). Configuration abc123def456')
   })
   it('a citation without a closing full stop gets one before the configuration', () => {
-    const f = { ...figure(), indicator: { ...figure().indicator, citation: 'Values: Ocean Metrics, https://oceanmetrics.io/indicators/' } }
-    expect(swCaptions(f).long).toContain('https://oceanmetrics.io/indicators/. Configuration abc123def456')
+    const f = { ...figure(), indicator: { ...figure().indicator, citation: 'Values: Ocean Metrics, https://oceanmetrics.io/dashboards/' } }
+    expect(swCaptions(f).long).toContain('https://oceanmetrics.io/dashboards/. Configuration abc123def456')
   })
   it('figures.csv has the staging columns, quotes what needs quoting, and leaves scene and icon empty', () => {
     const f = figure()
@@ -91,7 +91,7 @@ describe('captions and the staging sheet', () => {
     const [head, row] = csv.split('\r\n')
     expect(head).toBe(STAGING_COLUMNS.join(','))
     expect(row.startsWith(',SST · Channel Islands,,,Water quality,1,NOAA Coral Reef Watch,https://coralreefwatch.noaa.gov,')).toBe(true)
-    expect(row).toContain('"Sea surface temperature, Channel Islands (Ocean Metrics Reports)"')
+    expect(row).toContain('"Sea surface temperature, Channel Islands (Ocean Metrics Dashboards)"')
   })
   it('folder names are safe on every file system', () => {
     expect(swFolder('ONMS:CINMS', 'erddap:dhw_5km:CRW_SST:mean')).toBe('ONMS_CINMS__erddap_dhw_5km_CRW_SST_mean')

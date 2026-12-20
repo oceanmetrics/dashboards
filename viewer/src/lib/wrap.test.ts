@@ -9,7 +9,7 @@ describe('breakParts', () => {
     expect(breakParts('https://erddap.marine.usf.edu/info/index.html')).toEqual(['https://', 'erddap.', 'marine.', 'usf.', 'edu/', 'info/', 'index.', 'html'])
   })
   it('joined again it is the text, spaces included; text with no separator is one part', () => {
-    const s = 'Values: Ocean Metrics Indicators, manifest 2026.10.23, place ONMS:FKNMS, CC BY 4.0, https://oceanmetrics.io/indicators/'
+    const s = 'Values: Ocean Metrics Indicators, manifest 2026.10.23, place ONMS:FKNMS, CC BY 4.0, https://oceanmetrics.io/dashboards/'
     expect(breakParts(s).join('')).toBe(s)
     expect(breakParts('Florida')).toEqual(['Florida'])
     expect(breakParts('')).toEqual([])

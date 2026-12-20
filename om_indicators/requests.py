@@ -45,7 +45,7 @@ CATALOG = storage_url("indicators/", host=storage_host_from_env())
 # the requested-items list add-item adds to: read from the store itself (om_indicators/store.py), because the list is
 # published again with the item in it; a copy that is behind would drop the items published since
 REQUESTED_ITEMS = "store:indicators/requests/items.json"
-VIEWER = "https://oceanmetrics.io/indicators/"
+VIEWER = "https://oceanmetrics.io/dashboards/"
 # the mockup's rule for a job that may run without a maintainer (Ben, 2026-10-19)
 MAX_AUTO_VALUES = 50_000_000
 # the Copernicus Marine place producer, run by a maintainer: the grid values (buffered bbox cells × time steps) it accepts.
@@ -210,7 +210,7 @@ def classify(form: dict[str, str], manifest: dict, layers: dict, place_row: Call
   if not PLACE_RE.match(place):
     return Triage("needs-review", [f"the place {place!r} is not a gazetteer place_id (like ONMS:CINMS)"])
   if not INDICATOR_RE.match(ind_id):
-    return Triage("needs-review", [f"the indicator {ind_id!r} is not an indicator id of the manifest; a maintainer will look at the dataset you describe"])
+    return Triage("needs-review", [f"the metric {ind_id!r} is not a metric id of the manifest; a maintainer will look at the dataset you describe"])
   place, row, renamed = canonical_place(place, place_row)
   reasons += renamed
   if row is None:

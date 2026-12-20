@@ -37,7 +37,7 @@ describe('the embed hash', () => {
     expect(parseEmbedHash('#card=MRGID:8371|NMS:x')).toMatchObject({ place: 'MRGID:8371', indicator: 'NMS:x' })
   })
   it('the app home is one folder up from the embed page, without query or hash', () => {
-    expect(appHome('https://oceanmetrics.io/indicators/embed/?theme=dark#card=a|b')).toBe('https://oceanmetrics.io/indicators/')
+    expect(appHome('https://oceanmetrics.io/dashboards/embed/?theme=dark#card=a|b')).toBe('https://oceanmetrics.io/dashboards/')
     expect(appHome('http://localhost:5184/embed/')).toBe('http://localhost:5184/')
   })
 })

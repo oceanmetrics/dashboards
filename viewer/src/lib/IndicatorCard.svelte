@@ -145,7 +145,7 @@
     {/if}
     {#if model}
       {#if model.kind === 'empty'}
-        <p class="note om-note-s">This place has no values for this indicator.</p>
+        <p class="note om-note-s">This place has no values for this metric.</p>
       {:else if model.kind === 'categorical'}
         <StackChart {model} />
       {:else}
@@ -198,7 +198,7 @@
       {/if}
 
       {#if !still}
-      <div class="actions" role="group" aria-label="Downloads for this place and indicator">
+      <div class="actions" role="group" aria-label="Downloads for this place and metric">
         <Button variant="quiet" size="sm" onclick={csv}><Icon name="ui-download" size={16} />CSV</Button>
         <Button variant="quiet" size="sm" onclick={parquet}><Icon name="ui-download" size={16} />Parquet</Button>
         {#if atlasHref}<a class="maplink" href={atlasHref} target="_blank" rel="noopener noreferrer">On the map (Ocean Metrics Atlas) ↗</a>{/if}

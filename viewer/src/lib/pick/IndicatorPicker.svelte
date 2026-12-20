@@ -46,12 +46,12 @@
   const load = () => { if (!Panel) import('./IndicatorPanel.svelte').then(m => { Panel = m.default }) }
 </script>
 
-<Popover bind:this={pop} label={props.label} kicker="Indicators" icon="view-indicator" onopen={load}>
+<Popover bind:this={pop} label={props.label} kicker="Metrics" icon="view-indicator" onopen={load}>
   {#snippet children(close)}
     {#if Panel}
       <Panel {...props} {close} />
     {:else}
-      <p role="status">Loading the indicators…</p>
+      <p role="status">Loading the metrics…</p>
     {/if}
   {/snippet}
 </Popover>

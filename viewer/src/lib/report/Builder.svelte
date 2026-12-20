@@ -73,7 +73,7 @@
     <Button variant="primary" size="sm" onclick={ondone}>Done</Button>
   </div>
 
-  <p class="om-note">The places and indicators are the selection above the tabs: the Matrix, the Map and this report share it. {model.places.length} {model.places.length === 1 ? 'place' : 'places'} and {model.indicators.length} {model.indicators.length === 1 ? 'indicator' : 'indicators'} of it have values.</p>
+  <p class="om-note">The places and metrics are the selection above the tabs: the Matrix, the Map and this report share it. {model.places.length} {model.places.length === 1 ? 'place' : 'places'} and {model.indicators.length} {model.indicators.length === 1 ? 'metric' : 'metrics'} of it have values.</p>
 
   <div class="opts om-controls">
     <div class="field" role="group" aria-label="Layout">
@@ -96,7 +96,7 @@
           <Button variant="quiet" size="sm" pressed={spec.style.status === m} onclick={() => set({ style: { ...spec.style, status: m } })}>{m}</Button>
         {/each}
       </span>
-      <span class="note">{METHOD_NOTES[spec.style.status]}{spec.style.status === DEFAULT_SPEC.style.status ? ' Each indicator keeps its own method.' : ''}</span>
+      <span class="note">{METHOD_NOTES[spec.style.status]}{spec.style.status === DEFAULT_SPEC.style.status ? ' Each metric keeps its own method.' : ''}</span>
     </div>
     <label class="field num">
       <span class="mbon-label">Recent window (periods)</span>

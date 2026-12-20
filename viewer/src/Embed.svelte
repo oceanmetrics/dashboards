@@ -47,15 +47,15 @@
   const place = $derived(found?.place ?? null)
   const idx = $derived(catalog && found ? indexCoverage(found.rows) : null)
   const term = $derived(catalog && ind && want ? catalog.manifest.vocabularies[want.vocab].terms.find(t => t.id === ind.category[want!.vocab]) ?? { id: 'other', label: 'Other' } : null)
-  const missing = $derived(mapView ? '' : !want ? 'Name a card as #card=<place_id>|<indicator>, for example #card=ONMS:CINMS|erddap:dhw_5km:CRW_SST:mean.'
-    : catalog && !ind ? `No indicator ${want.indicator} in this catalog.`
+  const missing = $derived(mapView ? '' : !want ? 'Name a card as #card=<place_id>|<metric id>, for example #card=ONMS:CINMS|erddap:dhw_5km:CRW_SST:mean.'
+    : catalog && !ind ? `No metric ${want.indicator} in this catalog.`
     : catalog && !place ? `No values for ${want.place} in this catalog.`
     : '')
   // the credit: the dataset's producers and licensors, the licence, and who computed the values
   const credit = $derived.by(() => {
     if (!ind) return ''
     const names = providerNames(ind)
-    return `Data: ${names.length ? names.join(', ') : ind.producer.name}. Licence: ${licenceText(ind)}. Values: Ocean Metrics Indicators.`
+    return `Data: ${names.length ? names.join(', ') : ind.producer.name}. Licence: ${licenceText(ind)}. Values: Ocean Metrics.`
   })
   const home = $derived(want && place ? appHome(location.href) + location.search + placeHref({ ...DEFAULT_STATE, vocab: want.vocab, depth: want.depth, method: want.method }, place.id, place.coll, want.indicator) : '')
 
@@ -67,7 +67,7 @@
   }
 
   onMount(async () => {
-    document.title = pageTitle(brand, mapView ? 'Map' : 'Indicator card')
+    document.title = pageTitle(brand, mapView ? 'Map' : 'Metric card')
     try {
       // this page is one folder down (embed/): a relative data folder (the dev catalog/) is one level up
       const base = resolveDataBase(location.search, import.meta.env.DEV)
@@ -93,7 +93,7 @@
   {:else if catalog && mapView}
     {#if MapView}
       <MapView {catalog} view={mapNamed ?? mapView} titles={c => collTitle(c, {}, catalog?.manifest.place_sets)} onpatch={patchMap} />
-      <p class="credit om-note"><a href={mapHome} target="_top">View in Ocean Metrics Reports</a></p>
+      <p class="credit om-note"><a href={mapHome} target="_top">View in Ocean Metrics Dashboards</a></p>
     {:else}
       <p class="status" role="status">Loading the map…</p>
     {/if}
@@ -102,7 +102,7 @@
       <IndicatorCard {catalog} {ind} {place} collTitle={collTitle(place.coll)} {term} vocab={want.vocab} depth={want.depth} method={want.method}
         cov={pickRow(idx, place.id, ind)} onsettled={drawn} still={want.still} />
     {/key}
-    <p class="credit om-note">{credit} <a href={home} target="_top">View in Ocean Metrics Reports</a></p>
+    <p class="credit om-note">{credit} <a href={home} target="_top">View in Ocean Metrics Dashboards</a></p>
   {/if}
 </main>
 

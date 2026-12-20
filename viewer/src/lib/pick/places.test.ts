@@ -162,8 +162,8 @@ describe('what the picker buttons say', () => {
     expect(placeLabel(null)).toBe('Choose a place')
   })
   it('the line of the Select section says the places and the indicators chosen', () => {
-    expect(selectionLine('National Marine Sanctuaries · 18 places', 24)).toBe('National Marine Sanctuaries · 18 places × 24 indicators')
-    expect(selectionLine('No places', 1)).toBe('No places × 1 indicator')
+    expect(selectionLine('National Marine Sanctuaries · 18 places', 24)).toBe('National Marine Sanctuaries · 18 places × 24 metrics')
+    expect(selectionLine('No places', 1)).toBe('No places × 1 metric')
   })
 })
 

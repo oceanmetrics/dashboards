@@ -46,7 +46,7 @@ export function overviewBlocks(doc: ReportDoc): Block[] {
   if (doc.rows === 'places') {
     const parts = chunks(inds, MAX_TABLE_COLS)
     parts.forEach((part, k) => {
-      if (parts.length > 1) out.push({ kind: 'para', tone: 'meta', text: `Indicators ${k * MAX_TABLE_COLS + 1}–${k * MAX_TABLE_COLS + part.length} of ${inds.length}` })
+      if (parts.length > 1) out.push({ kind: 'para', tone: 'meta', text: `Metrics ${k * MAX_TABLE_COLS + 1}–${k * MAX_TABLE_COLS + part.length} of ${inds.length}` })
       out.push({ kind: 'table', head: ['Place', ...part.map(i => `${i.title}${i.unit ? ` (${i.unit})` : ''}`)], rows: doc.places.map(p => ({ cells: [[p.name], ...part.map(i => cellLines(doc, p.id, i.id))] })) })
     })
     return out
@@ -59,7 +59,7 @@ export function overviewBlocks(doc: ReportDoc): Block[] {
       rows.push({ cells: [[g.label]], group: true })
       for (const i of g.indicators) rows.push({ cells: [[`${i.title}${i.unit ? ` (${i.unit})` : ''}`], ...part.map(p => cellLines(doc, p.id, i.id))] })
     }
-    out.push({ kind: 'table', head: ['Indicator', ...part.map(p => p.name)], rows })
+    out.push({ kind: 'table', head: ['Metric', ...part.map(p => p.name)], rows })
   })
   return out
 }
@@ -93,11 +93,11 @@ export function docxBlocks(doc: ReportDoc): Block[] {
   }
   b.push({ kind: 'heading', level: 1, text: 'Places' })
   b.push({ kind: 'table', head: ['Place', 'Id', 'Group'], rows: doc.places.map(p => ({ cells: [[p.name], [p.id], [p.group]] })) })
-  b.push({ kind: 'heading', level: 1, text: 'Indicators, sources and methods' })
+  b.push({ kind: 'heading', level: 1, text: 'Metrics, sources and methods' })
   for (const g of doc.groups) {
     b.push({ kind: 'heading', level: 2, text: g.label })
     b.push({
-      kind: 'table', head: ['Indicator', 'Provider', 'Licence', 'Citation', 'Method'],
+      kind: 'table', head: ['Metric', 'Provider', 'Licence', 'Citation', 'Method'],
       rows: g.indicators.map(i => ({ cells: [[`${i.title}${i.unit ? ` (${i.unit})` : ''}`, i.id], [i.provider], [i.licence], [i.citation], [i.method]] })),
     })
   }

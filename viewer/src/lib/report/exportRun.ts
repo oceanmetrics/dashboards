@@ -36,7 +36,7 @@ export interface RunInput {
 function readAll(x: RunInput, progress: (s: string) => void): Promise<Map<string, CellResult>> {
   const inds = x.groups.flatMap(g => g.indicators)
   const pairs = x.places.flatMap(place => inds.filter(ind => pickRow(x.idx, place.id, ind)?.last_value != null).map(ind => ({ place, ind })))
-  progress(`Reading the values of ${pairs.length} place × indicator ${pairs.length === 1 ? 'pair' : 'pairs'}…`)
+  progress(`Reading the values of ${pairs.length} place × metric ${pairs.length === 1 ? 'pair' : 'pairs'}…`)
   return new Promise(res => {
     if (!pairs.length) return res(new Map())
     loadCells(x.catalog, x.idx, x.spec, pairs, r => {

@@ -11,7 +11,7 @@ describe('what the Order button says', () => {
   it('names an axis only when it differs', () => {
     expect(orderLabel(setPlaceSort(DEFAULT_ORDER, 'ns'))).toBe('Places: north to south')
     expect(orderLabel(setGroup(DEFAULT_ORDER, 'places', false))).toBe('Places: A to Z, ungrouped')
-    expect(orderLabel(custom)).toBe('Places: custom · Indicators: vocabulary order, ungrouped')
+    expect(orderLabel(custom)).toBe('Places: custom · Metrics: vocabulary order, ungrouped')
   })
 })
 

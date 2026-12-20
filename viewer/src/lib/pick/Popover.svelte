@@ -39,7 +39,7 @@
     open = false
     trigger()?.focus()
   }
-  /** open the panel (the Map's "another indicator" opens the indicator picker of the Select section) */
+  /** open the panel (the Map's "another indicator" opens the metric picker of the Select section) */
   export function show() { setTimeout(() => { if (!open) void toggle() }, 0) }
   function onkey(e: KeyboardEvent) {
     if (!open) return

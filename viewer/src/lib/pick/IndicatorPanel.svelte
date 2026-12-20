@@ -61,9 +61,9 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="pc" bind:this={root} onkeydown={e => arrowNav(e, root, 'input[type=search], .pc button.cb')}>
-  <PickSearch bind:value={query} label="Search indicators" />
+  <PickSearch bind:value={query} label="Search metrics" />
   <div class="om-stack-s">
-    <div class="om-row" role="group" aria-label="Group indicators by">
+    <div class="om-row" role="group" aria-label="Group metrics by">
       {#each Object.keys(VOCAB_LABELS) as v (v)}
         <Button variant="quiet" size="sm" pressed={vocab === v} onclick={() => onvocab(v as VocabId)}>{VOCAB_LABELS[v as VocabId]}</Button>
       {/each}
@@ -71,13 +71,13 @@
     <div class="om-row">
       {#if mode === 'multi' && onleads}<Toggle checked={leads} label="Leads only" onchange={(v: boolean) => onleads?.(v)} />{/if}
       {#if mode === 'multi' || canShowEmpty}
-        <Toggle checked={empties} label="Show indicators without values here" onchange={(v: boolean) => (mode === 'multi' ? onempty?.(v) : (localEmpty = v))} />
+        <Toggle checked={empties} label="Show metrics without values here" onchange={(v: boolean) => (mode === 'multi' ? onempty?.(v) : (localEmpty = v))} />
       {/if}
     </div>
   </div>
-  <p class="om-note">{mode === 'multi' ? 'Counts are places with a value, of the places chosen. A series ticks its lead; open it for the others.' : 'Choose an indicator of the selection.'}</p>
-  <Tree nodes={tree} label="Indicators" ontoggle={pick} pick={mode === 'single'} expandAll={query.trim() !== ''} empty="No indicator matches." />
+  <p class="om-note">{mode === 'multi' ? 'Counts are places with a value, of the places chosen. A series ticks its lead; open it for the others.' : 'Choose a metric of the selection.'}</p>
+  <Tree nodes={tree} label="Metrics" ontoggle={pick} pick={mode === 'single'} expandAll={query.trim() !== ''} empty="No metric matches." />
   {#if mode === 'single' && onother}
-    <Button variant="quiet" size="sm" onclick={() => { close(); onother?.() }}>Another indicator: choose from all of them…</Button>
+    <Button variant="quiet" size="sm" onclick={() => { close(); onother?.() }}>Another metric: choose from all of them…</Button>
   {/if}
 </div>

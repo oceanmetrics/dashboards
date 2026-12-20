@@ -1,13 +1,13 @@
-name: Request an indicator
-description: Ask for an indicator to be computed for a place. Small requests for a catalogued dataset run by themselves.
-title: "Request: <indicator> for <place>"
+name: Request a metric
+description: Ask for a metric to be computed for a place. Small requests for a catalogued dataset run by themselves.
+title: "Request: <metric> for <place>"
 labels: [request]
 body:
   - type: markdown
     attributes:
       value: |
-        The Ocean Metrics Indicators viewer pre-fills this form from an empty cell. A bot answers within minutes:
-        - **runs by itself** when the indicator is already in the [manifest](https://storage.oceanmetrics.io/indicators/indicators.json), comes from erddap-places, the place's polygon is published by the gazetteer or served by its publisher (as for the EEZs), and the job is under about 50 million grid values; this issue then gets the link and is closed;
+        The Ocean Metrics Dashboards app pre-fills this form from an empty cell. A bot answers within minutes:
+        - **runs by itself** when the metric is already in the [manifest](https://storage.oceanmetrics.io/indicators/indicators.json), comes from erddap-places, the place's polygon is published by the gazetteer or served by its publisher (as for the EEZs), and the job is under about 50 million grid values; this issue then gets the link and is closed;
         - **needs a maintainer** otherwise (a new dataset or method, a whole collection, a large place), who replies here.
 
         This issue is public. **Do not put an email address or anything private here**; replies come on this issue.
@@ -29,7 +29,7 @@ body:
     id: indicator
     attributes:
       label: Indicator
-      description: An indicator id from the manifest, or the dataset you have in mind in a few words.
+      description: A metric id from the manifest, or the dataset you have in mind in a few words.
       placeholder: erddap:dhw_5km:CRW_SST:mean
     validations:
       required: true

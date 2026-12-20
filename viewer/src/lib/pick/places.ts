@@ -118,7 +118,7 @@ export function multiLabel(groups: GroupInfo[], chosen: ReadonlySet<string>, set
 
 /** the line of the Select section: "National Marine Sanctuaries · 18 places × 24 indicators" */
 export function selectionLine(placeLabel: string, indicators: number): string {
-  return `${placeLabel} × ${plural(indicators, 'indicator')}`
+  return `${placeLabel} × ${plural(indicators, 'metric')}`
 }
 
 /** what the place picker's button says in the Place view: the place's short name */

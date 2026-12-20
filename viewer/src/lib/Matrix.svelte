@@ -69,7 +69,7 @@
 
   const model = (ind: Indicator, p: Place) => cellModel(ind, p, pickRow(idx, p.id, ind))
   const isOpen = (ind: Indicator, p: Place) => open?.place === p.id && open?.indicator === ind.id
-  const emptyWhy = $derived(flatPlaces.length === 0 ? 'No place is chosen, or none matches the search. Choose places in the Select section above, or clear the search.' : 'No indicator is chosen. Choose indicators in the Select section above.')
+  const emptyWhy = $derived(flatPlaces.length === 0 ? 'No place is chosen, or none matches the search. Choose places in the Select section above, or clear the search.' : 'No metric is chosen. Choose metrics in the Select section above.')
 
   // ---- order: drag and drop, the keys, the words ----
   const gp = $derived(order.places.group)
@@ -185,12 +185,12 @@
 {#if !gp}
   {#each rows as g (g.coll)}{#if g.total}<p class="om-note">The first {g.places.length} of {g.total.toLocaleString('en-US')} places: search, or pick places in the Select section, to narrow it.</p>{/if}{/each}
 {/if}
-<div class="box" role="region" aria-label={indRows ? 'Indicators by places' : 'Places by indicators'} tabindex="-1" bind:this={box}>
+<div class="box" role="region" aria-label={indRows ? 'Metrics by places' : 'Places by metrics'} tabindex="-1" bind:this={box}>
   <table class="matrix om-t" class:indrows={indRows} class:nogroups={indRows ? !gp : !gi}>
     <thead>
       {#if indRows ? gp : gi}
         <tr class="groups">
-          <th class="rowh corner" scope="col" rowspan="2"><span class="mbon-label">{indRows ? 'Indicator' : 'Place'}</span></th>
+          <th class="rowh corner" scope="col" rowspan="2"><span class="mbon-label">{indRows ? 'Metric' : 'Place'}</span></th>
           {#if indRows}
             {#each rows as g (g.coll)}
               <th scope="colgroup" colspan={g.places.length} class="group" use:hd={{ axis: 'places', kind: 'group', id: g.coll, dir: 'col' }}>{@render groupHead(g, 'col')}</th>
@@ -204,7 +204,7 @@
       {/if}
       <tr class="heads">
         {#if !(indRows ? gp : gi)}
-          <th class="rowh corner" scope="col"><span class="mbon-label">{indRows ? 'Indicator' : 'Place'}</span></th>
+          <th class="rowh corner" scope="col"><span class="mbon-label">{indRows ? 'Metric' : 'Place'}</span></th>
         {/if}
         {#if indRows}
           {#each flatPlaces as p (p.id)}

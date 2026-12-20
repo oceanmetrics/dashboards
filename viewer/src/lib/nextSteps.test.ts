@@ -39,11 +39,11 @@ describe('erddapPlacesHref: no redirect loop (regression, 2026-11-05)', () => {
 describe('requestHref', () => {
   it('pre-fills the indicator-request issue form: template, title and the form fields place, collection, indicator', () => {
     expect(requestHref({ placeId: 'NERRS:WEL', placeName: 'Wells', collection: 'noaa_nerrs', indicatorId: 'erddap:dhw_5km:CRW_SST:mean', short: 'SST' }))
-      .toBe('https://github.com/oceanmetrics/indicators/issues/new?template=indicator-request.yml&title=Request:%20SST%20for%20Wells&place=NERRS:WEL&collection=noaa_nerrs&indicator=erddap:dhw_5km:CRW_SST:mean')
+      .toBe('https://github.com/oceanmetrics/dashboards/issues/new?template=indicator-request.yml&title=Request:%20SST%20for%20Wells&place=NERRS:WEL&collection=noaa_nerrs&indicator=erddap:dhw_5km:CRW_SST:mean')
   })
   it('encodes spaces, ampersands and parentheses in the names and ids', () => {
     expect(requestHref({ placeId: 'BOEM:OCS-A 0506', placeName: 'British EEZ (Pitcairn) & co', collection: 'mr_eez', indicatorId: 'sdg:14.5.1', short: 'MPA cover' }))
-      .toBe('https://github.com/oceanmetrics/indicators/issues/new?template=indicator-request.yml&title=Request:%20MPA%20cover%20for%20British%20EEZ%20(Pitcairn)%20%26%20co&place=BOEM:OCS-A%200506&collection=mr_eez&indicator=sdg:14.5.1')
+      .toBe('https://github.com/oceanmetrics/dashboards/issues/new?template=indicator-request.yml&title=Request:%20MPA%20cover%20for%20British%20EEZ%20(Pitcairn)%20%26%20co&place=BOEM:OCS-A%200506&collection=mr_eez&indicator=sdg:14.5.1')
   })
   it('carries no email address or other private field', () => {
     expect(requestHref({ placeId: 'a:b', placeName: 'n', collection: 'c', indicatorId: 'i', short: 's' })).not.toMatch(/@|email/)
@@ -106,10 +106,10 @@ describe('datasetCoverage', () => {
 describe('requestHref for a whole collection', () => {
   it('pre-fills the collection only: no place or indicator field, and an issue title that names the collection', () => {
     expect(requestHref({ collection: 'noaa_nerrs', collectionTitle: 'National Estuarine Research Reserves' }))
-      .toBe('https://github.com/oceanmetrics/indicators/issues/new?template=indicator-request.yml&title=Request:%20indicators%20for%20National%20Estuarine%20Research%20Reserves&collection=noaa_nerrs')
+      .toBe('https://github.com/oceanmetrics/dashboards/issues/new?template=indicator-request.yml&title=Request:%20metrics%20for%20National%20Estuarine%20Research%20Reserves&collection=noaa_nerrs')
   })
   it('falls back to the slug for the title when the collection has no title', () => {
-    expect(requestHref({ collection: 'boem_wind_leases' })).toContain('title=Request:%20indicators%20for%20boem_wind_leases&collection=boem_wind_leases')
+    expect(requestHref({ collection: 'boem_wind_leases' })).toContain('title=Request:%20metrics%20for%20boem_wind_leases&collection=boem_wind_leases')
     expect(requestHref({ collection: 'x' })).not.toMatch(/place=|indicator=/)
   })
 })

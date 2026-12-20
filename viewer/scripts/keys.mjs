@@ -7,7 +7,7 @@
 // Alt+arrow and the Move buttons move a header, a drag onto another header of its group does, grouping off lifts the limit, and the Order control.
 // last, build week 2: `l` turns the Map's compare mode on and off (t2), Back and Forward walk it (each turn is a history entry), `l` does
 // nothing while typing, goes to the layer select without a layer, and Help ▾ → Keyboard shortcuts lists it.
-//   node viewer/scripts/keys.mjs [--url https://oceanmetrics.io/indicators/] [--data <catalog base URL>]
+//   node viewer/scripts/keys.mjs [--url https://oceanmetrics.io/dashboards/] [--data <catalog base URL>]
 import puppeteer from 'puppeteer-core'
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -219,7 +219,7 @@ if (t) {
 // Matrix, indicators: arrow to the first box in the tree, Space unticks it (ix=)
 await fresh('')
 was = await page.evaluate(() => location.hash)
-t = await openWith(/indicators?\b/, 'indicators picker')
+t = await openWith(/metrics?\b/, 'metrics picker')
 if (t) {
   await page.keyboard.press('Tab')   // the first control after the search box (the vocabulary switch)
   const box = await tabUntil(f => f.role === 'checkbox', 12)
@@ -273,11 +273,11 @@ if (t) {
 await fresh('#view=map&ind=erddap:dhw_5km:CRW_SST:mean')
 t = await openWith(/SST/, 'map indicator chooser (another)')
 if (t) {
-  const other = await tabUntil(f => f.tag === 'BUTTON' && /^Another indicator/.test(f.label ?? ''), 80)
-  check(!!other, 'map indicator chooser: Tab reaches "Another indicator"')
+  const other = await tabUntil(f => f.tag === 'BUTTON' && /^Another metric/.test(f.label ?? ''), 80)
+  check(!!other, 'map indicator chooser: Tab reaches "Another metric"')
   if (other) {
     await page.keyboard.press('Enter')
-    check(await page.waitForFunction(() => document.querySelector('.pop input[type=search]') && !!document.querySelector('.select .pop'), { timeout: 5000 }).then(() => true, () => false), '"Another indicator" opens the Select section\'s indicator picker')
+    check(await page.waitForFunction(() => document.querySelector('.pop input[type=search]') && !!document.querySelector('.select .pop'), { timeout: 5000 }).then(() => true, () => false), '"Another metric" opens the Select section\'s indicator picker')
   }
 }
 // Place view, place: type "channel", ArrowDown, Enter goes to that place
@@ -440,7 +440,7 @@ check((await heads('thead th[data-ax=places][data-kind=item]'))[0] === fcols[fco
 // the Order control in the Select section: Tab to it, Enter opens its panel, a sort key writes ps=, Esc returns focus
 await fresh('#pi=coll:noaa_sanctuaries,coll:mr_eez')
 was = await page.evaluate(() => location.hash)
-t = await tabUntil(f => f.tag === 'BUTTON' && /\btrig\b/.test(f.cls) && /^(A to Z|Places:|Indicators:)/.test(f.label ?? ''), 300)
+t = await tabUntil(f => f.tag === 'BUTTON' && /\btrig\b/.test(f.cls) && /^(A to Z|Places:|Metrics:)/.test(f.label ?? ''), 300)
 check(!!t, `order control: Tab reaches its button${t ? ` ("${t.f.label}")` : ''}`)
 if (t) {
   await page.keyboard.press('Enter')

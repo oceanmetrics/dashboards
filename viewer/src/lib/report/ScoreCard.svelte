@@ -112,7 +112,7 @@
     mq.addEventListener('change', on)
     return () => mq.removeEventListener('change', on)
   })
-  const ex = $derived(sorting ? 'Places and indicators are sorted with out-of-range statuses and strong trends first (choose another order in the Select section to keep your own).' : method ? 'The order is the one chosen in the Select section.' : 'Values only: no status is drawn.')
+  const ex = $derived(sorting ? 'Places and metrics are sorted with out-of-range statuses and strong trends first (choose another order in the Select section to keep your own).' : method ? 'The order is the one chosen in the Select section.' : 'Values only: no status is drawn.')
   const collTitle = (c: string) => (c ? titles(c) : 'All places')
 </script>
 
@@ -130,7 +130,7 @@
 
 <section class="sc om-stack" aria-label={heading ?? 'Scorecard'}>
   {#if heading}<h3 class="sh om-st">{heading}</h3>{/if}
-  {#if pending > 0}<p class="note om-note" role="status">Recomputing statuses for this style ({pending} of {inds.length} indicators to go)…</p>{/if}
+  {#if pending > 0}<p class="note om-note" role="status">Recomputing statuses for this style ({pending} of {inds.length} metrics to go)…</p>{/if}
   {#if failed > 0}<p class="note om-note" role="status">{failed} cells kept their default status: their values could not be read.</p>{/if}
 
   {#if narrow && axes === 'indicators'}
@@ -175,12 +175,12 @@
     </div>
   {:else}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="box" role="region" aria-label="{heading ?? 'Scorecard'}: {axes === 'indicators' ? 'indicators by places' : 'places by indicators'}" tabindex="0">
+    <div class="box" role="region" aria-label="{heading ?? 'Scorecard'}: {axes === 'indicators' ? 'metrics by places' : 'places by metrics'}" tabindex="0">
       {#if axes === 'indicators'}
       <table class="om-t" class:wide={depth !== 'skim'}>
         <thead>
           <tr class="groups">
-            <th class="corner" scope="col" rowspan="2"><span class="mbon-label">Indicator</span></th>
+            <th class="corner" scope="col" rowspan="2"><span class="mbon-label">Metric</span></th>
             {#each rows as r (r.coll)}
               <th scope="colgroup" colspan={r.places.length} class="group"><span class="gh2"><span class="mbon-label">{collTitle(r.coll)} · {r.places.length}</span></span></th>
             {/each}

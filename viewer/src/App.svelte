@@ -41,7 +41,7 @@
   let selectBar = $state<{ showIndicators: () => void } | undefined>()
   // Help ▾ → Keyboard: the shortcuts (lib/keys.ts), a dismissible notice above the view
   let keysOpen = $state(false)
-  // the definition of the app at the top of every view (Ocean Metrics instance): a dismissible notice, remembered in this browser, back through Help ▾ → About Reports
+  // the definition of the app at the top of every view (Ocean Metrics instance): a dismissible notice, remembered in this browser, back through Help ▾ → About Dashboards
   let aboutOpen = $state(!aboutDismissed())
   let phase = $state<'loading' | 'done' | 'error'>('loading')
   let error = $state('')
@@ -187,7 +187,7 @@
     }
   }
 
-  // ---- the page title: "<view> · Ocean Metrics Reports" (or "· MBON") ----
+  // ---- the page title: "<view> · Ocean Metrics Dashboards" (or "· MBON") ----
   const placeName = $derived(catalog && view.view === 'place' ? placeCoverage(catalog.coverage, view.place ?? '').place?.name ?? universe.find(p => p.id === view.place)?.name ?? view.place : null)
   $effect(() => { document.title = pageTitle(brand, view.view === 'place' ? (placeName ?? 'Place') : view.view === 'map' ? 'Map' : view.view === 'report' ? (view.spec.title ?? 'Report') : 'Matrix') })
   $effect(() => {
@@ -282,7 +282,7 @@
 
 <main class="lens" data-state={phase} data-brand={brand}>
   <div class="wrap">
-    <h1 class="mbon-sr-only">{APP_NAME}: {view.view === 'place' ? `${placeName} (place view)` : view.view === 'map' ? 'map of one indicator' : view.view === 'report' ? 'report' : 'places by indicators'}</h1>
+    <h1 class="mbon-sr-only">{APP_NAME}: {view.view === 'place' ? `${placeName} (place view)` : view.view === 'map' ? 'map of one metric' : view.view === 'report' ? 'report' : 'places by metrics'}</h1>
     {#if aboutOpen && brand !== 'mbon'}
       <Notice kind="info" ondismiss={() => { aboutOpen = false; setAboutDismissed(true) }}><span id="about"><strong>{ABOUT_TITLE}.</strong> {ABOUT_LINE} {ABOUT_PLACES_LEAD} <a href={PLACES_HREF}>{ABOUT_PLACES_LINK}</a>.</span></Notice>
     {/if}
@@ -321,8 +321,8 @@
       {#if summary}
         <MatrixBar places={displayed.length} indicators={shownInds.length} {summary} {paged} {order} onorder={setOrder} {pageHref} />
       {/if}
-      {#if nHidden}<p class="summary">{nHidden} {nHidden === 1 ? 'indicator' : 'indicators'} hidden: no value for these places (turn on "Show indicators without values here")</p>{/if}
-      {#if nFolded}<p class="summary">{nFolded} OBIS {nFolded === 1 ? 'indicator is' : 'indicators are'} folded into the row of their series (counts of records and species have no status rule): “Show more” opens one</p>{/if}
+      {#if nHidden}<p class="summary">{nHidden} {nHidden === 1 ? 'metric' : 'metrics'} hidden: no value for these places (turn on "Show metrics without values here")</p>{/if}
+      {#if nFolded}<p class="summary">{nFolded} OBIS {nFolded === 1 ? 'metric is' : 'metrics are'} folded into the row of their series (counts of records and species have no status rule): “Show more” opens one</p>{/if}
       <MatrixLegend vocab={view.vocab} />
       <Matrix {catalog} {idx} cols={folded.cols} rows={paged.rows} folds={folded.folds} ontogglefold={toggleFold} {counts} vocab={view.vocab} depth={view.depth} axes={view.axes} {order}
         titles={title} totals={total} open={view.cell} onopen={open} onhide={hide} onmove={move} />

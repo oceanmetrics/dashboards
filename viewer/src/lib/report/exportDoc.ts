@@ -127,7 +127,7 @@ export function buildReportDoc(x: DocInput): ReportDoc {
   const undrawn = figures.filter(f => !f.image && f.sentence).length
   const failed = figures.filter(f => !f.image && !f.sentence).length
   const leftOut = [
-    spec.layout === 'map-sheet' ? 'The Map sheet\u2019s map: a live map is not drawn into a file; each indicator\u2019s figures stand in for it, and the permalink opens the map.' : 'The locator map: a live map is not drawn into a file; the permalink opens it.',
+    spec.layout === 'map-sheet' ? 'The Map sheet\u2019s map: a live map is not drawn into a file; each metric\u2019s figures stand in for it, and the permalink opens the map.' : 'The locator map: a live map is not drawn into a file; the permalink opens it.',
     ...(spec.layout === 'quad' ? ['The Quad plot: each figure\u2019s status and trend are given in words instead.'] : []),
     'The status and trend glyphs: their words are given in the overview and under each figure.',
     ...(undrawn ? [`${undrawn} ${undrawn === 1 ? 'chart' : 'charts'} of a categorical record or of no values: the sentence is given, the chart is in the live report.`] : []),
@@ -146,7 +146,7 @@ export function buildReportDoc(x: DocInput): ReportDoc {
     source: x.source,
     rows: x.axes,
     places: places.map(p => ({ id: p.id, name: p.name, group: x.groupTitle(p.coll) })),
-    groups: groups.map(g => ({ label: g.term.label || 'Indicators', indicators: g.indicators.map(i => exportIndicator(i, spec)) })),
+    groups: groups.map(g => ({ label: g.term.label || 'Metrics', indicators: g.indicators.map(i => exportIndicator(i, spec)) })),
     cells,
     sections,
     leftOut,

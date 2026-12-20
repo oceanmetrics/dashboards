@@ -22,19 +22,19 @@ describe('brand', () => {
     expect(navAttrs('oceanmetrics', 'light', '')).toEqual({ current: 'indicators', theme: 'light', 'changes-href': 'https://oceanmetrics.io/alerts/' })
     expect(navAttrs('oceanmetrics', 'light', 'G-TEST000000')).toEqual({
       current: 'indicators', theme: 'light', 'changes-href': 'https://oceanmetrics.io/alerts/', 'data-ga': 'G-TEST000000', 'data-ga-keep': 'view',
-      'data-ga-title': 'Ocean Metrics Reports' })
+      'data-ga-title': 'Ocean Metrics Dashboards' })
     expect(navAttrs('mbon', 'light', 'G-TEST000000')).toBeNull()
   })
   it('without VITE_GA_ID (this test run) the bar gets no data-ga', () => {
     expect(navAttrs('oceanmetrics', 'dark')).not.toHaveProperty('data-ga')
   })
   it('the page title carries the instance', () => {
-    expect(titleFor('mbon')).toBe('Ocean Metrics Reports · MBON')
-    expect(titleFor('oceanmetrics')).toBe('Ocean Metrics Reports · Ocean Metrics')
+    expect(titleFor('mbon')).toBe('Ocean Metrics Dashboards · MBON')
+    expect(titleFor('oceanmetrics')).toBe('Ocean Metrics Dashboards · Ocean Metrics')
   })
-  it('a view’s title is "<view> · Ocean Metrics Reports", or "· MBON" on the MBON instance', () => {
-    expect(pageTitle('oceanmetrics', 'Matrix')).toBe('Matrix · Ocean Metrics Reports')
-    expect(pageTitle('oceanmetrics', 'Florida Keys National Marine Sanctuary')).toBe('Florida Keys National Marine Sanctuary · Ocean Metrics Reports')
+  it('a view’s title is "<view> · Ocean Metrics Dashboards", or "· MBON" on the MBON instance', () => {
+    expect(pageTitle('oceanmetrics', 'Matrix')).toBe('Matrix · Ocean Metrics Dashboards')
+    expect(pageTitle('oceanmetrics', 'Florida Keys National Marine Sanctuary')).toBe('Florida Keys National Marine Sanctuary · Ocean Metrics Dashboards')
     expect(pageTitle('mbon', 'Matrix')).toBe('Matrix · MBON')
   })
 })

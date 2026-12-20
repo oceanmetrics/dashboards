@@ -62,7 +62,7 @@ export function buildReport(
 /** "9 places × 12 indicators · Scorecard · iea-sd" */
 export function summaryLine(spec: ReportSpec, places: number, indicators: number): string {
   const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`
-  return `${n(places, 'place')} × ${n(indicators, 'indicator')} · ${LAYOUTS[spec.layout].title} · ${spec.style.status}`
+  return `${n(places, 'place')} × ${n(indicators, 'metric')} · ${LAYOUTS[spec.layout].title} · ${spec.style.status}`
 }
 
 // ---- exceptions first ----

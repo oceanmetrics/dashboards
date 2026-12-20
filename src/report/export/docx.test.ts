@@ -33,7 +33,7 @@ describe('docxBlocks', () => {
   it('the document in order: title, header with QR, caption, overview, figures by section, places, sources, how to cite, left out', () => {
     expect(kinds(bs)).toEqual([
       'title', 'head', 'para', 'h1:Overview', 'table', 'h1:Figures', 'h2:Alpha Bay', 'figures', 'h2:Bravo Reef', 'figures',
-      'h1:Places', 'table', 'h1:Indicators, sources and methods', 'h2:Water quality', 'table', 'h2:Habitat', 'table',
+      'h1:Places', 'table', 'h1:Metrics, sources and methods', 'h2:Water quality', 'table', 'h2:Habitat', 'table',
       'h1:How to cite this report', 'para', 'h1:Not in this file', 'para',
     ])
     expect(bs[0]).toEqual({ kind: 'title', text: 'Reef <watch> & "friends"' })
@@ -41,7 +41,7 @@ describe('docxBlocks', () => {
   it('the header carries the QR and the permalink beside the made date and report id', () => {
     expect(bs[1]).toEqual({
       kind: 'head', qr: PNG, href: doc.permalink,
-      lines: ['Made 2026-12-20 · 2 places × 3 indicators · Cards · iea-sd', 'Report id abc123def456 · manifest 2026.12.01 · on screen as Cards', 'Scan or follow to open the live report:'],
+      lines: ['Made 2026-12-20 · 2 places × 3 metrics · Cards · iea-sd', 'Report id abc123def456 · manifest 2026.12.01 · on screen as Cards', 'Scan or follow to open the live report:'],
     })
   })
   it('the caption on statuses comes right after the header', () => {
@@ -49,7 +49,7 @@ describe('docxBlocks', () => {
   })
   it('the overview: a group row then its indicators, each cell its value and words', () => {
     const t = tables(bs)[0]
-    expect(t.head).toEqual(['Indicator', 'Alpha Bay', 'Bravo Reef'])
+    expect(t.head).toEqual(['Metric', 'Alpha Bay', 'Bravo Reef'])
     expect(t.rows[0]).toEqual({ cells: [['Water quality']], group: true })
     expect(t.rows[1]).toEqual({ cells: [['Sea surface temperature (°C)'], ['1.5 °C (2024)', 'above its own record · trend up'], ['2.5 °C (2024)', 'within its own record']] })
     expect(t.rows[2].cells[1]).toEqual(['not computed yet'])
@@ -66,7 +66,7 @@ describe('docxBlocks', () => {
   })
   it('per indicator: provider, licence, citation and method in one table per group', () => {
     const t = tables(bs)[2]
-    expect(t.head).toEqual(['Indicator', 'Provider', 'Licence', 'Citation', 'Method'])
+    expect(t.head).toEqual(['Metric', 'Provider', 'Licence', 'Citation', 'Method'])
     expect(t.rows[0].cells).toEqual([['Sea surface temperature (°C)', 'sst'], ['Prov A'], ['CC BY 4.0'], ['Prov A (2020).'], ['Method words.']])
   })
   it('how to cite this report is the cite line with the permalink', () => {

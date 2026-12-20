@@ -126,17 +126,17 @@ describe('the panel budget', () => {
       { kind: 'split', by: 'place', sections: 9 },
       { kind: 'collapse' },
     ])
-    expect(budgetLine('cards', b)).toBe('9 places × 12 indicators = 108 panels; Cards shows up to 3 places and 40 panels')
+    expect(budgetLine('cards', b)).toBe('9 places × 12 metrics = 108 panels; Cards shows up to 3 places and 40 panels')
   })
   it('a category split is offered when each category fits', () => {
     const b = budget('scorecard', 10, 30, 3)
-    expect(b.over).toEqual(['indicators > 20'])
+    expect(b.over).toEqual(['metrics > 20'])
     expect(b.fixes).toContainEqual({ kind: 'split', by: 'category', sections: 3 })
   })
   it('the Map sheet takes one indicator; the Dossier is paged and never over', () => {
-    expect(budget('map-sheet', 20, 2).over).toEqual(['indicators > 1'])
+    expect(budget('map-sheet', 20, 2).over).toEqual(['metrics > 1'])
     expect(budget('dossier', 100, 100).ok).toBe(true)
-    expect(budgetLine('dossier', budget('dossier', 1, 1))).toBe('1 place × 1 indicator = 1 panel; Dossier pages them all')
+    expect(budgetLine('dossier', budget('dossier', 1, 1))).toBe('1 place × 1 metric = 1 panel; Dossier pages them all')
   })
 })
 

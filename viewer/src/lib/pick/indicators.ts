@@ -8,6 +8,6 @@ export const VOCAB_LABELS: Record<VocabId, string> = { onms: 'ONMS sections', na
 
 /** "11 indicators · ONMS sections · leads only" */
 export function multiIndicatorLabel(n: number, vocab: VocabId, leads: boolean): string {
-  return `${n} ${n === 1 ? 'indicator' : 'indicators'} · ${VOCAB_LABELS[vocab]}${leads ? ' · leads only' : ''}`
+  return `${n} ${n === 1 ? 'metric' : 'metrics'} · ${VOCAB_LABELS[vocab]}${leads ? ' · leads only' : ''}`
 }
 

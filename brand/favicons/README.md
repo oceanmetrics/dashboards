@@ -1,6 +1,6 @@
 # Favicon sets, og:images and head blocks
 
-One folder per theme of Ocean Metrics Reports. Each holds a complete set and a `head.html` to paste verbatim into
+One folder per theme of Ocean Metrics Dashboards. Each holds a complete set and a `head.html` to paste verbatim into
 `<head>`, before any stylesheet.
 
 | folder | for | mark |
@@ -19,8 +19,8 @@ One folder per theme of Ocean Metrics Reports. Each holds a complete set and a `
 | `favicon.ico` | 16, 32 and 48 px images (`magick`) |
 | `apple-touch-icon.png` | 180 px, opaque, on the light `--bg-page`, mark at about 76% of the width (about 12% padding) |
 | `icon-192.png`, `icon-512.png` | maskable (`purpose: "any maskable"`): the mark inside the 80% safe-zone circle, on the light `--bg-page` |
-| `site.webmanifest` | name "Ocean Metrics Reports", short name "OM Reports", `theme_color` and `background_color` from the light `--bg-page`, the two icons above |
-| `og-image.png` | 1200 x 630: the mark, "Ocean" in Fraunces 600 (opsz 60) and "Metrics" in IBM Plex Mono, "Reports" in Space Grotesk, and the line "any place · any indicator · over time", on the light theme tokens |
+| `site.webmanifest` | name "Ocean Metrics Dashboards", short name "OM Dashboards", `theme_color` and `background_color` from the light `--bg-page`, the two icons above |
+| `og-image.png` | 1200 x 630: the mark, "Ocean" in Fraunces 600 (opsz 60) and "Metrics" in IBM Plex Mono, "Dashboards" in Space Grotesk, and the line "any place · any metric · over time", on the light theme tokens |
 | `head.html` | the block to paste (below) |
 
 `mbon/`
@@ -30,8 +30,8 @@ One folder per theme of Ocean Metrics Reports. Each holds a complete set and a `
 | `favicon.ico` | `brand/marks/mbon-favicon.ico`, byte for byte |
 | `favicon-16x16.png`, `favicon-32x32.png` | downscaled from that ico (Lanczos) |
 | `apple-touch-icon.png` | 180 px, upscaled from the 48 px ico (Lanczos) onto the kit's light `--bg-page` so iOS gets no black corners. **It is soft**: see the gap below |
-| `site.webmanifest` | name "Ocean Metrics Reports · MBON", short name "MBON Reports", the 32 and 180 px icons |
-| `og-image.png` | 1200 x 630: the kit's MBON wordmark (`@marinebon/ui` `img/mbon-logo.png`), "Ocean Metrics Reports" and the same line, on the kit's light tokens |
+| `site.webmanifest` | name "Ocean Metrics Dashboards · MBON", short name "MBON Dashboards", the 32 and 180 px icons |
+| `og-image.png` | 1200 x 630: the kit's MBON wordmark (`@marinebon/ui` `img/mbon-logo.png`), "Ocean Metrics Dashboards" and the same line, on the kit's light tokens |
 | `head.html` | the block to paste. No `favicon.svg` link |
 
 There is no `favicon.svg` and there are no 192/512 icons for MBON: it has no vector or larger mark.
@@ -47,7 +47,7 @@ Paste `head.html` verbatim, before any stylesheet. It carries:
 - an inline script that sets the theme before first paint, with the kit's rule from `@marinebon/ui` `theme.js`:
   `?theme=light|dark`, then `localStorage` key `mbon-theme`, then `prefers-color-scheme`. It writes `data-theme` and
   `color-scheme` on `<html>`;
-- a comment that page titles are "&lt;view&gt; · Ocean Metrics Reports" ("... · MBON" for the MBON instance).
+- a comment that page titles are "&lt;view&gt; · Ocean Metrics Dashboards" ("... · MBON" for the MBON instance).
 
 ## Regenerate
 

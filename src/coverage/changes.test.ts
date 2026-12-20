@@ -133,8 +133,8 @@ describe('the catalog opening in the feeds', () => {
     ]
     expect(foldOpened(rows).map(r => [r.place_id, r.indicator, r.kind, r.seen, r.sentence])).toEqual([
       ['NMS:A', 'a:1', 'new', '2026-10-23', 'a:1 new'],
-      ['NMS:A', '', 'new', '2026-10-20', 'Catalog opened: 2 indicators in Alpha Sanctuary have their first values (the first full build, 2026-10-20).'],
-      ['NMS:B', '', 'new', '2026-10-20', 'Catalog opened: 1 indicator in NMS:B has its first values (the first full build, 2026-10-20).'],
+      ['NMS:A', '', 'new', '2026-10-20', 'Catalog opened: 2 metrics in Alpha Sanctuary have their first values (the first full build, 2026-10-20).'],
+      ['NMS:B', '', 'new', '2026-10-20', 'Catalog opened: 1 metric in NMS:B has its first values (the first full build, 2026-10-20).'],
       ['NMS:A', 'a:3', 'status', '2026-10-20', 'a:3 status'],
     ])
   })
@@ -144,7 +144,7 @@ describe('the catalog opening in the feeds', () => {
     expect(json(cat, 'changes/2026-10-20.json')).toHaveLength(2)
     const feed = readFileSync(join(cat, 'feeds/place=NMS:A.xml'), 'utf8')
     expect(feed.match(/<entry>/g)).toHaveLength(2)   // the status row and one fold
-    expect(feed).toContain('Catalog opened: 1 indicator in Alpha Sanctuary has its first values')
+    expect(feed).toContain('Catalog opened: 1 metric in Alpha Sanctuary has its first values')
     expect(feed).toContain('href="https://oceanmetrics.io/indicators/#view=place&amp;place=NMS:A&amp;coll=places"/>')
     expect(validate('feeds-index', json(cat, 'feeds/index.json')).errors).toEqual([])
   })

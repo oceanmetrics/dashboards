@@ -196,7 +196,7 @@ function overCaps(layout: Layout, places: number, indicators: number): string[] 
   const c = LAYOUTS[layout].caps
   const over: string[] = []
   if (c.places != null && places > c.places) over.push(`places > ${c.places}`)
-  if (c.indicators != null && indicators > c.indicators) over.push(`indicators > ${c.indicators}`)
+  if (c.indicators != null && indicators > c.indicators) over.push(`metrics > ${c.indicators}`)
   if (c.panels != null && places * indicators > c.panels) over.push(`panels > ${c.panels}`)
   return over
 }
@@ -222,9 +222,9 @@ export function budget(layout: Layout, places: number, indicators: number, categ
 export function budgetLine(layout: Layout, b: Budget): string {
   const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`
   const c = LAYOUTS[layout].caps
-  const head = `${n(b.places, 'place')} × ${n(b.indicators, 'indicator')} = ${n(b.panels, 'panel')}`
+  const head = `${n(b.places, 'place')} × ${n(b.indicators, 'metric')} = ${n(b.panels, 'panel')}`
   if (LAYOUTS[layout].paged) return `${head}; ${LAYOUTS[layout].title} pages them all`
-  const caps = [c.places != null ? `${c.places} places` : null, c.indicators != null ? `${c.indicators} indicators` : null, c.panels != null ? `${c.panels} panels` : null].filter(Boolean)
+  const caps = [c.places != null ? `${c.places} places` : null, c.indicators != null ? `${c.indicators} metrics` : null, c.panels != null ? `${c.panels} panels` : null].filter(Boolean)
   return `${head}; ${LAYOUTS[layout].title} shows up to ${caps.join(' and ')}`
 }
 

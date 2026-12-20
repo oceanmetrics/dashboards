@@ -145,7 +145,7 @@
       const z = await sw.buildSwZip(plan)
       downloadBlob(z.blob, z.name)
       swNote = {
-        text: `${z.name}: ${z.figures} ${z.figures === 1 ? 'figure' : 'figures'}${z.noPng ? `, ${z.noPng} without a PNG (this browser could not draw it; the folder has the SVG)` : ''}${left.length ? `; ${left.length} place × indicator ${left.length === 1 ? 'pair' : 'pairs'} left out` : ''}.`,
+        text: `${z.name}: ${z.figures} ${z.figures === 1 ? 'figure' : 'figures'}${z.noPng ? `, ${z.noPng} without a PNG (this browser could not draw it; the folder has the SVG)` : ''}${left.length ? `; ${left.length} place × metric ${left.length === 1 ? 'pair' : 'pairs'} left out` : ''}.`,
         left,
       }
     } catch (e) {
@@ -281,7 +281,7 @@
   {/if}
 
   {#if model.places.length === 0 || model.indicators.length === 0}
-    <Notice kind="warn">Nothing to show: no chosen place has a value for a chosen indicator. Choose others in the Select section above.</Notice>
+    <Notice kind="warn">Nothing to show: no chosen place has a value for a chosen metric. Choose others in the Select section above.</Notice>
   {:else if !showBody}
     <Notice kind="info">The report is too large for {info.title} as it is. Use one of the fixes above, or open the builder.</Notice>
   {/if}

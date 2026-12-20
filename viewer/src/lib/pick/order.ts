@@ -18,7 +18,7 @@ export function orderLabel(o: OrderSpec): string {
   if (isDefaultOrder(o)) return 'A to Z'
   const parts: string[] = []
   if (!isDefaultAxis(o.places)) parts.push(`Places: ${axisWords(o.places.sort, PLACE_SORT_WORDS, o.places)}`)
-  if (!isDefaultAxis(o.indicators)) parts.push(`Indicators: ${axisWords(o.indicators.sort, INDICATOR_SORT_WORDS, o.indicators)}`)
+  if (!isDefaultAxis(o.indicators)) parts.push(`Metrics: ${axisWords(o.indicators.sort, INDICATOR_SORT_WORDS, o.indicators)}`)
   return parts.join(' · ')
 }
 

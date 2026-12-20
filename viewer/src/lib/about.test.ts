@@ -3,10 +3,11 @@ import { ABOUT_KEY, ABOUT_LINE, ABOUT_TITLE, PLACES_HREF, aboutDismissed, setAbo
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } }
 
-describe('the definition at the top of Reports', () => {
+describe('the definition at the top of Dashboards', () => {
   it('says what the app does and links the Places app', () => {
-    expect(ABOUT_TITLE).toBe('Reports')
-    expect(ABOUT_LINE).toMatch(/^Compare many places and many indicators in one view\./)
+    expect(ABOUT_TITLE).toBe('Dashboards')
+    expect(ABOUT_LINE).toMatch(/^Choose places and metrics once/)
+    expect(ABOUT_LINE).toContain('It is not an indicator in the sense of a vetted measure')
     expect(PLACES_HREF).toBe('https://oceanmetrics.io/places/')
   })
   it('shows on a first visit, is remembered once dismissed, and comes back when asked', () => {

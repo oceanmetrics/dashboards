@@ -77,7 +77,7 @@
     /** every place the selection can name (the Select section's); the embed has none and reads the coverage's when a rule needs places */
     universe?: Place[] | null
     onpatch: (p: Partial<ViewState>) => void
-    /** "another indicator": the indicator picker of the Select section (the app only) */
+    /** "another indicator": the metric picker of the Select section (the app only) */
     onother?: () => void
     /** ms from the start of the view until the map was drawn */
     onready?: (ms: number) => void
@@ -454,7 +454,7 @@
 <svelte:window onkeydown={onkey} />
 
 {#if !ind || !model}
-  <Notice kind="info">No selected indicator has values for the selected places. Choose others in the Select section above{#if onother}, or <button type="button" class="lnk" onclick={onother}>choose another indicator</button>{/if}.</Notice>
+  <Notice kind="info">No selected metric has values for the selected places. Choose others in the Select section above{#if onother}, or <button type="button" class="lnk" onclick={onother}>choose another metric</button>{/if}.</Notice>
 {:else}
   <section class="controls" aria-label="Map controls">
     <IndicatorPicker mode="single" label={family ? FAMILY_LABEL : ind.short} indicators={pickList} vocabs={m.vocabularies} vocab={view.vocab}

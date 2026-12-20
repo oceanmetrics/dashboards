@@ -1,5 +1,5 @@
 /* ============================================================================
-   Data colours for maps (oceanmetrics/indicators brand/themes)
+   Data colours for maps (oceanmetrics/dashboards brand/themes)
    One set for every brand: a value keeps its colour whichever instance shows it. Loaded by the viewer beside the
    brand theme; components use these tokens only, never hex. Validated 2026-10-20 with the dataviz skill's
    validate_palette.js against the map basemaps (Esri Light Gray Canvas ~#e8e8e6, Dark Gray Canvas ~#262626):

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code in `oceanmetrics/indicators`: **Ocean Metrics Reports** (the app, named Indicators until 2026-12-20; address, repo, manifest and hash keys keep `indicators`), any place × any indicator × time.
+Guidance for Claude Code in `oceanmetrics/dashboards` (until 2026-12-20 `oceanmetrics/indicators`): **Ocean Metrics Dashboards** (the app, named Indicators and then Reports until 2026-12-20; the store folder, manifest, schema fields and hash keys keep `indicators`), any place × any metric × time.
 The plan is `~/Github/bbest/notes/om/plans_todo/2026-10-19_indicator-matrix_plan.md` (§1 contract, §2 manifest,
 §6 reports and status methods, §8 branding and icons; its "Decisions" sections are settled). The OBIS track is
 `2026-10-19_eez-obis-exact_plan.md` (obisindicators, its own repo).
@@ -20,8 +20,8 @@ npx vitest run src/report/spec.test.ts            # one file
 npm run check                                     # svelte-check + tsc
 npm run dev                                       # viewer on http://localhost:5181/ (reads catalog/)
 node viewer/scripts/shoot.mjs [--only <name>]     # screenshots -> docs/shots/; look at them
-node viewer/scripts/shoot.mjs --url https://oceanmetrics.io/indicators/ --out docs/shots/live   # the deployed site
-node viewer/scripts/keys.mjs [--url <site>]       # keyboard: cell -> drawer -> Esc -> focus back; place link -> the places page (new tab); the sort select (ps=below), the pager (page=2), an OBIS fold (unfold=); default matrix (indicators in rows) cell round trip, places-as-rows (#axes=p), remove button -> xp=/xi=; the order: Alt+arrow and the Move buttons, a drag, grouping off, the Order control
+node viewer/scripts/shoot.mjs --url https://oceanmetrics.io/dashboards/ --out docs/shots/live   # the deployed site
+node viewer/scripts/keys.mjs [--url <site>]       # keyboard: cell -> drawer -> Esc -> focus back; place link -> the places page (new tab); the sort select (ps=below), the pager (page=2), an OBIS fold (unfold=); default matrix (metrics in rows) cell round trip, places-as-rows (#axes=p), remove button -> xp=/xi=; the order: Alt+arrow and the Move buttons, a drag, grouping off, the Order control
 npm run icons:paths && npm run icons:build && npm run icons:sheet   # after any change to brand/ sources
 ```
 
@@ -96,7 +96,7 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   trend and method words and the status note are `@oceanmetrics/status`'s. The Matrix's summary line, header counts and status sorts read `rollups`
   (`matrix.ts`: `selectionRollups`, `statusRank`); the OBIS fold (`foldColumns`) uses the package's `STATUS_RULES`; the grid pages at `PAGE_SIZE` (60) with
   `pageRows`. A rule the viewer needs that a place's card needs too belongs in the package (platform), not here.
-- **The order of places and indicators** (`src/report/order.ts`, `ReportSpec.order`) is part of the shared selection: sort key, grouping on or off and a custom id list
+- **The order of places and metrics** (`src/report/order.ts`, `ReportSpec.order`) is part of the shared selection: sort key, grouping on or off and a custom id list
   per axis (`ps pg po` / `is ig io`; `po`/`io` lead with `g:<group id>` entries). One tested ordering function serves the Matrix (`selectionRows`, `groupColumns`), the Report (`buildReport`), the Map's
   table (`map/tableOrder.ts`) and the pickers; the moves (drag, Alt+arrow) are pure functions there too and `viewer/src/lib/reorder.ts` only wires them to the header cells. `lat`/`lon` (bbox
   centre, `src/coverage/centre.ts`) are the only way places are ordered by position: never recompute them elsewhere. The status sorts (`ps=above|below|recent`,
@@ -131,7 +131,7 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   history entry (`hash.ts` `historyStep`, App's hash effect), everything else replaces it. A hover shot is taken with `Page.captureScreenshot` (puppeteer's screenshot fires a mouseout that clears the readout).
   Every map shares one `setupMapLibre` (`map/setup.ts`); a `$effect` that makes a slot keys on strings
   (`layerKey`, the places' key), never on `view`, which is a new object on every hash change, or a new `t` remakes the slot instead of `update(t)`.
-- **The pickers** (`viewer/src/lib/pick/`): one place picker and one indicator picker for every view, the rules in plain
+- **The pickers** (`viewer/src/lib/pick/`): one place picker and one metric picker for every view, the rules in plain
   `.ts` (`places.ts`, `placesTree.ts`, `indicators.ts`, `indicatorsTree.ts`; the `*Tree` files and the panels load on the
   first open, so keep them out of the entry). Shared look-alike CSS lives once in `viewer/src/app.css` as `om-*` classes
   (gzip is per file, so a copy in every stylesheet costs): the CSS budget was met that way, not raised.
@@ -171,7 +171,7 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   the gate's rule lives in om-extract (`parity.gate()`), never here, and `tests/test_stats_unit.py` runs the script on fakes. `adapters/cmems_places.py` reads that
   folder into `values/indicator=<id>/coll=<the place's collection>/`; the sanctuaries (`coll=noaa_sanctuaries`; the producer's rows under the old `places` too: `owner_path()`, `entry_names()`) stay
   eco-indicators' (a values file another adapter wrote is never overwritten), and the manifest states the dataset of the
-  family's own producer when an indicator has files from both. Its scientific stack is the `cmems` dependency group
+  family's own producer when a metric has files from both. Its scientific stack is the `cmems` dependency group
   (`uv sync --group cmems`), imported inside functions, so the base install and the triage runner stay light.
 - **Producers without a STAC state their dataset in `provenance.dataset`** (SDG, `eco_indicators.py` for the Copernicus
   Marine long records at a pinned eco-indicators commit, `obis.py` for the obis-h3 release's `place_exact` layer); the
@@ -193,6 +193,12 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
 - **Themes:** `brand/themes/mbon.css` (the kit's tokens as they are) and `oceanmetrics.css` (DESIGN.md mapped onto
   the kit's semantic tokens: teal brand, one sun action with dark ink). Hex values live only in theme and token
   files; components use semantic tokens (`@marinebon/ui` rules). Check both themes and 390 px. Floating panels (pickers, drawer, kit Menu, the full-screen side column) use `--overlay-bg|border|shadow`, never `--bg-surface`+`--border`, so they stand off the page in dark mode; the Map's globe and full-screen rules are in `viewer/src/lib/map/frame.ts` (the full-screen wrapper holds the map AND its legend; the element API where it exists, a fixed expanded box where not). New theme tokens go in the theme files (inlined in the JS), not `app.css`: the entry CSS is at its budget.
+
+## Words
+
+- **Dashboards** is the app (title, nav door, definition). A **metric** is one dataset summarised over one place, through time; an **indicator** is only a measure a group has vetted (UN SDG, ONMS condition report, IEA, GOOS). The **Report** view and its downloads keep their name. The app says "metric" everywhere a reader sees it.
+- Machine names keep `indicator` because published files, saved links and other programs depend on them: the store folder `indicators/`, `indicators.json`, `values/indicator=<id>/`, schema fields and `$id`s, hash keys (`ii ix is ig io ind pi`), ids, localStorage keys, analytics events, exported names (`Indicator`, `IndicatorCard`, `indicatorsTree.ts`), CSS classes, config file names, the `om_indicators` package and the nav item's `id`. Issue-form labels that `requests.py` parses (`Indicator`) stay too. Never rename them to match the words.
+- Cards' sentences come from `@oceanmetrics/catalog`; until its next release a few still say "indicator" (do not copy them here).
 
 ## Conventions
 

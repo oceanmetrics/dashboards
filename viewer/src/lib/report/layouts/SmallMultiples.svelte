@@ -75,7 +75,7 @@
       {#if r.by === 'indicator'}
         <p class="axisnote om-note-s">{domain ? 'One y axis for every place in this row.' : shared ? '' : 'Each place has its own y axis.'}</p>
       {:else}
-        <p class="axisnote om-note-s">Each indicator has its own y axis: they differ in unit.</p>
+        <p class="axisnote om-note-s">Each metric has its own y axis: they differ in unit.</p>
       {/if}
       <ul class="panels" class:skim={depth === 'skim'} class:dive={depth === 'dive'}>
         {#each r.panels as p, n (p.place.id + p.ind.id)}

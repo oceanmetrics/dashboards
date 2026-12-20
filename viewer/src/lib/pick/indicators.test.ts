@@ -111,8 +111,8 @@ describe('a tick is a change of the selection\'s rules', () => {
 
 describe('the button', () => {
   it('multi label: count, vocabulary, and leads only when on', () => {
-    expect(multiIndicatorLabel(11, 'onms', true)).toBe('11 indicators · ONMS sections · leads only')
-    expect(multiIndicatorLabel(1, 'eov', false)).toBe('1 indicator · GOOS EOVs')
+    expect(multiIndicatorLabel(11, 'onms', true)).toBe('11 metrics · ONMS sections · leads only')
+    expect(multiIndicatorLabel(1, 'eov', false)).toBe('1 metric · GOOS EOVs')
   })
 })
 

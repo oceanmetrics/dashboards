@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Ocean Metrics Indicators: status methods, coverage builder, icons and the viewer",
+  "description": "Ocean Metrics Dashboards: status methods, coverage builder, icons and the viewer",
   "license": "MIT",
   "scripts": {
     "dev": "vite --config viewer/vite.config.ts",

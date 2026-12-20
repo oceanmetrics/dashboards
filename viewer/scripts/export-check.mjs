@@ -1,5 +1,5 @@
-// the report's Download in a real browser: serves the built viewer (npm run build with VITE_BASE=/indicators/) at
-// /indicators/, opens the Report view on the default selection (the published catalog), shoots the Download menu open at
+// the report's Download in a real browser: serves the built viewer (npm run build with VITE_BASE=/dashboards/) at
+// /dashboards/, opens the Report view on the default selection (the published catalog), shoots the Download menu open at
 // 1280 and 390 px in light and dark, downloads the HTML and the Word files and checks them: the HTML opens with no network
 // request and shows its figures and the QR (whose modules are qrcode-generator's for the permalink printed beside it); the
 // .docx unzips, its word/document.xml holds the title, a place name and the permalink, and word/media/ holds the images.
@@ -22,23 +22,23 @@ const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/M
 const ARGS = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon' }
 
-if (!existsSync(join(DIST, 'index.html'))) throw new Error('build the viewer first: VITE_BASE=/indicators/ npm run build')
+if (!existsSync(join(DIST, 'index.html'))) throw new Error('build the viewer first: VITE_BASE=/dashboards/ npm run build')
 mkdirSync(OUT, { recursive: true })
 mkdirSync(SHOTS, { recursive: true })
 for (const f of readdirSync(OUT)) rmSync(join(OUT, f), { recursive: true })
 
-// ---- a static server for viewer/dist at /indicators/ ----
+// ---- a static server for viewer/dist at /dashboards/ ----
 const server = createServer((req, res) => {
   const path = decodeURIComponent((req.url ?? '/').split('?')[0])
-  if (!path.startsWith('/indicators/')) { res.statusCode = 404; return res.end() }
-  let file = join(DIST, path.slice('/indicators/'.length))
+  if (!path.startsWith('/dashboards/')) { res.statusCode = 404; return res.end() }
+  let file = join(DIST, path.slice('/dashboards/'.length))
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
   if (!existsSync(file)) { res.statusCode = 404; return res.end() }
   res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream')
   createReadStream(file).pipe(res)
 })
 await new Promise(r => server.listen(0, '127.0.0.1', r))
-const BASE = `http://127.0.0.1:${server.address().port}/indicators/`
+const BASE = `http://127.0.0.1:${server.address().port}/dashboards/`
 
 const results = []
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`) }

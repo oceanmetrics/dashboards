@@ -363,8 +363,8 @@ describe('the summary: the rollups of the selection (@oceanmetrics/catalog rollu
     expect(r.places.map(p => [p.id, p.above, p.below])).toEqual([['NMS:A', 1, 1], ['NMS:B', 0, 0]])
   })
   it('the summary line: places by indicators, the counts, the latest period', () => {
-    expect(summaryText(2, 2, r)).toBe('2 places × 2 indicators: 1 above, 1 within, 1 below, 1 without a status; latest 2025')
-    expect(summaryText(1, 1, selectionRollups([], [], []))).toBe('1 place × 1 indicator: 0 above, 0 within, 0 below, 0 without a status')
+    expect(summaryText(2, 2, r)).toBe('2 places × 2 metrics: 1 above, 1 within, 1 below, 1 without a status; latest 2025')
+    expect(summaryText(1, 1, selectionRollups([], [], []))).toBe('1 place × 1 metric: 0 above, 0 within, 0 below, 0 without a status')
   })
   it('a header says its counts and its latest period; one with no cells says so', () => {
     expect(headerCounts(r.places[0])).toBe('1 above, 0 within, 1 below, 0 without a status; latest 2025')
