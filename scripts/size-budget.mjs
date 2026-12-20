@@ -18,8 +18,9 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // jsRest was 200 kB until 2026-10-23: raised to 205 kB for the shared card rules of @oceanmetrics/catalog and the Matrix's summary, sorts,
 // fold and pager (README "Size budget"), and to 210 kB on 2026-10-23 for the shared bar's lazy chunk (@oceanmetrics/nav, 4.9 kB; README "Size budget"),
 // and to 212 kB on 2026-10-23 for Help -> Try these and the Map tab's subtitle (finding the map's features; README "Size budget")
+// and to 214 kB on 2026-12-20 for the report's Download menu, the Reports definition and the split the cmems kind made (README "Size budget")
 // jsExport (2026-12-20): the report's Download, HTML and Word with the QR of the permalink (README "Size budget")
-const BUDGET = { jsEntry: 110_000, jsRest: 212_000, jsMap: 330_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+const BUDGET = { jsEntry: 110_000, jsRest: 214_000, jsMap: 330_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))

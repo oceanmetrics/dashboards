@@ -639,7 +639,7 @@ People" (PPG-26-197).
 
 ## Size budget
 
-`node scripts/size-budget.mjs` after `npm run build`, in gzip: entry JS ≤ 110 kB, all JS except the map chunk ≤ 212 kB (200 until 2026-10-23, 205 until the bar, 210 until Try these),
+`node scripts/size-budget.mjs` after `npm run build`, in gzip: entry JS ≤ 110 kB, all JS except the map chunk ≤ 214 kB (200 until 2026-10-23, 205 until the bar, 210 until Try these, 212 until the Download),
 the map chunk (MapLibre, pmtiles and the map components) ≤ 330 kB, the report's Download (export JS) ≤ 140 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
 At the first deploy (2026-10-20) the entry was 86.5 kB and the CSS 6.7 kB. The map chunk has its own budget because
 MapLibre is about 230 kB gzip and is loaded only when the Map view is opened. With the two pickers (2026-10-20) the entry is 107.0 kB and the CSS 14.98 kB (107.6 and 15.0 with the place sets: their code is the Map's or lives in the lazy panels, and their rules reuse `om-*` classes): the picker panels and their rules load on the first open, and rules that several components repeated live once in `viewer/src/app.css` as `om-*` classes (gzip is per file, so each copy cost bytes). Nothing was raised for the pickers. With the globe and full screen (2026-10-20) the entry is 108.1 kB (the hash key, three icons and the overlay tokens, which live in the inlined theme files) and the CSS 14.99 kB: the `--map-sea` and `--overlay-*` tokens and the Menu rule are in `brand/themes/*.css` (inlined in the JS), not in the entry CSS. Nothing was raised. With the shared selection and the Select section (2026-10-20) the entry was 109.7 kB and the CSS 14.9 kB before the merge with the globe and the report layouts (the toggling rules of `report/tree.ts` load with the first tick or removal, the gazetteer's index loader and the picker panels on first use; the Tree's look-alike CSS moved rather than grew).  After the three merges of 2026-10-20 (globe, report layouts, shared selection) the entry was 111.3 kB, over budget; the
@@ -650,6 +650,11 @@ With Copernicus Marine's tiles (2026-12-20) the lazy chunk of the `cmems` kind (
 line of its own, **cmems JS** ≤ 6 kB, as the engine has: it loads only when a Copernicus Marine layer is chosen. The Map's chunk took the
 curated list and the wiring (+0.9 kB, 326.6 of 330), the entry the viewer's own key codec in `layerSlot.ts` (103.1 of 110), the rest 210.3 of 212.
 Nothing else was raised.
+
+Raised on 2026-12-20: **all JS except the map chunk, 212 to 214 kB.** The report's Download menu, the Reports definition and the `cmems`
+kind, merged the same day, read 211.7 kB together on a laptop and 212.2 kB in CI, and the deploy stopped. Of the growth, 0.7 kB is the map
+package's key codec (`slot-*`), which the `cmems` kind's lazy chunk now shares with the entry, so the bundler gave it a chunk of its own; it is
+counted here because the entry loads it. CI reads up to 1.6 kB more than a laptop on these lines: leave at least that much room before a merge.
 
 With the order (2026-10-20: the ordering rules, the Matrix's drag and drop and keys, the hash keys) the entry is 96.7 kB of 110 (+4.1), the CSS 14.5 kB of 15 (+1.5: the move buttons, the drop bars and the touch rules of the Matrix, the Order control reuses `om-*` classes), the other JS 195.9 kB of 200 (the Order panel, the picker orders and the table order; the map chunk 290.7 kB);
 the Order panel (`OrderPanel.svelte`) is a lazy chunk. Nothing was raised.
