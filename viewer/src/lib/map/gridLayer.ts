@@ -102,6 +102,56 @@ export function slicedIds(places: readonly SlicePlace[], leftOut: readonly strin
 /** a key that changes when the sliced places do (the slot is made again) */
 export const slicePlacesKey = (s: SlicePlaces) => s.places.map(p => `${p.coll}/${p.id}`).join(',')
 
+// ---- which places are sliced first (audit 2026-12-19: the Map sliced every sanctuary on load) ----
+
+/** a place smaller than this on screen (px across) waits until it is zoomed to: its cells would be under a pixel */
+export const MIN_VIEW_PX = 8
+
+/** the places the map shows large enough to slice: their size on screen, in px across, at least `min` */
+export const placesBigEnough = (sizes: ReadonlyMap<string, number>, min = MIN_VIEW_PX): string[] => [...sizes].filter(([, px]) => px >= min).map(([id]) => id)
+
+/**
+ * the batches the slot slices, in order: the selected place alone first (it draws before the rest are asked for), then the
+ * other places in view; a place neither selected nor in view waits until it comes into view. the slot skips what it holds
+ */
+export function sliceOrder(all: SlicePlaces, selected: string | null, inView: ReadonlySet<string>): SlicePlace[][] {
+  const sel = all.places.filter(p => p.id === selected)
+  const seen = all.places.filter(p => p.id !== selected && inView.has(p.id))
+  return [sel, seen].filter(b => b.length)
+}
+
+/** what the legend adds while places wait to be in view: "4 more places are sliced when they come into view" */
+export function waitingPlacesLine(n: number): string {
+  return n > 0 ? `${n} more place${n === 1 ? ' is' : 's are'} sliced when ${n === 1 ? 'it comes' : 'they come'} into view` : ''
+}
+
+// ---- what the slot waits on (the Map's waiting line) ----
+
+/** what a grid slot is doing while its slice is not drawn yet */
+export type Stage =
+  | { what: 'places' }
+  | { what: 'outlines'; n: number }
+  | { what: 'axes' }
+  | { what: 'slice'; day: string | null }
+  | { what: 'retry'; attempt: number; tries: number; reason: string }
+  | { what: 'compute'; engine: boolean }
+
+/**
+ * what the slot waits on, in words, as the places page says what it reads ("Reading the atlas and ERDDAP catalogs…"): the
+ * place in view, the outlines, the server and the day it is asked for, a server that dropped a request and is asked again,
+ * the engine; after 3 s, how long it has waited
+ */
+export function waitingWords(s: Stage, host: string, secs = 0): string {
+  const many = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+  const w = s.what === 'places' ? 'waiting for a place to come into view'
+    : s.what === 'outlines' ? `reading the outlines of ${many(s.n, 'place')} from the gazetteer`
+    : s.what === 'axes' ? `asking ${host} for the grid around the places`
+    : s.what === 'slice' ? `asking ${host} for ${s.day ? dayWords(s.day) : 'its latest step'}`
+    : s.what === 'retry' ? `${host} did not answer (${s.reason}); asking again, try ${s.attempt + 1} of ${s.tries}`
+    : s.engine ? 'starting the engine in the browser (DuckDB-WASM, once a page)' : 'cutting the slice to the places in the browser'
+  return secs >= 3 ? `${w} · ${secs} s` : w
+}
+
 // ---- the cell budget ----
 
 /** one lobe's request is at most this many cells a step (PMNM's west lobe at 0.05° is about 100,000) */
@@ -193,7 +243,7 @@ export function dayWords(day: string): string {
 export function sliceAt(t: string | null, day: string | null, period: (t: string) => string): string {
   if (!t) return day ? `${dayWords(day)}, its last step` : 'the latest time'
   const p = period(t)
-  return day && p !== day ? `${p} (the step at ${dayWords(day)})` : p
+  return day && p !== day && p !== dayWords(day) ? `${p} (the step at ${dayWords(day)})` : p
 }
 
 // ---- the legend and the credit ----
@@ -229,13 +279,13 @@ export function unitLabel(unit: string | null | undefined): string | null {
 const num = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2))
 
 /**
- * "Layer: <title> at <period> · <via>", then its range ("12.3 to 30.1 °C") once the slice is in, "loading the slice…" until
- * then, and "· <problem>" when something went wrong
+ * "Layer: <title> at <period> · <via>", then its range ("12.3 to 30.1 °C") once the slice is in, "loading the slice: <what it
+ * waits on>…" until then, and "· <problem>" when something went wrong
  */
-export function slotLegendLine(l: LegendSpec, period: (t: string) => string, day: string | null = null): string {
+export function slotLegendLine(l: LegendSpec, period: (t: string) => string, day: string | null = null, waiting = ''): string {
   const at = sliceAt(l.t ?? null, day, period)
   const range = l.ramp ? ` · ${num(l.ramp.min)} to ${num(l.ramp.max)}${l.units ? ` ${l.units}` : ''}` : ''
-  const state = l.problem ? ` · ${l.problem}` : l.ramp || l.classes?.length ? '' : ' · loading the slice…'
+  const state = l.problem ? ` · ${l.problem}` : l.ramp || l.classes?.length ? '' : ` · loading the slice${waiting ? `: ${waiting}` : ''}…`
   return `Layer: ${l.title} at ${at} · ${l.via}${range}${state}`
 }
 

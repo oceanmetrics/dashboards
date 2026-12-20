@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brushWindow, clampWindow, defaultWindow, fractionOf, indexAt, keyWindow, panWindow, windowStart, zoomWindow } from './timeWindow.ts'
+import { brushWindow, clampWindow, defaultWindow, fractionOf, indexAt, keyWindow, panWindow, periodIndex, windowStart, zoomWindow } from './timeWindow.ts'
 
 describe('the window a grain opens with', () => {
   it('is a year of months, a decade of years, three decades, a month of days', () => {
@@ -59,4 +59,18 @@ describe('pan, brush, zoom, keys', () => {
     expect(keyWindow('ArrowRight', false, 19, 4, 20)).toEqual({ t: 19, w: 4 })
     expect(keyWindow('a', false, 10, 4, 20)).toBeNull()
   })
+})
+
+describe('the scrubber\'s index of the period drawn (a link\'s day, IND-04/05)', () => {
+  const P = ['2026-09-01', '2026-10-01', '2026-11-01']
+  it('is the period\'s own index', () => expect(periodIndex(P, '2026-10-01')).toBe(1))
+  it('is the latest for null', () => expect(periodIndex(P, null)).toBe(2))
+  it('regression: a period past the record is its last, never the first (grain=day&t=2026-12-17 read 1986)', () => {
+    expect(periodIndex(P, '2026-12-01')).toBe(2)
+  })
+  it('a period between two is the one before it, and one before them all the first', () => {
+    expect(periodIndex(P, '2026-10-17')).toBe(1)
+    expect(periodIndex(P, '1980-01-01')).toBe(0)
+  })
+  it('is 0 with no periods', () => expect(periodIndex([], '2026-10-01')).toBe(0))
 })

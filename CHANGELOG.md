@@ -2,6 +2,26 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.3.0 (2026-12-21)
+
+The Map's audit rows (round 1).
+
+- **A one-click layer that stays up (IND-01).** "Add SST, latest day" draws Coral Reef Watch SST (`grid:dhw_5km:CRW_SST`, PacIOOS) at
+  its latest day; MUR monthly (the oceanmetrics mirror, which drops it at times) stays in the select by name, and when its server
+  says the dataset is unknown the legend offers Coral Reef Watch instead. The Try these examples use Coral Reef Watch too.
+- **One sentence, one bar, the map first (IND-09).** "Sea surface temperature (CRW, 5 km) by status for National Marine Sanctuaries
+  (15 places mapped), 2025 (latest). Under the places: sea surface temperature, daily (Coral Reef Watch, 5 km), 19 Dec 2026, its last
+  step." The controls are one bar of selects (By month, year or decade; Colour by; Method; the layer; Palette; Compare), the
+  Period scrubber is under the map, and on a phone the controls fold behind one button.
+- **The places are sliced as they are seen (IND-14).** The selected place first, then the places in view as they come into view;
+  the legend says how many wait. The Florida Keys with Coral Reef Watch draws in 3 to 6 s, not after every sanctuary.
+- **Copy picture.** A button on the map copies the map with its sentence, legend and credit line as one PNG (or saves it where the
+  browser cannot copy a picture).
+- **The map says what it waits on.** "Layer: asking pae-paha.pacioos.hawaii.edu for 19 Dec 2026 · 3 s…", the outlines, the grid
+  around the places, a retry and its try, the engine starting, the record of the metric.
+- **A link that names a day reads cleanly.** `grain=day&t=2026-12-01` draws the places at that month (or the latest when the record
+  ends before it) and the layer at that day; the Period handle no longer jumps to the first period.
+
 ## 0.2.0 (2026-12-20)
 
 The audit rows of the Dashboards viewer.

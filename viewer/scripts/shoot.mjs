@@ -3,7 +3,8 @@
 // the place and indicator pickers open matrix_*_places_picker and matrix_*_indicators_picker, the Select section select_*, a group
 // nothing is computed for uncomputed_*, the drawer), the Place view (place_<place>_<brand>_<theme>[_390].png), the
 // Map view (map_<indicator>_<color>_<theme>[_390].png; the layer under it map_layer_*, the compare mode map_compare_*, build week 2's cell
-// readout, palette, Retry and year-range Then map_wk2_*; the second pass map_wk2b_*: the fit by viewport, PMNM, a period past the record), the Report view (report_*: the Scorecard, the Cards report, the
+// readout, palette, Retry and year-range Then map_wk2_*; the second pass map_wk2b_*: the fit by viewport, PMNM, a period past the record;
+// the audit's round 1 map_r1_*: the sentence and one bar, the Florida Keys demo, a link's day, the waiting line, Copy picture), the Report view (report_*: the Scorecard, the Cards report, the
 // open builder over budget, the print preview, Small multiples, the Quad plot, the Map sheet and the Dossier), the order of the rows
 // and columns (order_*: the Order control open, a flat north-to-south order in both orientations, a custom order, a drag in progress with
 // its drop bar and a refused drop, the move buttons on focus) and the embed route (embed_*).
@@ -37,15 +38,16 @@ const MAP_PHONE = { width: 390, height: 2400, deviceScaleFactor: 2, isMobile: tr
 const SST = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries'
 const MPA = 'view=map&ind=sdg:ER_MRN_MPA&pi=coll:mr_eez&color=value'
 // the layer under the map: a grid slice of the dataset at the step of t, computed in the browser. --layer swaps the dataset
-// (`--layer grid:jplMURSST41mday:sst`, the oceanmetrics mirror, when PacIOOS does not answer)
+// (`--layer grid:jplMURSST41mday:sst`, MUR monthly from the oceanmetrics mirror, when PacIOOS does not answer; the mirror drops it at times)
 const LAYER = SST + '&grain=month&t=2024-07&layer=' + arg('--layer', 'grid:dhw_5km:CRW_SST')
 // the compare mode: the layer at t (July 2024) right of the swipe and at t2 (July 2016) left of it, one scale over both; anom=1 the
-// difference. MUR monthly from the oceanmetrics mirror (PacIOOS has been down); 1280 wide, as the gate asks
-const COMPARE = SST + '&grain=month&t=2024-07&t2=2016-07&layer=' + arg('--compare-layer', 'grid:jplMURSST41mday:sst')
+// difference. Coral Reef Watch SST from PacIOOS, the Map's one-click layer since the audit's round 1 (`--compare-layer
+// grid:jplMURSST41mday:sst` for MUR monthly from the oceanmetrics mirror); 1280 wide, as the gate asks
+const COMPARE = SST + '&grain=month&t=2024-07&t2=2016-07&layer=' + arg('--compare-layer', 'grid:dhw_5km:CRW_SST')
 const WIDE = { width: 1280, height: 1500, deviceScaleFactor: 2 }
 // build week 2: the layer over one place (the retry shots), and the year-range Then over it
 // (`--t 2024-01` for a layer whose July is empty there, such as IMERG's precipitation: `--compare-layer grid:IMERG_monthly_global_precip:precipitation`)
-const LAYER_ONE = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=' + arg('--t', '2024-07') + '&layer=' + arg('--compare-layer', 'grid:jplMURSST41mday:sst')
+const LAYER_ONE = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=' + arg('--t', '2024-07') + '&layer=' + arg('--compare-layer', 'grid:dhw_5km:CRW_SST')
 const RANGE = LAYER_ONE + '&t2=2003-2012'
 // build week 2, second pass (map_wk2b_*): a place framed by the viewport (row 24: at 390 it fills the frame's width), the year-range
 // Then with the "Compare with" select whole, and the difference without the Palette select and with its Then said once; Papahanaumokuakea
@@ -54,6 +56,10 @@ const IMERG = 'grid:IMERG_monthly_global_precip:precipitation'
 const PMNM = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:PMNM&place=ONMS:PMNM&grain=month&t=2024-01&layer=' + IMERG
 const CLAMP = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=2026-08&layer=' + IMERG
 const FKNMS = 'view=place&place=ONMS:FKNMS'
+// the audit's round 1 (map_r1_*): the sanctuaries with no layer (the sentence and the one bar, the map first), the Florida Keys with
+// Coral Reef Watch SST at its latest day (the demo), a link that names a day, the waiting line (the slabs held back), Copy picture
+const R1_FK = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&place=ONMS:FKNMS&layer=grid:dhw_5km:CRW_SST'
+const R1_DAY = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&place=ONMS:FKNMS&grain=day&t=2026-12-01&layer=grid:dhw_5km:CRW_SST'
 // Copernicus Marine's own tiles under the places (the cmems kind, 2026-12-20): a physics and a biogeochemistry layer of the two
 // monthly products over the Florida Keys, drawn by Copernicus Marine's WMTS for the whole ocean
 const CMEMS_AT = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&place=ONMS:FKNMS&grain=month&t=2024-07&layer=cmems:'
@@ -168,6 +174,39 @@ const failSlabs = async page => {
     else r.continue()
   })
 }
+// the waiting line: every slab request of the slice is held back 25 s, so the map is shot while it says what it waits on. the
+// page's own fetch is wrapped (request interception held the basemap's tiles too, and the map never said it was drawn)
+const holdSlabs = async page => {
+  await page.evaluateOnNewDocument(() => {
+    const f = window.fetch.bind(window)
+    window.fetch = (u, i) => (/\/griddap\/[^?]+\.parquet/.test(String(u instanceof Request ? u.url : u)) ? new Promise(r => setTimeout(r, 25000)).then(() => f(u, i)) : f(u, i))
+  })
+}
+const addSstAndWait = async page => {
+  await openControls(page)
+  await page.evaluate(() => [...document.querySelectorAll('section.controls button')].find(b => /Add SST/.test(b.textContent ?? ''))?.click())
+  await page.waitForFunction(() => /asking .* for /.test(document.querySelector('.frame .wait')?.textContent ?? ''), { timeout: 90000 })
+  await page.evaluate(() => document.querySelector('.frame')?.scrollIntoView({ block: 'start' }))
+  await new Promise(r => setTimeout(r, 3500))
+}
+// Copy picture: the clipboard is allowed, the button pressed, and the picture it copied is the shot (`picture: true`)
+const allowClipboard = async page => { await page.browserContext().overridePermissions(new URL(URL_BASE).origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write']) }
+const copyPicture = async page => {
+  await page.bringToFront()
+  await page.evaluate(() => [...document.querySelectorAll('.frame button')].find(b => /Copy picture/.test(b.textContent ?? ''))?.click())
+  await page.waitForFunction(() => /Copied|Saved|not made/.test(document.querySelector('.frame .wait')?.textContent ?? ''), { timeout: 30000 })
+  console.log('  ', await page.evaluate(() => document.querySelector('.frame .wait')?.textContent))
+  return page.evaluate(async () => {
+    const items = await navigator.clipboard.read()
+    const b = await items[0].getType('image/png')
+    const bytes = new Uint8Array(await b.arrayBuffer())
+    let s = ''
+    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192))
+    return { picture: btoa(s) }
+  })
+}
+// on a phone the Map's controls fold behind one button (since the audit's round 1): open them first
+const openControls = async page => { await page.evaluate(() => document.querySelector('.ctl-toggle[aria-expanded=false]')?.click()); await new Promise(r => setTimeout(r, 200)) }
 // on a phone the legend is under the map: bring it (and its Retry) into the shot
 // a phone's own height (844): the map is under the controls, so the shot scrolls it to the top of the screen
 const showMap = async page => { await page.evaluate(() => document.querySelector('.frame')?.scrollIntoView({ block: 'start' })); await new Promise(r => setTimeout(r, 600)) }
@@ -404,6 +443,18 @@ const SHOTS = [
   ['map_wk2b_pmnm_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, PMNM, showMap],
   ['map_wk2b_pmnm_globe_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, PMNM + '&proj=globe'],
   ['map_wk2b_clamp_cinms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, CLAMP],
+  ['map_r1_start_oceanmetrics_light_1280', 'oceanmetrics', 'light', M1280, SST],
+  ['map_r1_start_oceanmetrics_dark_1280', 'oceanmetrics', 'dark', M1280, SST],
+  ['map_r1_start_oceanmetrics_light_390', 'oceanmetrics', 'light', PHONE, SST],
+  ['map_r1_start_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, SST],
+  ['map_r1_fknms_crw_oceanmetrics_light_1280', 'oceanmetrics', 'light', M1280, R1_FK],
+  ['map_r1_fknms_crw_oceanmetrics_dark_1280', 'oceanmetrics', 'dark', M1280, R1_FK],
+  ['map_r1_fknms_crw_oceanmetrics_light_390', 'oceanmetrics', 'light', PHONE, R1_FK],
+  ['map_r1_day_fknms_oceanmetrics_light_1280', 'oceanmetrics', 'light', M1280, R1_DAY],
+  ['map_r1_waiting_oceanmetrics_light_1280', 'oceanmetrics', 'light', M1280, SST + '&place=ONMS:FKNMS', addSstAndWait, holdSlabs],
+  ['map_r1_waiting_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, SST + '&place=ONMS:FKNMS', addSstAndWait, holdSlabs],
+  ['map_r1_picture_oceanmetrics_light', 'oceanmetrics', 'light', M1280, R1_FK, copyPicture, allowClipboard],
+  ['map_r1_picture_oceanmetrics_dark', 'oceanmetrics', 'dark', M1280, R1_FK, copyPicture, allowClipboard],
   ['map_sdg1451_value_oceanmetrics_light', 'oceanmetrics', 'light', MAP, MPA],
   ['map_sdg1451_value_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, MPA],
   // OBIS, the CoastWatch OBIS replacement: species of fish per EEZ, by year and by decade
@@ -411,7 +462,7 @@ const SHOTS = [
   ['map_obis_fish_decade_mbon_dark', 'mbon', 'dark', MAP, 'view=map&ind=obis:species:fish&pi=coll:mr_eez&grain=decade&t=2010'],
   // the Map's indicator chooser (the selection's indicators), the reserves (Wells coloured, the others faint)
   ['map_indicators_picker_oceanmetrics_light', 'oceanmetrics', 'light', MAP, SST + '&color=status', openPicker('Metrics', 'section.controls')],
-  ['map_indicators_picker_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, SST + '&color=status', openPicker('Metrics', 'section.controls')],
+  ['map_indicators_picker_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, SST + '&color=status', async page => { await openControls(page); await openPicker('Metrics', 'section.controls')(page) }],
   ['map_nerrs_wells_oceanmetrics_light', 'oceanmetrics', 'light', MAP, NERRS_PRECIP],
   ['map_nerrs_wells_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, NERRS_PRECIP],
   ['map_nerrs_member_oceanmetrics_light', 'oceanmetrics', 'light', MAP, NERRS_MEMBER],
@@ -592,7 +643,11 @@ try {
         console.log('   retried:', await page.evaluate(() => /no data:/.test(document.querySelector('.legend')?.textContent ?? '') ? 'still no data' : 'the slice is in'))
       }
       if (!pre && await page.evaluate(() => /no data:/.test(document.querySelector('.legend')?.textContent ?? ''))) console.log('   STILL NO DATA: shoot', name, 'again:', await page.evaluate(() => (document.querySelector('.legend')?.textContent ?? '').match(/no data: [^·]*/g)?.join(' | ')))
-      await new Promise(r => setTimeout(r, 500))
+      // the places in view are sliced after the selected one: wait until no slice is loading and the map says it waits on nothing
+      for (let k = 0; k < 3; k++) {
+        await new Promise(r => setTimeout(r, 1500))
+        await page.waitForFunction(() => !/loading the slice/.test(document.querySelector('.legend')?.textContent ?? '') && !document.querySelector('.frame .wait'), { timeout: 300000 })
+      }
       await page.waitForSelector('.map[data-state=done]', { timeout: 90000 })
     }
     // a Place view is ready when it has its rows, a card or its notice, no card is still loading and no place is being looked up
@@ -601,10 +656,13 @@ try {
     // the globe asks for more tiles after the map first says it is idle: give it a few seconds
     if (hash.includes('proj=globe')) await new Promise(r => setTimeout(r, 6000))
     await new Promise(r => setTimeout(r, 400))
-    if (act) { await act(page); await new Promise(r => setTimeout(r, 200)) }
+    const acted = act ? await act(page) : null
+    if (act) await new Promise(r => setTimeout(r, 200))
+    if (acted?.picture) writeFileSync(resolve(OUT, name + '.png'), Buffer.from(acted.picture, 'base64'))
     // the legend is shot on its own
     const legend = name.startsWith('legend_') ? await page.$('#legend') : null
-    if (legend) await legend.screenshot({ path: resolve(OUT, name + '.png') })
+    if (acted?.picture) { /* the picture is the shot */ }
+    else if (legend) await legend.screenshot({ path: resolve(OUT, name + '.png') })
     // a full-page shot resizes the viewport, so the map (62dvh) asks for new tiles: a layer's slow WMS tiles would be missing from it
     // a hover shot is taken by the protocol itself: puppeteer's screenshot makes the page see the pointer leave (a mouseout), which
     // clears the readout it is meant to show
@@ -613,7 +671,7 @@ try {
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
       writeFileSync(resolve(OUT, name + '.png'), Buffer.from(data, 'base64'))
     }
-    else await page.screenshot({ path: resolve(OUT, name + '.png'), fullPage: !name.includes('_full') && !name.startsWith('map_start') && !name.startsWith('help_try') && !hash.includes('cell=') && !hash.includes('view=place') && !hash.includes('view=report') && !hash.includes('layer=') && !embed })
+    else await page.screenshot({ path: resolve(OUT, name + '.png'), fullPage: !name.includes('_full') && !name.startsWith('map_start') && !name.startsWith('map_r1_') && !name.startsWith('help_try') && !hash.includes('cell=') && !hash.includes('view=place') && !hash.includes('view=report') && !hash.includes('layer=') && !embed })
     // a page-level sideways scroll is a layout bug at any width
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     console.log(name, overflow > 0 ? `PAGE OVERFLOW ${overflow}px` : 'ok', errors.length ? errors : '')

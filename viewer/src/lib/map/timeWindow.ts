@@ -19,6 +19,19 @@ export function defaultWindow(grain: Grain, n: number): number {
 /** a window clamped to the record: at least one step, at most n - 1 */
 export const clampWindow = (w: number, n: number) => clamp(Math.round(w), 1, Math.max(1, n - 1))
 
+/**
+ * the scrubber's index of the period drawn: its own; else the last period before it (a link's day inside a month, or past
+ * the record's end); the first when it is before them all; the last for null (the latest). a period that is not one of the
+ * record's no longer sends the handle to the first (a link's `grain=day&t=2026-12-17` read 1986)
+ */
+export function periodIndex(periods: readonly string[], period: string | null): number {
+  if (!periods.length) return 0
+  if (period == null) return periods.length - 1
+  let i = periods.length - 1
+  while (i > 0 && periods[i] > period) i--
+  return i
+}
+
 /** the window's first index: t - w, not before the first period */
 export const windowStart = (t: number, w: number) => Math.max(0, t - w)
 
