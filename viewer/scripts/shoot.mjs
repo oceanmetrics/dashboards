@@ -53,6 +53,18 @@ const IMERG = 'grid:IMERG_monthly_global_precip:precipitation'
 const PMNM = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:PMNM&place=ONMS:PMNM&grain=month&t=2024-01&layer=' + IMERG
 const CLAMP = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=2026-08&layer=' + IMERG
 const FKNMS = 'view=place&place=ONMS:FKNMS'
+// Copernicus Marine's own tiles under the places (the cmems kind, 2026-12-20): a physics and a biogeochemistry layer of the two
+// monthly products over the Florida Keys, drawn by Copernicus Marine's WMTS for the whole ocean
+const CMEMS_AT = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&place=ONMS:FKNMS&grain=month&t=2024-07&layer=cmems:'
+const CMEMS_PHY = CMEMS_AT + 'cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao'
+const CMEMS_BGC = CMEMS_AT + 'cmems_mod_glo_bgc_my_0.25deg_P1M-m:chl'
+// a click on the sea: the value under it from Copernicus Marine's GetFeatureInfo, in the legend's Cell line
+const clickSea = (fx, fy) => async page => {
+  const b = await page.evaluate(() => { const r = document.querySelector('.frame').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+  await page.mouse.click(b.x + b.w * fx, b.y + b.h * fy)
+  await page.waitForFunction(() => /Cell: (?!asking)/.test(document.querySelector('.legend')?.textContent ?? ''), { timeout: 30000 }).catch(() => {})
+  console.log('   click:', await page.evaluate(() => document.querySelector('.legend .cell')?.textContent ?? ''))
+}
 const FKNMS_SST = 'cell=ONMS:FKNMS|erddap:dhw_5km:CRW_SST:mean'
 // the way forward from an empty cell: Wells (a NERRS reserve) has no sea surface temperature computed (not computed yet), and the
 // SDG series is not offered for a reserve; an EEZ opened on an indicator it has no values for
@@ -304,6 +316,15 @@ const SHOTS = [
   ['map_layer_sst_cinms_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, LAYER + '&place=ONMS:CINMS'],
   ['map_layer_sst_fknms_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, LAYER + '&place=ONMS:FKNMS'],
   ['map_layer_sst_cinms_oceanmetrics_dark_390', 'oceanmetrics', 'dark', MAP_PHONE, LAYER + '&place=ONMS:CINMS'],
+  ['map_cmems_phy_fknms_oceanmetrics_light', 'oceanmetrics', 'light', MAP, CMEMS_PHY],
+  ['map_cmems_phy_fknms_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, CMEMS_PHY],
+  ['map_cmems_phy_fknms_oceanmetrics_light_390', 'oceanmetrics', 'light', MAP_PHONE, CMEMS_PHY],
+  ['map_cmems_bgc_fknms_oceanmetrics_light', 'oceanmetrics', 'light', MAP, CMEMS_BGC],
+  ['map_cmems_bgc_fknms_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, CMEMS_BGC],
+  ['map_cmems_bgc_fknms_oceanmetrics_dark_390', 'oceanmetrics', 'dark', MAP_PHONE, CMEMS_BGC],
+  // the click value, and a month past the record (Dec 2026: the record ends Oct 2026) with compare asked in the link (said off)
+  ['map_cmems_click_fknms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, CMEMS_PHY, clickSea(0.3, 0.7)],
+  ['map_cmems_clamp_fknms_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, CMEMS_BGC.replace('t=2024-07', 't=2026-12') + '&t2=2016-07'],
   ['map_compare_sst_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, COMPARE],
   ['map_compare_sst_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, COMPARE],
   ['map_compare_sst_oceanmetrics_light_390', 'oceanmetrics', 'light', MAP_PHONE, COMPARE],
