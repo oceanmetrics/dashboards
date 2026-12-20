@@ -4,8 +4,10 @@
 // lazy engine chunk (gridSource.ts: @oceanmetrics/engine, Apache Arrow, the mask, the GeoParquet codecs; loaded when a
 // grid slot asks for its first slice) has its own line too. outside every line, and printed: DuckDB-WASM's worker scripts
 // and wasm (fetched by the engine's worker), the workers (.mjs), and the map package's COG protocol chunks (on the first
-// cog:// request, which no kind registered here makes). chunks are told apart by Vite's manifest (build.manifest): a
-// chunk belongs to a lazy root when only that root's static imports reach it.
+// cog:// request, which no kind registered here makes). the report's Download (exportRun.ts, src/report/export/, and the
+// `docx` and `qrcode-generator` libraries they import()) has its own line too: it loads only when a file is asked for. chunks
+// are told apart by Vite's manifest (build.manifest): a chunk belongs to a lazy root when only that root's static imports
+// reach it. the libraries of the Download must never be in the static closure of a page or of the Report view (checked below).
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -15,7 +17,8 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // jsRest was 200 kB until 2026-10-23: raised to 205 kB for the shared card rules of @oceanmetrics/catalog and the Matrix's summary, sorts,
 // fold and pager (README "Size budget"), and to 210 kB on 2026-10-23 for the shared bar's lazy chunk (@oceanmetrics/nav, 4.9 kB; README "Size budget"),
 // and to 212 kB on 2026-10-23 for Help -> Try these and the Map tab's subtitle (finding the map's features; README "Size budget")
-const BUDGET = { jsEntry: 110_000, jsRest: 212_000, jsMap: 330_000, jsEngine: 160_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+// jsExport (2026-12-20): the report's Download, HTML and Word with the QR of the permalink (README "Size budget")
+const BUDGET = { jsEntry: 110_000, jsRest: 212_000, jsMap: 330_000, jsEngine: 160_000, jsExport: 140_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))
@@ -27,6 +30,8 @@ const reachedBy = new Map()   // file -> the roots whose static closure holds it
 for (const r of roots) for (const k of closure(r)) { const f = fileOf(k); reachedBy.set(f, [...(reachedBy.get(f) ?? []), r]) }
 const onlyFrom = test => f => { const rs = reachedBy.get(f) ?? []; return rs.length > 0 && rs.every(test) }
 const isEngine = onlyFrom(r => r.endsWith('src/lib/map/gridSource.ts'))
+const EXPORT_LIBS = /node_modules\/(docx|qrcode-generator)\//
+const isExport = onlyFrom(r => /src\/report\/export\/|src\/lib\/report\/exportRun\.ts$/.test(r) || EXPORT_LIBS.test(r))
 const isCog = onlyFrom(r => /maplibre-cog-protocol|geotiff/.test(r))
 const isDuck = f => f.startsWith('duckdb-')
 const gz = f => gzipSync(readFileSync(join(DIST, f)), { level: 9 }).length
@@ -47,9 +52,10 @@ if (!upfront.size) throw new Error('size budget: found no script in viewer/dist/
 const entry = { gz: sum(js.filter(x => upfront.has(x.f))) }
 const rows = [
   ['entry JS', entry?.gz ?? 0, BUDGET.jsEntry],
-  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f))), BUDGET.jsRest],
+  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f) && !isExport(x.f))), BUDGET.jsRest],
   ['map JS', sum(js.filter(x => isMap(x.f))), BUDGET.jsMap],
   ['engine JS', sum(js.filter(x => isEngine(x.f))), BUDGET.jsEngine],
+  ['export JS', sum(js.filter(x => isExport(x.f))), BUDGET.jsExport],
   ['CSS but map', sum(css.filter(x => !isMap(x.f) && !isReport(x.f))), BUDGET.css],
   ['report CSS', sum(css.filter(x => isReport(x.f))), BUDGET.cssReport],
   ['map CSS', sum(css.filter(x => isMap(x.f))), BUDGET.cssMap],
@@ -59,6 +65,11 @@ for (const [name, got, max] of rows) {
   const ok = got <= max
   over ||= !ok
   console.log(`${ok ? 'ok  ' : 'OVER'} ${name.padEnd(12)} ${(got / 1000).toFixed(1).padStart(6)} kB gzip (budget ${max / 1000} kB)`)
+}
+// the Download's libraries are reached only through import(): never in a page's or the Report view's static closure
+for (const root of Object.keys(manifest).filter(k => manifest[k].isEntry || k.endsWith('ReportView.svelte'))) {
+  const hit = [...closure(root)].filter(k => EXPORT_LIBS.test(k))
+  if (hit.length) { over = true; console.log(`OVER ${root} reaches ${hit.join(', ')} statically: import() it`) }
 }
 // outside every line: what loads only on demand, or in a worker
 const kb = n => `${(n / 1000).toFixed(1)} kB`
