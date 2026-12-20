@@ -621,6 +621,15 @@ account". Adding the `run` label (people with triage access only) starts the run
 3. the catalog is rebuilt (the `cmems-places` adapter reads that folder into `values/indicator=<id>/coll=<place's
    collection>/`) and published, and the bot comments the Place view link and closes the issue.
 
+Where eco-indicators already wrote the metric's values file (the sanctuaries, `noaa_sanctuaries`), the adapter merges **place by
+place** into that one file. For a place in both, the place producer's rows replace the older ones only when its record covers
+the older one at every time grain the older one has (it starts no later and ends no earlier); otherwise the older rows stay
+and the adapter's summary lists the place under `kept` with the reason. A place only one side has stays from that side, and a
+place and grain never mixes two producers' rows. If the two files disagree on the unit or the Copernicus Marine product,
+nothing is replaced and the file is listed under `skipped`. The written file keeps the older producer and the one dataset
+both state, lists the exact items read from both producers in `om:provenance.sources`, and its `method` names the places
+each supplied. Running it twice gives the same file; without a producer folder the older file is not touched.
+
 A request nobody can run this way (a derived collection such as the FAO high seas, a collection with tiles only, a job
 over the limit, a sanctuary, whose Copernicus Marine values come from eco-indicators) stays with a maintainer, and a
 `run` label on it gets a comment saying so. `REQUESTS_AUTORUN` never starts a Copernicus Marine request. To run one

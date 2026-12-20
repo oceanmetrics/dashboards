@@ -169,8 +169,11 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   allowed; no published file is the first publish). The `daily` job (09:30 UTC) runs the 36 parity units of
   `scripts/parity_units.tsv` through the same script (`stats_unit.sh daily`: retry, skip and list, publish on PASS);
   the gate's rule lives in om-extract (`parity.gate()`), never here, and `tests/test_stats_unit.py` runs the script on fakes. `adapters/cmems_places.py` reads that
-  folder into `values/indicator=<id>/coll=<the place's collection>/`; the sanctuaries (`coll=noaa_sanctuaries`; the producer's rows under the old `places` too: `owner_path()`, `entry_names()`) stay
-  eco-indicators' (a values file another adapter wrote is never overwritten), and the manifest states the dataset of the
+  folder into `values/indicator=<id>/coll=<the place's collection>/`; a (metric, collection) that eco-indicators already wrote (the sanctuaries, `coll=noaa_sanctuaries`; the producer's rows under the old `places` meet it: `owner_path()`, `entry_names()`)
+  is merged **place by place** (`merge_places()`), never skipped whole: the producer's rows replace an older place's rows only if its record covers the older one at each time grain the older one has (starts no later, ends no
+  earlier), else the older rows stay and the summary's `kept` says why; a place only one side has stays from that side; a place and grain never mixes two producers' rows. A different unit or product, or an older file of
+  another collection (the legacy `places` id space), replaces nothing (`skipped`). The file keeps the older producer and the one dataset both state, `sources` lists both producers' items and `method` names each one's places
+  (a second run gives the same file); the manifest states the dataset of the
   family's own producer when a metric has files from both. Its scientific stack is the `cmems` dependency group
   (`uv sync --group cmems`), imported inside functions, so the base install and the triage runner stay light.
 - **Producers without a STAC state their dataset in `provenance.dataset`** (SDG, `eco_indicators.py` for the Copernicus
