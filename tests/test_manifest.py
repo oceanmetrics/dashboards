@@ -82,8 +82,8 @@ def test_one_indicator_entry_exactly(tmp_path):
                 "license": "CC0-1.0", "citation": None, "doi": None},
     "license": "CC-BY-4.0",
     "citation": "NOAA Coral Reef Watch (CRW). NOAA Coral Reef Watch — Daily Global 5km SST + DHW. "
-                "https://erddap/info/dhw_5km/index.html. Values: Ocean Metrics Indicators, manifest 2026.10.20, "
-                f"{SST}, CC BY 4.0, https://oceanmetrics.io/indicators/",
+                "https://erddap/info/dhw_5km/index.html. Values: Ocean Metrics Dashboards, manifest 2026.10.20, "
+                f"{SST}, CC BY 4.0, https://oceanmetrics.io/dashboards/",
     "collections": [{"coll": "places", "places": 2, "rows": 5,
                      "path": f"values/indicator={SST}/coll=places/data.parquet",
                      "time_range": ["2018-01-01", "2020-01-01"]}],
@@ -278,7 +278,7 @@ def test_cmems_dataset_comes_from_the_provenance_and_is_cited_by_its_own_line(tm
   assert i["dataset"] == DATASET
   assert i["producer"] == {"name": "noaa-onms/eco-indicators", "url": "https://github.com/noaa-onms/eco-indicators"}
   assert i["method"]["kind"] == "precomputed-external" and i["n_meaning"].startswith("months averaged")
-  assert i["citation"] == (DATASET["citation"] + ". Values: Ocean Metrics Indicators, manifest 2026.10.20, "
+  assert i["citation"] == (DATASET["citation"] + ". Values: Ocean Metrics Dashboards, manifest 2026.10.20, "
                            f"{CMEMS}, CC BY 4.0, {m.SITE}")
 
 
