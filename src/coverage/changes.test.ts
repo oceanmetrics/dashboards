@@ -145,7 +145,7 @@ describe('the catalog opening in the feeds', () => {
     const feed = readFileSync(join(cat, 'feeds/place=NMS:A.xml'), 'utf8')
     expect(feed.match(/<entry>/g)).toHaveLength(2)   // the status row and one fold
     expect(feed).toContain('Catalog opened: 1 metric in Alpha Sanctuary has its first values')
-    expect(feed).toContain('href="https://oceanmetrics.io/indicators/#view=place&amp;place=NMS:A&amp;coll=places"/>')
+    expect(feed).toContain('href="https://oceanmetrics.io/dashboards/#view=place&amp;place=NMS:A&amp;coll=places"/>')
     expect(validate('feeds-index', json(cat, 'feeds/index.json')).errors).toEqual([])
   })
 })
