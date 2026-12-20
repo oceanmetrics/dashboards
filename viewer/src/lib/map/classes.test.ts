@@ -8,7 +8,7 @@ import type { Indicator } from '../data.ts'
 import { groupByPlace } from '../valuesData.ts'
 import type { PlaceRow } from '../valuesData.ts'
 import {
-  departureClass, mapGrain, mapModel, mapModes, periodStart, periodToT, placeTokens, quantileClasses, rampSteps, recordClass,
+  departureClass, mapGrain, mapModel, mapModes, periodStart, periodToT, placeTokens, quantileClasses, rampSteps, readAt, recordClass,
   shareClass, tableOrder,
 } from './classes.ts'
 import type { MapOpts } from './classes.ts'
@@ -311,6 +311,32 @@ describe('an indicator whose record is not at its status grain', () => {
     const m = mapModel(ind, cov, groupByPlace(decades), opts({ grain: 'decade', color: 'status', t: '2000' }))
     expect([m.grain, m.color, m.modes.join(',')]).toEqual(['decade', 'value', 'value,record'])
     expect(m.items.find(i => i.placeId === 'D')?.value).toBe(10)
+  })
+})
+
+describe('a link that names a day (grain=day, t=2026-12-17: the layer\'s own step; IND-04/05)', () => {
+  const ind = cont({ time_grains: ['year', 'month'] })
+  const monthly: PlaceRow[] = ['2026-10-01', '2026-11-01'].map((t, i) => ({ ...row('M', 2026, 3 + i), time_grain: 'month', time: t }) as PlaceRow)
+  const cov = covOf([...A, ...monthly], ind)
+  it('is read by the month, never the status grain\'s year, when no place has a day', () => {
+    expect(mapGrain(ind, cov, 'day')).toBe('month')
+    expect(mapModel(ind, cov, groupByPlace(monthly), opts({ grain: 'day', t: '2026-11-17' })).grain).toBe('month')
+  })
+  it('a day inside the record reads its month', () => {
+    const m = mapModel(ind, cov, groupByPlace(monthly), opts({ grain: 'day', t: '2026-10-17' }))
+    expect([m.period, m.items.find(i => i.placeId === 'M')?.value]).toEqual(['2026-10-01', 3])
+  })
+  it('a day past the record reads the latest, not "no value" everywhere', () => {
+    const m = mapModel(ind, cov, groupByPlace(monthly), opts({ grain: 'day', t: '2026-12-17' }))
+    expect([m.period, m.items.find(i => i.placeId === 'M')?.value]).toEqual(['2026-11-01', 4])
+    expect(m.pending).toBe(false)
+  })
+  it('the rule: finer than the grain and past the last period is the latest; a t of the grain itself is kept', () => {
+    expect(readAt('2026-12-17', 'month', ['2026-11-01'])).toBeNull()
+    expect(readAt('2026-11-17', 'month', ['2026-11-01'])).toBe('2026-11-01')
+    expect(readAt('2026-12', 'month', ['2026-11-01'])).toBe('2026-12-01')
+    expect(readAt('2026-07', 'year', ['2025-01-01'])).toBeNull()
+    expect(readAt(null, 'month', ['2026-11-01'])).toBeNull()
   })
 })
 

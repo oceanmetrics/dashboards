@@ -13,8 +13,8 @@ import type { Lobe, SliceSource } from '@oceanmetrics/engine'
 import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } from 'hyparquet'
 import { compressors } from 'hyparquet-compressors'
 import type { Geometry } from 'geojson'
-import { axisSteps, budgetLobes, placesParquetUrl } from './gridLayer.ts'
-import type { PlaceCells, SlicePlace } from './gridLayer.ts'
+import { axisSteps, budgetLobes, MAX_LOBE_CELLS, MAX_SLICE_CELLS, placesParquetUrl } from './gridLayer.ts'
+import type { PlaceCells, SlicePlace, Stage } from './gridLayer.ts'
 import { groupsFor, rowsToPlaces } from './placeGeometry.ts'
 import { anomalyRows, meanRows } from './gridAnomaly.ts'
 import { pickStep, stepWindow } from './gridStep.ts'
@@ -23,16 +23,45 @@ import type { SliceCell } from '@oceanmetrics/map'
 import type { GeoPlace, MetaLike } from './placeGeometry.ts'
 
 // every ERDDAP request of the slice asks again when the mirror drops it (@oceanmetrics/engine `patientFetch`:
-// a network error, a 404 "unknown datasetID", a 429 or a 5xx is asked again, six tries). the engine's requests pass a url string
-const erddapFetch = ((input, init) => patientFetch(String(input), init)) as typeof fetch
+// a network error, a 404 "unknown datasetID", a 429 or a 5xx is asked again, six tries). the engine's requests pass a url string.
+// each try that failed is told to `onstage` (the Map's waiting line says the server is asked again), and with `done` the end of
+// the last request in flight (the slice's values are in: the browser cuts them to the places)
+function erddapFetch(onstage?: (s: Stage) => void, done = false): typeof fetch {
+  let open = 0
+  return ((input, init) => {
+    open++
+    return patientFetch(String(input), init, { onRetry: r => onstage?.({ what: 'retry', attempt: r.attempt, tries: r.tries, reason: r.reason }) })
+      .finally(() => { if (--open === 0 && done) onstage?.({ what: 'compute', engine: !booted }) })
+  }) as typeof fetch
+}
+const plainFetch = erddapFetch()
 
 // ---- the engine: one DuckDB-WASM a page, in its worker ----
 
 let engine: Engine | null = null
-const theEngine = () => (engine ??= new Engine(() => connectBrowser(duckdb, {
-  mvp: { mainModule: mvpWasm, mainWorker: mvpWorker },
-  eh: { mainModule: ehWasm, mainWorker: ehWorker },
-})))
+let booted = false
+const theEngine = () => (engine ??= (() => {
+  const e = new Engine(() => connectBrowser(duckdb, {
+    mvp: { mainModule: mvpWasm, mainWorker: mvpWorker },
+    eh: { mainModule: ehWasm, mainWorker: ehWorker },
+  }))
+  e.ready.then(() => { booted = true }, () => {})
+  return e
+})())
+
+// the dataset's live time extent, asked once a page (every batch of places of a slot reads the same)
+const extents = new Map<string, Promise<{ start: string; end: string } | null>>()
+function extentOf(baseUrl: string, datasetId: string, fetchFn: typeof fetch) {
+  const k = `${baseUrl}|${datasetId}`
+  let p = extents.get(k)
+  if (!p) {
+    p = fetchTimeExtent(baseUrl, datasetId, undefined, { fetchFn }).catch(() => null)
+    extents.set(k, p)
+    // a server that did not say is asked again by the next batch
+    p.then(x => { if (!x) extents.delete(k) })
+  }
+  return p
+}
 
 // ---- the polygons, read once a place ----
 
@@ -76,7 +105,7 @@ function timeSteps(baseUrl: string, datasetId: string, from: string, to: string,
   const url = `${baseUrl.replace(/\/+$/, '')}/griddap/${datasetId}.json?time${encodeURIComponent(`[(${lo}):1:(${hi})]`)}`
   let got = timeAxes.get(url)
   if (!got) {
-    got = erddapFetch(url).then(async r => {
+    got = plainFetch(url).then(async r => {
       if (!r.ok) throw new Error(`${url}: ${r.status}`)
       return ((await r.json()) as { table: { rows: unknown[][] } }).table.rows.map(row => String(row[0]))
     })
@@ -107,20 +136,31 @@ export interface GridSource {
   mean(slices: readonly (readonly SliceCell[])[]): Promise<SliceCell[]>
 }
 
+/** a batch's place in the slot: the cells its earlier batches hold, and where to say what it is doing */
+export interface PrepareOpts {
+  /** cells of the slot's earlier batches: this one fits in what they left of MAX_SLICE_CELLS */
+  used?: number
+  onstage?: (s: Stage) => void
+}
+
 /**
- * the slice over the places: their polygons, one lobe each side of ±180 where a place spans it (`placeLobes`), the lobes
- * within the cell budget, each lobe's axes from the server, the mask of every lobe by its own place (`lobeMasks`), and
- * the dataset's live time extent (a null `t` is its last step)
+ * the slice over the places (one batch of a slot's: the selected place, then the places that come into view): their
+ * polygons, one lobe each side of ±180 where a place spans it (`placeLobes`), the lobes within what is left of the cell
+ * budget, each lobe's axes from the server, the mask of every lobe by its own place (`lobeMasks`), and the dataset's live
+ * time extent (a null `t` is its last step)
  */
-export async function prepareGridSource(collection: unknown, variableName: string, places: readonly SlicePlace[]): Promise<GridSource> {
+export async function prepareGridSource(collection: unknown, variableName: string, places: readonly SlicePlace[], o: PrepareOpts = {}): Promise<GridSource> {
   const ds = toDataset(collection)
   const variable = ds.variables.find(v => v.name === variableName)
   if (!variable) throw new Error(`${ds.id} has no variable ${variableName}`)
+  o.onstage?.({ what: 'outlines', n: places.length })
   const geo = await readPlaces(places)
   const missing = places.filter(p => !geo.some(g => g.place_id === p.id)).map(p => p.id)
   const byPlace = geo.map(g => ({ place: g.place_id, lobes: placeLobes({ place_id: g.place_id, geometry: g.geometry }) }))
-  const { kept, left } = budgetLobes<Lobe>(byPlace, axisSteps(collection as Parameters<typeof axisSteps>[0]))
-  const [axes, extent] = await Promise.all([lobeAxes(ds, kept, { fetch: erddapFetch }), fetchTimeExtent(ds.baseUrl, ds.datasetId, undefined, { fetchFn: erddapFetch }).catch(() => null)])
+  const { kept, left } = budgetLobes<Lobe>(byPlace, axisSteps(collection as Parameters<typeof axisSteps>[0]), { lobe: MAX_LOBE_CELLS, total: MAX_SLICE_CELLS - (o.used ?? 0) })
+  o.onstage?.({ what: 'axes' })
+  const axesFetch = erddapFetch(o.onstage)
+  const [axes, extent] = await Promise.all([lobeAxes(ds, kept, { fetch: axesFetch }), extentOf(ds.baseUrl, ds.datasetId, axesFetch)])
   // the mask lobe by lobe (the same cells as all at once), so each place's share is counted: the legend's cells per place
   const cells: ReturnType<typeof lobeMasks>['cells'] = []
   const perPlace: PlaceCells[] = []
@@ -136,7 +176,7 @@ export async function prepareGridSource(collection: unknown, variableName: strin
     perPlace.push(pc)
   }
   return {
-    source: sliceSource({ dataset: ds, variable, axes, mask: cells, engine: theEngine(), extent, fetch: erddapFetch }),
+    source: sliceSource({ dataset: ds, variable, axes, mask: cells, engine: theEngine(), extent, fetch: erddapFetch(o.onstage, true) }),
     left: [...left, ...missing], cells: cells.length, lobes: kept.length, perPlace, extent,
     async stepFor(period) {
       if (!extent) return null
