@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code in `oceanmetrics/indicators`: **Ocean Metrics Indicators**, any place × any indicator × time.
+Guidance for Claude Code in `oceanmetrics/indicators`: **Ocean Metrics Reports** (the app, named Indicators until 2026-12-20; address, repo, manifest and hash keys keep `indicators`), any place × any indicator × time.
 The plan is `~/Github/bbest/notes/om/plans_todo/2026-10-19_indicator-matrix_plan.md` (§1 contract, §2 manifest,
 §6 reports and status methods, §8 branding and icons; its "Decisions" sections are settled). The OBIS track is
 `2026-10-19_eez-obis-exact_plan.md` (obisindicators, its own repo).
