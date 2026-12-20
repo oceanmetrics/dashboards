@@ -133,7 +133,7 @@ export async function reportDocx(doc: ReportDoc, theme: ExportTheme): Promise<Bl
     switch (blk.kind) {
       case 'title': children.push(new Paragraph({ text: blk.text, heading: HeadingLevel.TITLE })); break
       case 'heading': children.push(new Paragraph({ text: blk.text, heading: blk.level === 1 ? HeadingLevel.HEADING_1 : HeadingLevel.HEADING_2 })); break
-      case 'para': children.push(new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: blk.text, ...(blk.tone ? tone[blk.tone] : {}) })] })); break
+      case 'para': children.push(new Paragraph({ spacing: { before: blk.tone === 'caption' ? 200 : 0, after: 120 }, children: [new TextRun({ text: blk.text, ...(blk.tone ? tone[blk.tone] : {}) })] })); break
       case 'head': {
         const text = [...blk.lines.map((l, n) => new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: l, size: 18, color: n < 2 ? C.muted : C.text })] })), new Paragraph({ children: [link(blk.href)] })]
         children.push(new Table({

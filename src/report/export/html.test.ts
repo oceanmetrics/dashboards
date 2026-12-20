@@ -41,8 +41,8 @@ describe('reportHtml', () => {
     expect(h).toContain(`<img src="data:image/svg+xml;base64,${b64(SVG)}" width="40" height="20" alt="Time series of Sea surface temperature at Alpha Bay.">`)
     expect(h).toContain('<p>Sea surface temperature at Alpha Bay was above.</p><span class="w">1.5 °C (2024) · above its own record · trend up</span><span class="c">Cite: Cite sst at X:A.</span>')
   })
-  it('a figure with no image says why, with its alt text in words', async () => {
-    expect(await make()).toContain('<p class="w">A categorical record. Time series of Cover classes at Alpha Bay.</p>')
+  it('a figure with no image says why in its place, and keeps its sentence and words below', async () => {
+    expect(await make()).toContain('<figure><p class="nofig">A categorical record.</p><figcaption><span class="t">Cover classes</span><p>Cover classes at Alpha Bay was above.</p>')
   })
   it('the sections and figures keep the report\'s order; a section of one place names the indicator under each figure', async () => {
     const h = await make()

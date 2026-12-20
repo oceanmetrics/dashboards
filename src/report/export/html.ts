@@ -48,6 +48,7 @@ td .w { display: block; color: ${t.muted}; font-size: 11.5px; }
 figure { margin: 0; }
 figure img { display: block; width: 100%; height: auto; border: 1px solid ${t.rule}; }
 figcaption { margin-top: 6px; font-size: 13px; }
+.nofig { margin: 0; padding: 14px; border: 1px dashed ${t.rule}; color: ${t.muted}; font-size: 12.5px; }
 figcaption .t { display: block; font-weight: 600; color: ${t.strong}; }
 figcaption .w, figcaption .c { display: block; color: ${t.muted}; font-size: 12px; overflow-wrap: anywhere; }
 figcaption p { margin: 4px 0 0; }
@@ -72,7 +73,7 @@ function figureHtml(f: ExportFigure, withPlace: boolean, withIndicator: boolean)
   const name = [withIndicator ? f.indicator : '', withPlace ? f.place : ''].filter(Boolean).join(' · ')
   const img = f.image
     ? `<img src="${imgSrc(f.image.svg)}" width="${f.image.width}" height="${f.image.height}" alt="${esc(f.alt)}">`
-    : `<p class="w">${esc(f.note ?? 'No figure.')}${f.alt ? ' ' + esc(f.alt) : ''}</p>`
+    : `<p class="nofig">${esc(f.note ?? 'No figure.')}</p>`
   const words = [f.value, f.status, f.trend].filter(Boolean).join(' · ')
   return `<figure>${img}<figcaption><span class="t">${esc(name)}</span><p>${esc(f.sentence)}</p>${words ? `<span class="w">${esc(words)}</span>` : ''}<span class="c">Cite: ${esc(f.citation)}</span></figcaption></figure>`
 }
