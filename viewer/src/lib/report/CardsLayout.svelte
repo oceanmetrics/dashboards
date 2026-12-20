@@ -98,7 +98,7 @@
         <h3 id="pl-{p.id}"><a href={placeHref(p.id, p.coll)}>{p.name}</a></h3>
       </header>
       {#if tabs.length === 0}
-        <p class="empty om-note">No chosen indicator has a value here.</p>
+        <p class="empty om-note">No chosen metric has a value here.</p>
       {:else}
         {#if !all}
         <div class="tabs" role="tablist" aria-label="Categories for {p.name}">

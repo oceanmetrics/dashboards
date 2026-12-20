@@ -123,7 +123,7 @@ describe('buildReportDoc', () => {
   const doc = buildReportDoc({ catalog: { manifest }, idx, spec, places: [A, B], groups: [G1], results, permalink: 'https://x/#view=report', made: '2026-12-20', axes: 'indicators', groupTitle: c => `T:${c}`, palette: PAL, source: 'Test App' })
   it('the header: title, date, permalink, report id, manifest, summary, layout and the status caption', () => {
     expect(doc).toMatchObject({ title: 'My report', made: '2026-12-20', permalink: 'https://x/#view=report', reportId: specId(spec, '2026.12.01'), manifestVersion: '2026.12.01', layout: 'Cards', caption: STATUS_CAPTION, source: 'Test App', rows: 'indicators' })
-    expect(doc.summary).toBe('2 places × 2 indicators · Cards · iea-sd')
+    expect(doc.summary).toBe('2 places × 2 metrics · Cards · iea-sd')
   })
   it('the places with their group titles, the groups with their indicators, every cell of the overview', () => {
     expect(doc.places).toEqual([{ id: 'NMS:A', name: 'Alpha', group: 'T:places' }, { id: 'NMS:B', name: 'Bravo', group: 'T:places' }])

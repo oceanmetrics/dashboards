@@ -55,7 +55,7 @@
   const rep = $derived(reproduceOf(ind, place, catalog.manifest.version, url))
   const citation = $derived(placeCitation(ind, place.id))
   const unit = $derived(ind.unit_label ?? '')
-  const style = $derived(`${spec.style.status === 'iea-sd' ? 'each indicator’s own method' : spec.style.status}, recent window ${recentFor(ind, spec)}${spec.style.baseline ? `, baseline ${spec.style.baseline[0]}–${spec.style.baseline[1]}` : ''}${spec.time.from != null || spec.time.to != null ? `, years ${spec.time.from ?? ''}–${spec.time.to ?? ''}` : ''}`)
+  const style = $derived(`${spec.style.status === 'iea-sd' ? 'each metric’s own method' : spec.style.status}, recent window ${recentFor(ind, spec)}${spec.style.baseline ? `, baseline ${spec.style.baseline[0]}–${spec.style.baseline[1]}` : ''}${spec.time.from != null || spec.time.to != null ? `, years ${spec.time.from ?? ''}–${spec.time.to ?? ''}` : ''}`)
   const abs = (h: string) => (typeof location === 'undefined' ? h : location.origin + location.pathname + location.search + h)
 </script>
 

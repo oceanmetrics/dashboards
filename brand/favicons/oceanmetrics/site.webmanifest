@@ -1,7 +1,7 @@
 {
-  "name": "Ocean Metrics Reports",
-  "short_name": "OM Reports",
-  "description": "Compare many places and many indicators in one view, over time, from open data. Every number carries its dataset, method and place.",
+  "name": "Ocean Metrics Dashboards",
+  "short_name": "OM Dashboards",
+  "description": "Compare many places and many metrics in one view, over time, from open data. Every number carries its dataset, method and place.",
   "start_url": "./",
   "display": "standalone",
   "theme_color": "#f4fafb",

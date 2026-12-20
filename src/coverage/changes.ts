@@ -154,7 +154,7 @@ export function foldOpened(rows: ChangeRow[], opened = CATALOG_OPENED): ChangeRo
     const n = new Set(rs.map(r => r.indicator)).size
     return {
       ...rs[0], indicator: '', value: null, unit: null,
-      sentence: `Catalog opened: ${n} indicator${n === 1 ? '' : 's'} in ${rs[0].place_name || rs[0].place_id} ${n === 1 ? 'has its' : 'have their'} first values (the first full build, ${opened}).`,
+      sentence: `Catalog opened: ${n} metric${n === 1 ? '' : 's'} in ${rs[0].place_name || rs[0].place_id} ${n === 1 ? 'has its' : 'have their'} first values (the first full build, ${opened}).`,
     }
   })
 }

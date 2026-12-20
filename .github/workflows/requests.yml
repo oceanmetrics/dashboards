@@ -349,7 +349,7 @@ jobs:
       - name: answer the issue
         if: github.event_name == 'issues' && steps.cap.outputs.over != '1' && (env.REQ_FAMILY == 'cmems' || steps.stats.outputs.mode == 'publish')
         run: |
-          link="https://oceanmetrics.io/indicators/#view=place&place=${REQ_PLACE}&coll=${REQ_COLL}&ind=${REQ_INDICATOR}"
+          link="https://oceanmetrics.io/dashboards/#view=place&place=${REQ_PLACE}&coll=${REQ_COLL}&ind=${REQ_INDICATOR}"
           # a run that started by itself is `auto-done`, which the daily cap counts; one a maintainer started with the `run`
           # label (an approved Copernicus Marine request, or an auto one past the cap) is `run-done`, which it does not
           if [ "$ACTION" = labeled ]; then done=run-done; else done=auto-done; fi
@@ -389,7 +389,7 @@ jobs:
               sed 's/^/  - `/; s/$/`/' out/stats_files.txt
             fi
             if [ "$MODE" = publish ] && [ "$JOB_STATUS" = success ] && grep -q 'verdict: PASS' out/compare/verdict.txt; then
-              echo "- published; Place view: https://oceanmetrics.io/indicators/#view=place&place=${REQ_PLACE}&coll=${REQ_COLL}&ind=${REQ_INDICATOR}"
+              echo "- published; Place view: https://oceanmetrics.io/dashboards/#view=place&place=${REQ_PLACE}&coll=${REQ_COLL}&ind=${REQ_INDICATOR}"
             elif [ "$MODE" = dry-run ]; then
               echo "- dry run: nothing uploaded to gazetteer/stats/ (the files are in the \`stats\` artifact)"
             else

@@ -1,4 +1,4 @@
-// the favicon sets, og:images and paste-verbatim head.html for the two themes of Ocean Metrics Reports
+// the favicon sets, og:images and paste-verbatim head.html for the two themes of Ocean Metrics Dashboards
 // (brand/favicons/<theme>/). Every colour is read FROM the theme files (brand/themes/oceanmetrics.css, and the kit's
 // tokens.css + brand/themes/mbon.css for MBON); this file types no hex. The text generators are PURE functions of the
 // tokens, so a test regenerates favicon.svg, site.webmanifest and head.html in memory and compares bytes. Importing
@@ -19,18 +19,18 @@ export const MBON_ICO = resolve(ROOT, "brand/marks/mbon-favicon.ico");
 export const KIT_DIR = resolve(ROOT, "node_modules/@marinebon/ui/dist");
 export const CHROME = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-export const TAGLINE = "any place · any indicator · over time";
+export const TAGLINE = "any place · any metric · over time";
 export const DESCRIPTION =
-  "Compare many places and many indicators in one view, over time, from open data. Every number carries its dataset, method and place.";
+  "Compare many places and many metrics in one view, over time, from open data. Every number carries its dataset, method and place.";
 
 // ---- instances ----
 // files: the theme files whose tokens apply, in cascade order
 export const INSTANCES = {
   oceanmetrics: {
     id: "oceanmetrics",
-    name: "Ocean Metrics Reports",
-    short_name: "OM Reports",
-    titleSuffix: "Ocean Metrics Reports",
+    name: "Ocean Metrics Dashboards",
+    short_name: "OM Dashboards",
+    titleSuffix: "Ocean Metrics Dashboards",
     files: [resolve(ROOT, "brand/themes/oceanmetrics.css")],
     svg: true,
     manifestIcons: [
@@ -40,8 +40,8 @@ export const INSTANCES = {
   },
   mbon: {
     id: "mbon",
-    name: "Ocean Metrics Reports · MBON",
-    short_name: "MBON Reports",
+    name: "Ocean Metrics Dashboards · MBON",
+    short_name: "MBON Dashboards",
     titleSuffix: "MBON",
     files: [resolve(KIT_DIR, "tokens.css"), resolve(ROOT, "brand/themes/mbon.css")],
     svg: false,
@@ -267,7 +267,7 @@ body{background:${need(t, "--bg-page")};display:flex;align-items:center;gap:56px
 </style></head><body>
 <div class="mark">${svg}</div>
 <div class="txt"><div class="word"><span class="a">Ocean</span><span class="b">Metrics</span></div>
-<div class="ind">Reports</div><div class="rule"></div><div class="line">${TAGLINE}</div></div>
+<div class="ind">Dashboards</div><div class="rule"></div><div class="line">${TAGLINE}</div></div>
 </body></html>`;
 }
 
@@ -286,7 +286,7 @@ img{display:block;width:820px;height:auto}
 </style></head><body>
 <img src="${logo}" alt="">
 <div class="rule"></div>
-<div class="ind">Ocean Metrics Reports</div>
+<div class="ind">Ocean Metrics Dashboards</div>
 <div class="line">${TAGLINE}</div>
 </body></html>`;
 }

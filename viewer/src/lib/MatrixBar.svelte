@@ -44,7 +44,7 @@
   </p>
   <div class="ctl">
     <div class="sel"><Select label="Sort places" value={order.places.sort} options={pOpts} onchange={(v: string) => onorder(setPlaceSort(order, v as PlaceSort))} /></div>
-    <div class="sel"><Select label="Sort indicators" value={order.indicators.sort} options={iOpts} onchange={(v: string) => onorder(setIndicatorSort(order, v as IndicatorSort))} /></div>
+    <div class="sel"><Select label="Sort metrics" value={order.indicators.sort} options={iOpts} onchange={(v: string) => onorder(setIndicatorSort(order, v as IndicatorSort))} /></div>
     {#if paged.pages > 1}
     <nav class="pager" aria-label="Pages of places">
       <span class="mbon-label">Pages</span>

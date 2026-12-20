@@ -4,12 +4,12 @@ import { TRY_THESE, tryHref } from './tryThese.ts'
 
 describe('Help → Try these', () => {
   it('is the five views of the shoot script, in order', () => {
-    expect(TRY_THESE.map(t => [t.id, tryHref(t, 'https://oceanmetrics.io/indicators/')])).toEqual([
-      ['layer', 'https://oceanmetrics.io/indicators/#view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst&place=ONMS:CINMS'],
-      ['compare', 'https://oceanmetrics.io/indicators/#view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst&place=ONMS:CINMS&t2=2016-07'],
-      ['anomaly', 'https://oceanmetrics.io/indicators/#view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst&place=ONMS:CINMS&t2=2016-07&anom=1'],
-      ['range', 'https://oceanmetrics.io/indicators/#view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst&t2=2003-2012'],
-      ['place', 'https://oceanmetrics.io/indicators/#view=place&place=ONMS:FKNMS'],
+    expect(TRY_THESE.map(t => [t.id, tryHref(t, 'https://oceanmetrics.io/dashboards/')])).toEqual([
+      ['layer', 'https://oceanmetrics.io/dashboards/#view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst&place=ONMS:CINMS'],
+      ['compare', 'https://oceanmetrics.io/dashboards/#view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst&place=ONMS:CINMS&t2=2016-07'],
+      ['anomaly', 'https://oceanmetrics.io/dashboards/#view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst&place=ONMS:CINMS&t2=2016-07&anom=1'],
+      ['range', 'https://oceanmetrics.io/dashboards/#view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst&t2=2003-2012'],
+      ['place', 'https://oceanmetrics.io/dashboards/#view=place&place=ONMS:FKNMS'],
     ])
   })
   it('links on this page by the hash alone', () => {

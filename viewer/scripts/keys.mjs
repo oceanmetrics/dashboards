@@ -7,7 +7,7 @@
 // Alt+arrow and the Move buttons move a header, a drag onto another header of its group does, grouping off lifts the limit, and the Order control.
 // last, build week 2: `l` turns the Map's compare mode on and off (t2), Back and Forward walk it (each turn is a history entry), `l` does
 // nothing while typing, goes to the layer select without a layer, and Help ▾ → Keyboard shortcuts lists it.
-//   node viewer/scripts/keys.mjs [--url https://oceanmetrics.io/indicators/] [--data <catalog base URL>]
+//   node viewer/scripts/keys.mjs [--url https://oceanmetrics.io/dashboards/] [--data <catalog base URL>]
 import puppeteer from 'puppeteer-core'
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'

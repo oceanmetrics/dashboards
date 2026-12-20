@@ -34,7 +34,7 @@
     const m = modelOf(it)
     const r = m?.result ?? null
     const pt = r ? quadPoint(r) : null
-    return { it, m, pt, why: !m ? 'values are loading' : !r ? 'this indicator has no status method' : quadWhy(r) }
+    return { it, m, pt, why: !m ? 'values are loading' : !r ? 'this metric has no status method' : quadWhy(r) }
   }))
   const drawn = $derived(entries.filter(e => e.pt) as (typeof entries[number] & { pt: QuadPoint })[])
   const left = $derived(entries.filter(e => !e.pt))

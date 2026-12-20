@@ -30,5 +30,5 @@ export const TRY_THESE: readonly TryThis[] = [
     hash: 'view=place&place=ONMS:FKNMS' },
 ]
 
-/** the link of an example: the hash on this page, or a full url on another base (`https://oceanmetrics.io/indicators/`) */
+/** the link of an example: the hash on this page, or a full url on another base (`https://oceanmetrics.io/dashboards/`) */
 export const tryHref = (t: Pick<TryThis, 'hash'>, base = '') => `${base}#${t.hash}`

@@ -211,7 +211,7 @@ export interface ColumnGroup {
 
 const OTHER: Term = { id: 'other', label: 'Other' }
 /** the one group of an ungrouped list of indicators (its id is empty: a view that draws group headers leaves this one out) */
-export const FLAT_TERM: Term = { id: '', label: 'All indicators' }
+export const FLAT_TERM: Term = { id: '', label: 'All metrics' }
 /** the order the Place view's cards keep: the vocabulary's term order, a series together with its lead first */
 export const VOCAB_ORDER: AxisOrder<IndicatorSort> = { sort: 'vocab', group: true, custom: [] }
 
@@ -313,7 +313,7 @@ export const headerCounts = (r: Rollup | undefined): string =>
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
 /** the head of the summary line: "241 places × 20 indicators" */
-export const summaryHead = (places: number, indicators: number) => `${plural(places, 'place', 'places')} × ${plural(indicators, 'indicator', 'indicators')}`
+export const summaryHead = (places: number, indicators: number) => `${plural(places, 'place', 'places')} × ${plural(indicators, 'metric', 'metrics')}`
 
 /** the summary line above the grid: "241 places × 20 indicators: 50 above, 262 within, 31 below, 224 without a status; latest 2025" */
 export function summaryText(places: number, indicators: number, r: Rollups): string {

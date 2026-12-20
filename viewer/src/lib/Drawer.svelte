@@ -116,7 +116,7 @@
   {:else if model.kind === 'class' && row}
     <div class="read om-read">
       <div class="big"><span class="num">{classText(ind, row)}</span><span class="per">of the area in {periodText(row)}</span></div>
-      <p class="cap om-note">The largest class of {ind.short}. Categorical indicators show class shares and have no status.</p>
+      <p class="cap om-note">The largest class of {ind.short}. Categorical metrics show class shares and have no status.</p>
     </div>
   {/if}
 
@@ -124,7 +124,7 @@
 
   <section class="config" aria-label="Configuration">
     <h3 class="k om-k"><Icon name="el-config" size={18} />Configuration <code>{hash}</code></h3>
-    <p class="small om-small">The place, indicator, status method and manifest <code>{m.version}</code> that pin this number.</p>
+    <p class="small om-small">The place, metric, status method and manifest <code>{m.version}</code> that pin this number.</p>
     {#if depth === 'dive'}<pre class="code om-code">{lines.join('\n')}</pre>{/if}
   </section>
 

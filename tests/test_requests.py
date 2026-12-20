@@ -136,7 +136,7 @@ def test_needs_review_for_a_producer_that_runs_by_hand():
 def test_needs_review_for_an_unknown_indicator_place_or_a_described_dataset():
   assert "not in the manifest" in run({"place": "ONMS:CINMS", "indicator": "erddap:mur:sst:mean"}).reasons[-1]
   assert "not in the gazetteer" in run({"place": "ONMS:NOPE", "indicator": "erddap:dhw_5km:CRW_SST:mean"}).reasons[-1]
-  assert "not an indicator id" in run({"place": "ONMS:CINMS", "indicator": "MUR SST please"}).reasons[-1]
+  assert "not a metric id" in run({"place": "ONMS:CINMS", "indicator": "MUR SST please"}).reasons[-1]
 
 
 def test_the_place_collection_wins_over_the_form_and_says_so():
@@ -165,7 +165,7 @@ def test_comment_states_the_outcome_and_the_reasons():
   c = comment(run(parse_issue_form(BODY)), {})
   assert c.startswith("This request is small and uses a catalogued dataset, so it will run by itself")
   assert "- about 9.0 M grid values: small enough to run by itself" in c  # 35 x 17 x 15,178
-  assert "Place view: https://oceanmetrics.io/indicators/#view=place&place=ONMS:CINMS&coll=noaa_sanctuaries&ind=erddap:dhw_5km:CRW_SST:mean" in c
+  assert "Place view: https://oceanmetrics.io/dashboards/#view=place&place=ONMS:CINMS&coll=noaa_sanctuaries&ind=erddap:dhw_5km:CRW_SST:mean" in c
 
 
 def test_with_autorun_off_a_small_request_waits_for_the_run_label():
@@ -320,7 +320,7 @@ def test_the_comment_tells_a_maintainer_how_to_accept_an_approvable_request():
   assert c.startswith("This request needs a maintainer, who will reply here. A maintainer can accept it by adding the `run` label; "
                       "it runs on Copernicus Marine with the maintainer's account,")
   assert "- Nitrate is a Copernicus Marine dataset: its run uses a personal Copernicus Marine login" in c
-  assert "Place view: https://oceanmetrics.io/indicators/#view=place&place=MRGID:5670&coll=mr_eez&ind=" in c
+  assert "Place view: https://oceanmetrics.io/dashboards/#view=place&place=MRGID:5670&coll=mr_eez&ind=" in c
 
 
 def test_the_comment_of_a_request_nobody_can_accept_does_not_offer_the_label():

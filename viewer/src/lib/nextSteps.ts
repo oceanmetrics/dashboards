@@ -51,7 +51,7 @@ export interface RequestInput {
 export function requestHref(r: RequestInput): string {
   const title = r.placeId
     ? `Request: ${r.short} for ${r.placeName}`
-    : `Request: indicators for ${r.collectionTitle ?? r.collection}`
+    : `Request: metrics for ${r.collectionTitle ?? r.collection}`
   const fields = [
     r.placeId ? `place=${enc(r.placeId)}` : '', `collection=${enc(r.collection)}`, r.indicatorId ? `indicator=${enc(r.indicatorId)}` : '',
   ].filter(Boolean)

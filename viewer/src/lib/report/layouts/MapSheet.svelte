@@ -87,7 +87,7 @@
 <section class="ms om-stack" aria-label={heading ?? 'Map sheet'}>
   {#if heading}<h3 class="sh om-st">{heading}</h3>{/if}
   {#if !ind || !model}
-    <Notice kind="info">No chosen place has a value for this indicator to map.</Notice>
+    <Notice kind="info">No chosen place has a value for this metric to map.</Notice>
   {:else}
     <div class="controls">
       <div class="group" role="group" aria-label="Colour by">

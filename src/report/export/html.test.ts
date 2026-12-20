@@ -12,7 +12,7 @@ describe('reportHtml', () => {
     expect(h).toContain('<title>Reef &lt;watch&gt; &amp; &quot;friends&quot;</title>')
     expect(h).toContain('<h1>Reef &lt;watch&gt; &amp; &quot;friends&quot;</h1>')
     expect(h).not.toContain('<watch>')
-    expect(h).toContain('Made 2026-12-20 · 2 places × 3 indicators · Cards · iea-sd')
+    expect(h).toContain('Made 2026-12-20 · 2 places × 3 metrics · Cards · iea-sd')
     expect(h).toContain('Report id <code>abc123def456</code> · manifest 2026.12.01 · on screen as Cards')
     expect(h.trimEnd().endsWith('</html>')).toBe(true)
   })
@@ -74,7 +74,7 @@ describe('reportHtml', () => {
 describe('overviewTable', () => {
   it('indicators in rows by group, places in columns, each cell its value and words, an empty cell a dash', () => {
     const t = overviewTable(docFixture())
-    expect(t).toContain('<thead><tr><th scope="col">Indicator</th><th scope="col">Alpha Bay</th><th scope="col">Bravo Reef</th></tr></thead>')
+    expect(t).toContain('<thead><tr><th scope="col">Metric</th><th scope="col">Alpha Bay</th><th scope="col">Bravo Reef</th></tr></thead>')
     expect(t).toContain('<tr class="grp"><th colspan="3" scope="colgroup">Water quality</th></tr>')
     expect(t).toContain('<td>1.5 °C (2024)<span class="w">above its own record · trend up</span></td><td>2.5 °C (2024)<span class="w">within its own record</span></td>')
     expect(t).toContain('<td>not computed yet</td><td>—</td>')

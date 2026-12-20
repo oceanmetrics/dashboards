@@ -169,10 +169,10 @@ export function swStagingRow(f: SwFigure, order: number, type: 'Interactive' | '
   const cap = swCaptions(f)
   return [
     '', `${f.indicator.short} · ${f.place.name}`, '', '', f.tab ?? '', String(order),
-    f.program.title, f.program.url ?? '', `${f.indicator.title}, ${f.place.name} (Ocean Metrics Reports)`, f.permalink,
+    f.program.title, f.program.url ?? '', `${f.indicator.title}, ${f.place.name} (Ocean Metrics Dashboards)`, f.permalink,
     type === 'Interactive' ? 'interactive figure (upload json)' : 'external image (insert link)', '',
     type === 'External' ? f.pngUrl ?? '' : '', cap.short, cap.long, '',
-    `indicator ${f.indicator.id}; place ${f.place.id}; config ${f.configHash}; manifest ${f.manifestVersion}`,
+    `metric ${f.indicator.id}; place ${f.place.id}; config ${f.configHash}; manifest ${f.manifestVersion}`,
   ]
 }
 

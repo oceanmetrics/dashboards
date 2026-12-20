@@ -94,7 +94,7 @@ export function overviewTable(doc: ReportDoc): string {
     const body = doc.places.map(p => `<tr><th scope="row">${esc(p.name)}</th>${inds.map(i => cellHtml(doc, p.id, i.id)).join('')}</tr>`).join('')
     return `<table><thead>${head1}${head2}</thead><tbody>${body}</tbody></table>`
   }
-  const head = `<tr><th scope="col">Indicator</th>${doc.places.map(p => `<th scope="col">${esc(p.name)}</th>`).join('')}</tr>`
+  const head = `<tr><th scope="col">Metric</th>${doc.places.map(p => `<th scope="col">${esc(p.name)}</th>`).join('')}</tr>`
   const body = doc.groups.map(g =>
     `<tr class="grp"><th colspan="${doc.places.length + 1}" scope="colgroup">${esc(g.label)}</th></tr>` +
     g.indicators.map(i => `<tr><th scope="row">${esc(i.title)}${i.unit ? ` <span class="w">${esc(i.unit)}</span>` : ''}</th>${doc.places.map(p => cellHtml(doc, p.id, i.id)).join('')}</tr>`).join(''),
@@ -113,7 +113,7 @@ export function reportHtml(doc: ReportDoc, theme: ExportTheme): string {
     return `<h3>${esc(s.title)}</h3><div class="figs">${s.figures.map(f => figureHtml(f, !onePlace || oneInd, !oneInd || onePlace)).join('')}</div>`
   }).join('')
   const sources = doc.groups.map(g => `<h3>${esc(g.label)}</h3>` + g.indicators.map(i =>
-    `<dl><dt>Indicator</dt><dd><strong>${esc(i.title)}</strong>${i.unit ? ` (${esc(i.unit)})` : ''} <code>${esc(i.id)}</code></dd>` +
+    `<dl><dt>Metric</dt><dd><strong>${esc(i.title)}</strong>${i.unit ? ` (${esc(i.unit)})` : ''} <code>${esc(i.id)}</code></dd>` +
     `<dt>Provider</dt><dd>${esc(i.provider)}</dd><dt>Licence</dt><dd>${esc(i.licence)}</dd>` +
     `<dt>Citation</dt><dd class="cite">${esc(i.citation)}</dd><dt>Method</dt><dd>${esc(i.method)}</dd></dl>`).join('')).join('')
   const places = doc.places.map(p => `<tr><td>${esc(p.name)}</td><td><code>${esc(p.id)}</code></td><td>${esc(p.group)}</td></tr>`).join('')
@@ -128,7 +128,7 @@ ${qr ? `<div class="qr">${qr}<p>Scan or follow to open the live report:<br>${lin
 <section aria-labelledby="h-overview"><h2 id="h-overview">Overview</h2><div class="scroll">${overviewTable(doc)}</div></section>
 <section aria-labelledby="h-figures"><h2 id="h-figures">Figures</h2>${sections || '<p>No figures.</p>'}</section>
 <section aria-labelledby="h-places"><h2 id="h-places">Places</h2><div class="scroll"><table><thead><tr><th scope="col">Place</th><th scope="col">Id</th><th scope="col">Group</th></tr></thead><tbody>${places}</tbody></table></div></section>
-<section aria-labelledby="h-sources"><h2 id="h-sources">Indicators, sources and methods</h2>${sources}</section>
+<section aria-labelledby="h-sources"><h2 id="h-sources">Metrics, sources and methods</h2>${sources}</section>
 <section aria-labelledby="h-cite"><h2 id="h-cite">How to cite this report</h2><p class="cite">${esc(citeLine(doc))}</p></section>
 ${doc.leftOut.length ? `<section aria-labelledby="h-left"><h2 id="h-left">Not in this file</h2><ul>${doc.leftOut.map(l => `<li>${esc(l)}</li>`).join('')}</ul></section>` : ''}
 <footer>${esc(doc.title)} · made ${esc(doc.made)} · ${link}</footer>

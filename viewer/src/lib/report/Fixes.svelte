@@ -35,7 +35,7 @@
         {/each}
       </span>
     {:else}
-      <span class="msg"> No layout fits as it is: choose fewer places or indicators.</span>
+      <span class="msg"> No layout fits as it is: choose fewer places or metrics.</span>
     {/if}
   </Notice>
 {/if}

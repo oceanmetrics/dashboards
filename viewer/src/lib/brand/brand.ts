@@ -34,14 +34,14 @@ export function navAttrs(brand: Brand, theme: 'light' | 'dark', ga: string = gaI
   return { current: 'indicators', theme, 'changes-href': CHANGES_HREF, ...(ga && { 'data-ga': ga, 'data-ga-keep': GA_KEEP, 'data-ga-title': APP_NAME }) }
 }
 
-export const APP_NAME = 'Ocean Metrics Reports'
-export const TAGLINE = 'any place · any indicator · over time'
+export const APP_NAME = 'Ocean Metrics Dashboards'
+export const TAGLINE = 'any place · any metric · over time'
 
 export function titleFor(brand: Brand): string {
   return brand === 'mbon' ? `${APP_NAME} · MBON` : `${APP_NAME} · Ocean Metrics`
 }
 
-/** the page title of a view: "Matrix · Ocean Metrics Reports", or "Matrix · MBON" for the MBON instance (brand/favicons/mbon/head.html) */
+/** the page title of a view: "Matrix · Ocean Metrics Dashboards", or "Matrix · MBON" for the MBON instance (brand/favicons/mbon/head.html) */
 export function pageTitle(brand: Brand, view: string): string {
   return brand === 'mbon' ? `${view} · MBON` : `${view} · ${APP_NAME}`
 }

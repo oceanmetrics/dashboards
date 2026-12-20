@@ -59,7 +59,7 @@ describe('the report a spec chooses', () => {
     expect(r.groups.map(g => g.term.id)).toEqual(['response', 'water-quality'])
     expect(r.budget).toMatchObject({ places: 3, indicators: 3, panels: 9, ok: true, over: [] })
     expect(buildReport(catalog, idx, spec({ layout: 'small-multiples' }), 'onms').budget.ok).toBe(true)
-    expect(buildReport(catalog, idx, spec({ layout: 'map-sheet' }), 'onms').budget.over).toEqual(['indicators > 1'])
+    expect(buildReport(catalog, idx, spec({ layout: 'map-sheet' }), 'onms').budget.over).toEqual(['metrics > 1'])
   })
   it('lists the cells with no value, by kind', () => {
     const r = buildReport(catalog, idx, spec({}), 'onms')
@@ -104,8 +104,8 @@ describe('the report a spec chooses', () => {
 
 describe('words and the request', () => {
   it('the summary line', () => {
-    expect(summaryLine(spec({ layout: 'scorecard' }), 9, 12)).toBe('9 places × 12 indicators · Scorecard · iea-sd')
-    expect(summaryLine(spec({ style: { ...DEFAULT_SPEC.style, status: 'values' } }), 1, 1)).toBe('1 place × 1 indicator · Cards · values')
+    expect(summaryLine(spec({ layout: 'scorecard' }), 9, 12)).toBe('9 places × 12 metrics · Scorecard · iea-sd')
+    expect(summaryLine(spec({ style: { ...DEFAULT_SPEC.style, status: 'values' } }), 1, 1)).toBe('1 place × 1 metric · Cards · values')
   })
   it('the title falls back to "Report"', () => {
     expect(reportTitle(spec({}))).toBe('Report')
@@ -120,12 +120,12 @@ describe('words and the request', () => {
     ])
   })
   it('a prefilled GitHub issue carries the permalink and the cells', () => {
-    const href = requestHref('https://oceanmetrics.io/indicators/#view=report&layout=scorecard', E, 40)
+    const href = requestHref('https://oceanmetrics.io/dashboards/#view=report&layout=scorecard', E, 40)
     const u = new URL(href)
-    expect(u.origin + u.pathname).toBe('https://github.com/oceanmetrics/indicators/issues/new')
+    expect(u.origin + u.pathname).toBe('https://github.com/oceanmetrics/dashboards/issues/new')
     expect(u.searchParams.get('title')).toBe('Request: values for 5 cells')
     const body = u.searchParams.get('body')!
-    expect(body.split('\n')[0]).toBe('Report: https://oceanmetrics.io/indicators/#view=report&layout=scorecard')
+    expect(body.split('\n')[0]).toBe('Report: https://oceanmetrics.io/dashboards/#view=report&layout=scorecard')
     expect(body).toContain('- Bravo (NMS:B) / chl (chl): no data')
     expect(href).toContain('title=Request%3A+values+for+5+cells')
   })

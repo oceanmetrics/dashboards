@@ -24,7 +24,7 @@ export function docFixture(o: Partial<ReportDoc> = {}): ReportDoc {
     permalink: 'https://example.org/app/#view=report&pi=X:A,X:B&title=Reef',
     reportId: 'abc123def456',
     manifestVersion: '2026.12.01',
-    summary: '2 places × 3 indicators · Cards · iea-sd',
+    summary: '2 places × 3 metrics · Cards · iea-sd',
     layout: 'Cards',
     caption: "Statuses are relative to each place's own record, not better or worse.",
     source: 'Test App',

@@ -215,8 +215,8 @@ describe('downloads', () => {
     expect(Object.keys(without[0])).not.toContain('sd')
   })
   it('the citation gets the place in its Values clause, or a clause of its own', () => {
-    const c = 'Producer. Dataset. https://x. Values: Ocean Metrics Indicators, manifest 2026.10.20, x:y, CC BY 4.0, https://oceanmetrics.io/indicators/'
-    expect(placeCitation({ id: 'x:y', citation: c }, 'ONMS:FKNMS')).toBe('Producer. Dataset. https://x. Values: Ocean Metrics Indicators, manifest 2026.10.20, x:y, place ONMS:FKNMS, CC BY 4.0, https://oceanmetrics.io/indicators/')
+    const c = 'Producer. Dataset. https://x. Values: Ocean Metrics Indicators, manifest 2026.10.20, x:y, CC BY 4.0, https://oceanmetrics.io/dashboards/'
+    expect(placeCitation({ id: 'x:y', citation: c }, 'ONMS:FKNMS')).toBe('Producer. Dataset. https://x. Values: Ocean Metrics Indicators, manifest 2026.10.20, x:y, place ONMS:FKNMS, CC BY 4.0, https://oceanmetrics.io/dashboards/')
     expect(placeCitation({ id: 'x:y' }, 'ONMS:FKNMS')).toBe('Values: Ocean Metrics Indicators, x:y, place ONMS:FKNMS.')
   })
 })
@@ -241,14 +241,14 @@ describe('the shared card (@oceanmetrics/catalog cardsFor, the places page’s w
     place_id: 'NMS:A', place_name: 'A', coll: 'places', indicator: 'x:y', time_grain: 'year', n_periods: 20, last_time: '2025-01-01', last_value: 16.05,
     last_class: null, status_method: 'iea-sd', status: 'above', trend: 'up', why: null, sentence: 'SST in A was above.', ...o,
   }) as CoverageRow
-  const cite = 'P. D. Values: Ocean Metrics Indicators, manifest 2026.10.22, x:y, CC BY 4.0, https://oceanmetrics.io/indicators/'
+  const cite = 'P. D. Values: Ocean Metrics Indicators, manifest 2026.10.22, x:y, CC BY 4.0, https://oceanmetrics.io/dashboards/'
   const i = ind({ citation: cite, collections: [{ coll: 'places', places: 1, rows: 1, path: 'values/indicator=x:y/coll=places/data.parquet' }] })
   it('gives the title, status word, sentence, method, the citation with the place clause and the Reproduce block of a coverage row', () => {
     const c = placeCard({ version: '2026.10.22' }, i, 'NMS:A', cov({}), 'https://s.test/ind/')!
     expect([c.title, c.statusWord, c.caption, c.sentence, c.glyph, c.trendGlyph, c.period, c.value]).toEqual(
       ['Sea surface temperature (X)', 'above its own record', 'Above its own record · trend up', 'SST in A was above.', 'st-above', 'tr-up', '2025', '16.1'])
     expect(c.methodLabel).toBe('iea-sd: the mean of the last 5 years against 1 SD of the long-term mean (IEA)')
-    expect(c.citation).toBe('P. D. Values: Ocean Metrics Indicators, manifest 2026.10.22, x:y, place NMS:A, CC BY 4.0, https://oceanmetrics.io/indicators/')
+    expect(c.citation).toBe('P. D. Values: Ocean Metrics Indicators, manifest 2026.10.22, x:y, place NMS:A, CC BY 4.0, https://oceanmetrics.io/dashboards/')
     expect(c.reproduce.valuesUrl).toBe('https://s.test/ind/values/indicator=x:y/coll=places/data.parquet')
     expect(c.reproduce.config[0]).toBe('place_id: NMS:A')
     expect(c.reproduce.hash).toMatch(/^[0-9a-f]{12}$/)

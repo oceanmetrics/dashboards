@@ -64,7 +64,7 @@
   export function showIndicators() { indPicker?.show() }
 </script>
 
-<section class="select" aria-label="Selection: places and indicators">
+<section class="select" aria-label="Selection: places and metrics">
   <div class="pickers">
     <PlacePicker mode="multi" {idx} {universe} {layers} {sets} label={placeWords} chosen={chosenPlaces} ontoggle={tickPlace} {gazetteer} {loading} ongazetteer={ongazetteer} order={view.spec.order.places} />
     <IndicatorPicker bind:this={indPicker} mode="multi" label={multiIndicatorLabel(indicators.length, view.vocab, leadsOnly(view.spec.indicators))} indicators={m.indicators} vocabs={m.vocabularies}

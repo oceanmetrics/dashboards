@@ -93,7 +93,7 @@ describe.each(Object.keys(FILES))("%s favicon set", (theme) => {
 
   it("the webmanifest parses and its icons exist at their sizes", () => {
     const m = JSON.parse(read(theme, "site.webmanifest"));
-    expect(m.name).toContain("Ocean Metrics Reports");
+    expect(m.name).toContain("Ocean Metrics Dashboards");
     expect(m.icons.length).toBeGreaterThan(0);
     for (const i of m.icons) {
       const file = resolve(dir(theme), i.src);
