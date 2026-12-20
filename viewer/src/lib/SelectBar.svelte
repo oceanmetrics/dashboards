@@ -32,8 +32,10 @@
     loading: boolean
     ongazetteer: () => void
     onchange: (p: Partial<ViewState>) => void
+    /** the line of what is chosen (the Matrix says it in its own sentence instead: one count, audit IND-08) */
+    line?: boolean
   }
-  let { view, catalog, idx, layers, universe, places, indicators, gazetteer, loading, ongazetteer, onchange }: Props = $props()
+  let { view, catalog, idx, layers, universe, places, indicators, gazetteer, loading, ongazetteer, onchange, line = true }: Props = $props()
 
   const sets = $derived(catalog.manifest.place_sets ?? [])
   const m = $derived(catalog.manifest)
@@ -73,7 +75,7 @@
       showEmpty={view.showEmpty} onempty={v => onchange({ showEmpty: v })} />
     <OrderPicker order={view.spec.order} vocab={view.vocab} onchange={order => setSelection({ order })} />
   </div>
-  <p class="line" role="status" aria-live="polite">{selectionLine(placeWords, indicators.length)}</p>
+  {#if line}<p class="line" role="status" aria-live="polite">{selectionLine(placeWords, indicators.length)}</p>{/if}
 </section>
 
 <style>

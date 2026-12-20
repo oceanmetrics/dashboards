@@ -11,8 +11,9 @@
   import { arrowNav } from './nav.ts'
   import type { CoverageIndex, Place } from '../matrix.ts'
   import type { AxisOrder, IndicatorSort } from '../../../../src/report/order.ts'
-  import { buildIndicatorPickTree, endedAt, placesWithValue } from './indicatorsTree.ts'
-  import { VOCAB_LABELS } from './indicators.ts'
+  import { buildIndicatorPickTree, placesWithValue } from './indicatorsTree.ts'
+  import { endedAt } from '../matrix.ts'
+  import { LEADS_HELP, LEADS_LABEL, VOCAB_HELP, VOCAB_LABELS } from './indicators.ts'
 
   interface Props {
     mode: 'multi' | 'single'
@@ -65,19 +66,19 @@
 <div class="pc" bind:this={root} onkeydown={e => arrowNav(e, root, 'input[type=search], .pc button.cb')}>
   <PickSearch bind:value={query} label="Search metrics" />
   <div class="om-stack-s">
-    <div class="om-row" role="group" aria-label="Group metrics by">
+    <div class="om-row" role="group" aria-label="Group metrics by"><span class="mbon-label">Group by</span>
       {#each Object.keys(VOCAB_LABELS) as v (v)}
-        <Button variant="quiet" size="sm" pressed={vocab === v} onclick={() => onvocab(v as VocabId)}>{VOCAB_LABELS[v as VocabId]}</Button>
+        <Button variant="quiet" size="sm" pressed={vocab === v} title={VOCAB_HELP[v as VocabId]} onclick={() => onvocab(v as VocabId)}>{VOCAB_LABELS[v as VocabId]}</Button>
       {/each}
     </div>
     <div class="om-row">
-      {#if mode === 'multi' && onleads}<Toggle checked={leads} label="Leads only" onchange={(v: boolean) => onleads?.(v)} />{/if}
+      {#if mode === 'multi' && onleads}<Toggle checked={leads} label={LEADS_LABEL} onchange={(v: boolean) => onleads?.(v)} />{/if}
       {#if mode === 'multi' || canShowEmpty}
         <Toggle checked={empties} label="Show metrics without values here" onchange={(v: boolean) => (mode === 'multi' ? onempty?.(v) : (localEmpty = v))} />
       {/if}
     </div>
   </div>
-  <p class="om-note">{mode === 'multi' ? 'Counts are places with a value, of the places chosen. A series ticks its lead; open it for the others.' : 'Choose a metric of the selection.'}</p>
+  <p class="om-note">{mode === 'multi' ? `Counts are places with a value, of the places chosen. ${LEADS_HELP} A tick on a series ticks its main metric; open it for the others.` : 'Choose a metric of the selection.'}</p>
   <Tree nodes={tree} label="Metrics" ontoggle={pick} pick={mode === 'single'} expandAll={query.trim() !== ''} empty="No metric matches." />
   {#if mode === 'single' && onother}
     <Button variant="quiet" size="sm" onclick={() => { close(); onother?.() }}>Another metric: choose from all of them…</Button>

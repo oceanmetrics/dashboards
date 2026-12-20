@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { CoverageRow } from '../../../../src/coverage/build.ts'
 import type { Indicator, Term } from '../data.ts'
-import { indexCoverage } from '../matrix.ts'
+import { endedAt, indexCoverage } from '../matrix.ts'
 import { multiIndicatorLabel } from './indicators.ts'
 import { DEFAULT_SPEC } from '../../../../src/report/spec.ts'
 import { expandIndicators } from '@oceanmetrics/catalog/report'
-import { buildIndicatorPickTree, endedAt, placesWithValue, placesWithValueAnywhere, toggleSelectedIndicators } from './indicatorsTree.ts'
+import { buildIndicatorPickTree, placesWithValue, placesWithValueAnywhere, toggleSelectedIndicators, UNAVAILABLE } from './indicatorsTree.ts'
 
 // a small synthetic manifest: two categories, three series (sst has a lead and a second member), one indicator in no known category
 const ind = (o: Partial<Indicator> & { id: string }): Indicator => ({
@@ -59,8 +59,24 @@ describe('the indicator tree', () => {
   it('an indicator no place has a value for is left out unless it is chosen or "show indicators without values" is on', () => {
     const keys = (o: object) => buildIndicatorPickTree({ ...base, ...o }).flatMap(c => c.children.flatMap(s => [...s.children, ...s.more].map(l => l.key)))
     expect(keys({})).toEqual(['sst', 'sst_max', 'chl', 'odd'])
-    expect(keys({ showEmpty: true })).toEqual(['sst', 'sst_max', 'chl', 'none', 'odd'])
+    // listed, a series no place has a value for comes last, in the fold
+    expect(keys({ showEmpty: true })).toEqual(['sst', 'sst_max', 'chl', 'odd', 'none'])
     expect(keys({ chosen: new Set(['none']) })).toContain('none')
+  })
+  it('IND-12: a series none of the places can have a value for folds under "Not available for these places", closed', () => {
+    const t = buildIndicatorPickTree({ ...base, chosen: new Set(['sst', 'none']) })
+    expect(t.map(c => [c.key, c.label, c.hint, c.state, c.closed ?? false, c.children.map(k => k.key)])).toEqual([
+      ['drivers', 'Drivers', '2 of 2 places', 'checked', false, ['sst']], ['water-quality', 'Water quality', '1 of 2 places', 'unchecked', false, ['chl']],
+      ['other', 'Other', '1 of 2 places', 'unchecked', false, ['odd']], [UNAVAILABLE, 'Not available for these places', '0 of 2 places', 'checked', true, ['none']],
+    ])
+    // one place (the Place view) says "this place"; with no place to count nothing folds
+    expect(buildIndicatorPickTree({ ...base, chosen: new Set(['none']), withValues: placesWithValue(idx, [places[0]], inds), nPlaces: 1 }).at(-1)!.label).toBe('Not available for this place')
+    expect(buildIndicatorPickTree({ ...base, chosen: new Set(['none']), withValues: new Map(), nPlaces: 0 }).some(c => c.key === UNAVAILABLE)).toBe(false)
+  })
+  it('IND-12: a category left with only unavailable series is not listed; its series are in the fold', () => {
+    const t = buildIndicatorPickTree({ ...base, showEmpty: true, withValues: new Map([...withValues, ['chl', new Set<string>()]]) })
+    expect(t.map(c => c.key)).toEqual(['drivers', 'other', UNAVAILABLE])
+    expect(t.at(-1)!.children.map(k => k.key)).toEqual(['chl', 'none'])
   })
   it('a series is mixed when only a non-lead is chosen', () => {
     const t = buildIndicatorPickTree({ ...base, chosen: new Set(['sst_max']) })
@@ -102,6 +118,13 @@ describe('a tick is a change of the selection\'s rules', () => {
     expect(ids(off)).toEqual(['sst', 'odd'])
     expect(ids(toggleSelectedIndicators(off, inds, 'onms', known, { kind: 'category', key: 'water-quality' }, true))).toEqual(['sst', 'chl', 'odd', 'none'])
   })
+  it('a tick on the fold of the unavailable series ticks each of its series', () => {
+    const fold = buildIndicatorPickTree({ indicators: inds, vocab: 'onms', terms, chosen: new Set(['sst', 'chl', 'odd', 'none']), withValues: placesWithValue(idx, places, inds), nPlaces: 2 }).at(-1)!
+    expect(fold.key).toBe(UNAVAILABLE)
+    const off = toggleSelectedIndicators(star, inds, 'onms', known, fold, false)
+    expect(off).toEqual({ include: ['*'], exclude: ['none'] })
+    expect(ids(toggleSelectedIndicators(off, inds, 'onms', known, fold, true))).toEqual(['sst', 'chl', 'odd', 'none'])
+  })
   it('with every indicator (all) a leaf off is excluded; the tree nodes carry the keys the ticks read', () => {
     const all = { include: ['all'], exclude: [] as string[] }
     expect(ids(toggleSelectedIndicators(all, inds, 'onms', known, { kind: 'indicator', key: 'sst_max' }, false))).toEqual(['sst', 'chl', 'odd', 'none'])
@@ -110,9 +133,9 @@ describe('a tick is a change of the selection\'s rules', () => {
 })
 
 describe('the button', () => {
-  it('multi label: count, vocabulary, and leads only when on', () => {
-    expect(multiIndicatorLabel(11, 'onms', true)).toBe('11 metrics · ONMS sections · leads only')
-    expect(multiIndicatorLabel(1, 'eov', false)).toBe('1 metric · GOOS EOVs')
+  it('multi label: count, vocabulary, and "main metrics only" when on, in plain words (IND-16)', () => {
+    expect(multiIndicatorLabel(11, 'onms', true)).toBe('11 metrics · Sanctuary report sections · main metrics only')
+    expect(multiIndicatorLabel(1, 'eov', false)).toBe('1 metric · Essential ocean variables')
   })
 })
 

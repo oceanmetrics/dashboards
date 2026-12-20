@@ -16,7 +16,7 @@
   import { Icon } from '../../../src/icons/index.ts'
   import { gazetteerHref, placesPageHref } from './data.ts'
   import type { Catalog, Indicator, VocabId } from './data.ts'
-  import { cellModel, computedOf, COUNT_PARTS, foldWords, headerCounts, pickRow, shortPlaceName } from './matrix.ts'
+  import { cellModel, computedOf, COUNT_PARTS, foldWords, headerCounts, metricHelp, pickRow, shortPlaceName } from './matrix.ts'
   import { requestHref } from './nextSteps.ts'
   import type { ColumnGroup, CoverageIndex, Place, Rollup, RowGroup, SeriesFold } from './matrix.ts'
   import type { Axes, Depth } from './hash.ts'
@@ -147,7 +147,7 @@
   <span class="gh gp">
     <span class="gt">{titles(coll)}{@render mover('places', 'group', coll, titles(coll), dir)}</span>
     <span class="gn">{computedOf(computed.get(coll) ?? 0, totals(coll))} computed ·
-      <a class="gz" href={gazetteerHref(coll)} draggable="false" target="_blank" rel="noopener">in the gazetteer<Icon name="ui-external" size={12} /><span class="mbon-sr-only"> (opens in a new tab)</span></a>
+      <a class="gz" href={gazetteerHref(coll)} draggable="false" target="_blank" rel="noopener">in Places<Icon name="ui-external" size={12} /><span class="mbon-sr-only"> (opens in a new tab)</span></a>
       {#if !computed.get(coll)}· <a class="gz" draggable="false" href={requestHref({ collection: coll, collectionTitle: titles(coll) })} target="_blank" rel="noopener">ask for it<Icon name="ui-external" size={12} /><span class="mbon-sr-only"> (a pre-filled GitHub issue; opens in a new tab)</span></a>{/if}</span>
     {#if g.total}<span class="gn">The first {g.places.length} of {g.total.toLocaleString('en-US')} places: search, or pick places in the Select section, to narrow it.</span>{/if}
   </span>
@@ -155,7 +155,7 @@
 
 {#snippet indHead(ind: Indicator, glyph: ReturnType<typeof asIcon>, dir: OrderDir)}
   <span class="t">{#if glyph}<Icon name={glyph} size={16} />{/if}<span>{ind.short}</span></span>
-  <span class="u">{ind.unit_label || 'unitless'} · by {ind.status_grain}</span>
+  <span class="u" title={metricHelp(ind)}>{ind.unit_label || 'no unit'} · by {ind.status_grain}</span>
   {@render tally(counts?.indicators.get(ind.id))}
   {#if folds.get(ind.id)}
     {@const f = folds.get(ind.id)!}
@@ -373,6 +373,8 @@
   }
 
   @media (max-width: 640px) {
+    /* a phone: the move buttons are left out (they made every header two buttons taller than its words); Alt and an arrow key still move a header */
+    .mv, .mv.inl { display: none; }
     .box { --place-w: 8.75rem; max-height: 68dvh; }
     td { min-width: 8.75rem; width: 8.75rem; }
     .pid { display: none; }

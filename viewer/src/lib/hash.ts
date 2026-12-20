@@ -29,6 +29,7 @@
 //   the width, 0..1 in three decimals; 0.5 is left out), method.
 // - Report: the report spec's own flat keys after the selection (src/report/spec.ts: ctx, layout, status, recent, base,
 //   grain, from, to, asof, title).
+// - every view: tour (`<id>:<step>`, the tour for meetings: lib/tour.ts; carried by every link, last in the hash).
 // defaults are left out. `?brand=` and `?theme=` are query switches, never hash keys.
 // every place id and collection slug of the hash (place, cell, coll, pi, px, po, and the old colls, xp and Map coll) is read
 // and written in its canonical form (names.ts `CANONICAL`, the alias of @oceanmetrics/catalog): `place=NMS:FKNMS` is
@@ -41,6 +42,7 @@ import { ORDER_KEYS, ORDER_LISTS } from '../../../src/report/order.ts'
 import { migrateSelectionKeys, selectionSpec, withSelection } from './selection.ts'
 import { formatLayerKey, parseLayerKey } from './map/layerSlot.ts'
 import { CANONICAL, renameState } from './names.ts'
+import { TOUR_KEY } from './tour.ts'
 
 export type Depth = 'skim' | 'swim' | 'dive'
 export const DEPTHS: Depth[] = ['skim', 'swim', 'dive']
@@ -92,12 +94,14 @@ export interface ViewState {
   unfold: string[]
   /** the report spec: its `places` and `indicators` are the selection every view shares; its other keys are the Report's (the default in every other view) */
   spec: ReportSpec
+  /** the tour for meetings and its step, `meeting:3` (lib/tour.ts), or null */
+  tour: string | null
 }
 
 export const DEFAULT_STATE: ViewState = {
   view: 'matrix', q: '', vocab: 'onms', depth: 'swim', cell: null,
   place: null, coll: null, method: null, ind: null,
-  axes: 'indicators', showEmpty: false, color: null, t: null, t2: null, anom: false, swipe: null, cls: null, grain: null, proj: null, bm: null, layer: null, pal: null, page: 1, unfold: [], spec: DEFAULT_SPEC,
+  axes: 'indicators', showEmpty: false, color: null, t: null, t2: null, anom: false, swipe: null, cls: null, grain: null, proj: null, bm: null, layer: null, pal: null, page: 1, unfold: [], spec: DEFAULT_SPEC, tour: null,
 }
 
 /** a period in the hash: "2024", "2024-07", "2024-07-15" */
@@ -168,6 +172,7 @@ export function parseHash(hash: string): ViewState {
     unfold: view === 'matrix' ? [...new Set((kv.get('unfold') ?? '').split(',').map(x => x.trim()).filter(Boolean))] : [],
     // outside the Report only the selection is read; the Report's other keys are its own
     spec: view === 'report' ? spec : selectionSpec(spec),
+    tour: TOUR_KEY.test(kv.get('tour') ?? '') ? kv.get('tour')! : null,
   }, CANONICAL)
 }
 
@@ -179,8 +184,13 @@ function selectionParts(spec: ReportSpec): string[] {
   return specParams(spec).filter(([k]) => SPEC_LISTS.has(k) || ORDER_KEYS.has(k)).map(([k, v]) => k + '=' + listValue(k, v))
 }
 
-/** the hash of a state; each view writes only its own keys. names are written canonical, whichever the state holds (names.ts) */
+/** the hash of a state; each view writes only its own keys, and the tour key last. names are written canonical, whichever the state holds (names.ts) */
 export function serializeHash(state: ViewState): string {
+  const h = viewHash(state)
+  return state.tour ? `${h ? h + '&' : ''}tour=${state.tour}` : h
+}
+
+function viewHash(state: ViewState): string {
   const s = renameState(state, CANONICAL)
   const parts: string[] = []
   const shared = () => {
@@ -242,19 +252,19 @@ export function serializeHash(state: ViewState): string {
 // ---- the context a view switch carries ----
 
 /** what a link to another view carries of the state it is opened from: the selection, the vocabulary, the detail level, the orientation, show-empty and the period */
-export type Carry = Pick<ViewState, 'vocab' | 'depth' | 'axes' | 'showEmpty' | 'spec'> & Partial<Pick<ViewState, 'method' | 't' | 't2'>>
+export type Carry = Pick<ViewState, 'vocab' | 'depth' | 'axes' | 'showEmpty' | 'spec'> & Partial<Pick<ViewState, 'method' | 't' | 't2' | 'tour'>>
 
 const selOnly = (from: Pick<ViewState, 'spec'>): ReportSpec => selectionSpec(from.spec)
 
 const carried = (from: Carry): ViewState => ({
-  ...DEFAULT_STATE, vocab: from.vocab, depth: from.depth, axes: from.axes, showEmpty: from.showEmpty, t: from.t ?? null, t2: from.t2 ?? null, spec: selOnly(from),
+  ...DEFAULT_STATE, vocab: from.vocab, depth: from.depth, axes: from.axes, showEmpty: from.showEmpty, t: from.t ?? null, t2: from.t2 ?? null, spec: selOnly(from), tour: from.tour ?? null,
 })
 
-/** another view's state with this one's shared keys: its own keys stay, the selection, vocabulary, detail, orientation, show-empty and period follow */
+/** another view's state with this one's shared keys: its own keys stay, the selection, vocabulary, detail, orientation, show-empty, period and tour follow */
 export function carryOver(target: ViewState, from: Carry): ViewState {
   const spec = withSelection(target, { places: from.spec.places, indicators: from.spec.indicators, order: from.spec.order }).spec
   return {
-    ...target, vocab: from.vocab, depth: from.depth, axes: from.axes, showEmpty: from.showEmpty, t: from.t ?? null, t2: from.t2 ?? null,
+    ...target, vocab: from.vocab, depth: from.depth, axes: from.axes, showEmpty: from.showEmpty, t: from.t ?? null, t2: from.t2 ?? null, tour: from.tour ?? null,
     spec: target.view === 'report' ? { ...spec, depth: from.depth } : spec,
   }
 }

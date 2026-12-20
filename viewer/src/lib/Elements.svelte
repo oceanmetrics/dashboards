@@ -65,7 +65,7 @@
     <p class="main om-main">{place.name}</p>
     <p class="small om-small"><code>{place.id}</code></p>
     <p class="small om-small">Group: {collTitle} (<code>{place.coll}</code>) ·
-      <a href={gazetteerPlaceHref(place.coll, place.id)} target="_blank" rel="noopener">in the gazetteer <Icon name="ui-external" size={14} /><span class="mbon-sr-only"> (opens in a new tab)</span></a></p>
+      <a href={gazetteerPlaceHref(place.coll, place.id)} target="_blank" rel="noopener">in Places <Icon name="ui-external" size={14} /><span class="mbon-sr-only"> (opens in a new tab)</span></a></p>
   </article>
 
   <article class="el method">
@@ -77,7 +77,7 @@
     {:else if row && row.status_method}
       <p class="small om-small">No status: {row.why ?? 'none computed'}.</p>
     {:else}
-      <p class="small om-small">No status at this grain.</p>
+      <p class="small om-small">No status at this time step.</p>
     {/if}
     <p class="small om-small">{ind.method.summary}</p>
     {#if ind.method.code}<p class="small om-small"><a href={ind.method.code} target="_blank" rel="noopener">Code <Icon name="ui-external" size={14} /></a></p>{/if}

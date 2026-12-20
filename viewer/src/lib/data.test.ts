@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { absoluteBase, collTitle, GROUP_ORDER, GROUP_TITLES, groupRank, groupTitle, gazetteerHref, gazetteerPlaceHref, loadCatalog, placesPageHref, normalizeRow, parseLayers, resolveDataBase } from './data.ts'
-import { fetchAll, groupsOf, loadGroups, missingGroups, withAll, withGroups } from './data.ts'
+import { absoluteBase, collTitle, GROUP_ORDER, GROUP_TITLES, groupRank, groupTitle, gazetteerHref, gazetteerPlaceHref, loadCatalog, placesPageHref, placesSearchHref, normalizeRow, parseLayers, resolveDataBase } from './data.ts'
+import { fetchAll, fetchGroups, groupsOf, missingGroups, withAll, withGroups } from './data.ts'
 import type { Catalog } from './data.ts'
 import { parquetWriteBuffer } from 'hyparquet-writer'
 import type { CoverageParts } from '../../../src/coverage/parts.ts'
@@ -58,8 +58,13 @@ describe('collection titles', () => {
     expect(gazetteerPlaceHref('boem_wind_leases', 'BOEM:OCS-A 0506')).toBe('https://oceanmetrics.io/places/?layers=boem_wind_leases&place=BOEM:OCS-A%200506')
   })
   it('a place name in the Matrix links to its record page on the places site, the colons kept', () => {
-    expect(placesPageHref('NMS:CINMS')).toBe('https://oceanmetrics.io/places/p/NMS:CINMS')
-    expect(placesPageHref('MR:8439/a')).toBe('https://oceanmetrics.io/places/p/MR:8439%2Fa')
+    expect(placesPageHref('NMS:CINMS')).toBe('https://oceanmetrics.io/places/p/NMS:CINMS/')
+    expect(placesPageHref('MR:8439/a')).toBe('https://oceanmetrics.io/places/p/MR:8439%2Fa/')
+  })
+  it('IND-15: a place the gazetteer does not hold links to the places search for its id\'s last part', () => {
+    expect(placesSearchHref('ONMS:NOPE')).toBe('https://oceanmetrics.io/places/?q=NOPE')
+    expect(placesSearchHref('Florida Keys')).toBe('https://oceanmetrics.io/places/?q=Florida%20Keys')
+    expect(placesSearchHref('MRGID:')).toBe('https://oceanmetrics.io/places/?q=MRGID%3A')
   })
 })
 
@@ -107,10 +112,10 @@ const FILES = {
 
 describe('the groups a selection shows', () => {
   const sets = FILES['indicators.json'].place_sets
-  it('coll: its group (a superseded slug is its collection), set: its groups, a place id the group that lists it', () => {
+  it('coll: its group (a superseded slug is its collection), set: its groups, a place id the group that lists it; in the index’s order', () => {
     expect(groupsOf({ include: ['coll:places'] }, INDEX)).toEqual(['noaa_sanctuaries'])
-    expect(groupsOf({ include: ['set:us'] }, INDEX, sets)).toEqual(['noaa_sanctuaries', 'mr_eez'])
-    expect(groupsOf({ include: ['NMS:CINMS', 'MRGID:1'] }, INDEX)).toEqual(['noaa_sanctuaries', 'mr_eez'])
+    expect(groupsOf({ include: ['set:us'] }, INDEX, sets)).toEqual(['mr_eez', 'noaa_sanctuaries'])
+    expect(groupsOf({ include: ['NMS:CINMS', 'MRGID:1'] }, INDEX)).toEqual(['mr_eez', 'noaa_sanctuaries'])
   })
   it('a slug no group has: the groups whose places its values collection holds; a group not computed: none', () => {
     expect(groupsOf({ include: ['coll:noaa_nerrs'] }, { groups: [{ ...INDEX.groups[0], places: [{ ...INDEX.groups[0].places[0], colls: ['noaa_nerrs'] }] }] })).toEqual(['mr_eez'])
@@ -145,10 +150,10 @@ describe('reading the coverage in parts', () => {
     const { fn, asked } = fakeStore(FILES)
     let c = await loadCatalog('http://localhost/c/', fn, () => ['noaa_sanctuaries'])
     expect(missingGroups(c, ['noaa_sanctuaries', 'mr_eez', 'nowhere'], 'slim')).toEqual(['mr_eez'])
-    c = await loadGroups(c, ['noaa_sanctuaries'], 'full', fn)
+    c = withGroups(c, await fetchGroups(c, ['noaa_sanctuaries'], 'full', fn), 'full')
     expect(missingGroups(c, ['noaa_sanctuaries'], 'slim')).toEqual([])
     expect(c.coverage.map(r => [r.place_id, r.last_value])).toEqual([['ONMS:CINMS', 3]])
-    c = await loadGroups(c, ['noaa_sanctuaries'], 'full', fn)
+    c = withGroups(c, await fetchGroups(c, ['noaa_sanctuaries'], 'full', fn), 'full')
     expect(asked.filter(k => k.includes('noaa_sanctuaries/full')).length).toBe(1)
   })
   it('a read that lands late merges into the catalog of the moment: slim rows never replace a full group, nothing replaces the whole table', async () => {

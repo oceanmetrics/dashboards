@@ -5,6 +5,7 @@
 // the first pass is places as rows (#axes=p), the second the default, indicators as rows with places in columns: the same cell round
 // trip, and Tab + Enter on a remove button; then the Place view's breadcrumb returns to the cell it came from. at the end, the order:
 // Alt+arrow and the Move buttons move a header, a drag onto another header of its group does, grouping off lifts the limit, and the Order control.
+// then the audit rows of 2026-12-20: the Place view's rows, a wrong place link, the Matrix's key and the tour for meetings.
 // last, build week 2: `l` turns the Map's compare mode on and off (t2), Back and Forward walk it (each turn is a history entry), `l` does
 // nothing while typing, goes to the layer select without a layer, and Help ▾ → Keyboard shortcuts lists it.
 //   node viewer/scripts/keys.mjs [--url https://oceanmetrics.io/dashboards/] [--data <catalog base URL>]
@@ -291,6 +292,50 @@ if (t) {
   await page.keyboard.press('ArrowDown')   // the match
   await page.keyboard.press('Enter')
   check(await hashChanged(was, 'place=ONMS:CINMS'), `place picker: Enter on a result opens that place (${await page.evaluate(() => location.hash)})`)
+}
+
+// the Place view's rows (IND-10): Tab reaches a metric's row, Enter opens its card under it (aria-expanded), Enter again closes it
+await fresh('#view=place&place=ONMS:CINMS')
+{
+  const row = await tabUntil(f => f.tag === 'BUTTON' && /\brh\b/.test(f.cls), 80)
+  check(!!row, `place rows: Tab reaches a metric's row${row ? ` ("${row.f.label}")` : ''}`)
+  if (row) {
+    await page.keyboard.press('Enter')
+    check(await page.waitForSelector('.mr.open article.card', { timeout: 10000 }).then(() => true, () => false), 'place rows: Enter opens the card under the row')
+    check(await page.evaluate(() => document.activeElement?.getAttribute('aria-expanded') === 'true'), 'place rows: the row says it is expanded')
+    await page.keyboard.press('Enter')
+    check(await page.waitForSelector('.mr.open', { hidden: true, timeout: 5000 }).then(() => true, () => false), 'place rows: Enter again closes it')
+  }
+}
+// a place the gazetteer does not hold (IND-15): said, with a search of the places
+await fresh('#view=place&place=ONMS:NOPE')
+check(await page.waitForFunction(() => /is not a place in the gazetteer/.test(document.querySelector('.pv')?.textContent ?? '') && !!document.querySelector('.pv a[href*="/places/?q=NOPE"]'), { timeout: 30000 }).then(() => true, () => false),
+  'a wrong place link says the place is not in the gazetteer and links to the places search')
+// the Matrix's key (IND-08): Tab reaches "How to read a cell", Enter opens it, Esc closes it and focus returns to the button
+await fresh('')
+{
+  const k = await tabUntil(f => f.tag === 'BUTTON' && f.label === 'How to read a cell', 80)
+  check(!!k, 'key: Tab reaches "How to read a cell"')
+  if (k) {
+    await page.keyboard.press('Enter')
+    check(await page.waitForSelector('.pop[role=dialog] #legend', { timeout: 5000 }).then(() => true, () => false), 'key: Enter opens the key to a cell')
+    await page.keyboard.press('Escape')
+    check(await page.waitForSelector('.pop', { hidden: true, timeout: 5000 }).then(() => true, () => false), 'key: Esc closes it')
+    check((await focused())?.label === 'How to read a cell', 'key: focus returns to its button')
+  }
+}
+// the tour for meetings: Tab reaches Next, Enter goes to step 2 (the tour key kept), Back returns to step 1
+await fresh('#tour=meeting:1')
+{
+  const next = await tabUntil(f => f.tag === 'A' && /tour=meeting:2/.test(f.href ?? ''), 40)
+  check(!!next, 'tour: Tab reaches Next first')
+  if (next) {
+    await page.keyboard.press('Enter')
+    check(await page.waitForFunction(() => /tour=meeting:2/.test(location.hash) && /cell=/.test(location.hash) && /2 of/.test(document.querySelector('nav.tour')?.textContent ?? ''), { timeout: 5000 }).then(() => true, () => false), 'tour: Enter on Next opens step 2 and the bar says so')
+    await page.evaluate(() => document.querySelector('nav.tour a[rel=prev]')?.focus())
+    await page.keyboard.press('Enter')
+    check(await page.waitForFunction(() => /tour=meeting:1/.test(location.hash) && !/cell=/.test(location.hash), { timeout: 5000 }).then(() => true, () => false), 'tour: Back returns to step 1')
+  }
 }
 
 // Map frame: Tab to Globe, Enter writes proj=globe, Tab back to Flat drops it; Tab to Full screen, Enter goes full screen

@@ -1,28 +1,52 @@
 # Changelog
 
-Ocean Metrics Dashboards (`oceanmetrics/dashboards`): the catalog builders (Python, `om-indicators`) and the viewer
-(`package.json`), versioned together. The catalog itself is versioned by its manifest (`indicators.json` `version`).
+The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
-## 0.2.0 (2026-12-20)
+## 0.3.0 (2026-12-21)
+
+The data rows of the audit (IND-06, IND-07, IND-13 and a daily metric one day behind its source). The Python package
+(`om-indicators`, `pyproject.toml`) goes to 0.2.0 with them: the adapter, the coverage parts' validation and `om-ind validate`.
 
 - **A daily metric is one day behind its source.** The erddap-places adapter writes `day` rows for a daily record (a step of
   one day or less): the last 365 days, each day's area-weighted value as published (with its cell SD; class shares for a
-  categorical one), so the last row is the source's last day. Month and year rows stay complete periods only. The Place
-  view's cards offer the days next to the months.
-- **Data through.** Every coverage row carries `through` and `through_grain`: the latest period with a value at any grain of
-  that place and metric. A Matrix cell says "data through 2026-12-18" as its tooltip and in its accessible name; a card
-  after its unit; the drawer after the span of record.
-- **Ended series.** Coverage marks a series `ended` when its `through` is more than 365 days, 12 months, 3 years or 1 decade
-  (at the grain of `through`) before the build date (`coverage:build --as-of`, default today). Cells say "· ended", the
-  metric picker tags an ended metric, and the Matrix leaves out a metric whose series have ended at every place on display
-  with a value, unless "Show metrics without values here" is on or the metric was named by hand.
-- **Coverage in parts.** The coverage builder also writes `coverage/index.json` and, per group, `coverage/coll=<group>/slim.parquet`
-  and `full.parquet`; `publish_catalog.sh` publishes them and `om-ind validate` checks them against the table. The Matrix's
-  first load reads the index and the slim files of the groups on display instead of the whole table: 622 kB instead of
-  2,460 kB for the default Matrix. A catalog without the parts is read whole, as before.
+  categorical one), so the last row is the source's last day. Month and year rows stay complete periods only. A metric's
+  row in the Place view offers the days next to the months.
+- **Data through (IND-06).** Every coverage row carries `through` and `through_grain`: the latest period with a value at any
+  grain of that place and metric. A Matrix cell says "data through 2026-12-18" as its tooltip and in its accessible name, a
+  card after its unit, the drawer after the span of record.
+- **Ended series (IND-07).** Coverage marks a series `ended` when its `through` is more than 365 days, 12 months, 3 years or
+  1 decade (at the grain of `through`) before the build date (`coverage:build --as-of`, default today). Cells say "· ended",
+  the metric picker tags an ended metric, and the Matrix leaves out a metric whose series have ended at every place on
+  display with a value (the bar's sentence counts them), unless the metrics without values are shown or the metric was
+  named by hand.
+- **Coverage in parts (IND-13).** The coverage builder also writes `coverage/index.json` and, per group,
+  `coverage/coll=<group>/slim.parquet` and `full.parquet`; `publish_catalog.sh` publishes them and `om-ind validate` checks
+  them against the table. The Matrix's first load reads the index and the slim files of the groups on display instead of
+  the whole table: 622 kB instead of 2,460 kB for the default Matrix. A catalog without the parts is read whole, as before.
 - `viewer/scripts/first-load.mjs` measures the bytes of the first load from a built viewer and a catalog folder.
-- The budget of all JS except the map chunk is 216 kB (was 214).
 
-## 0.1.0
+## 0.2.0 (2026-12-20)
 
-- The catalog builders, the Matrix, Map, Report, Place and Embed views, as deployed until 2026-12-20.
+The audit rows of the Dashboards viewer.
+
+- **One place page, map first (IND-02).** The Place view leads with the place's page in Places (`/places/p/<id>/`, the map and
+  everything known there) and the same place on the Dashboards Map.
+- **The Matrix says itself in one sentence (IND-08).** "11 of 20 metrics have values for these 18 places, latest 2025. Cells, relative
+  to each metric's own record: 11 above, 94 within, 12 below, 19 without a status." The legend moved into a "How to read a cell" popover
+  with short help; the toolbar, the legend strip and the second count are gone. "Show the 9 without values" toggles `empty=1`.
+- **A place lists a row per metric (IND-10).** Grouped by section, with the card's own words (value, period, spark, status, trend);
+  a click opens the whole card under the row, and only then reads its values file.
+- **The metric picker folds what cannot have data (IND-12).** Series that none of the chosen places has go last, closed, under "Not
+  available for these places".
+- **A wrong place link says so (IND-15).** `#view=place&place=<id>` for an id the gazetteer does not hold: "`<id>` is not a place in the
+  gazetteer", with a search of the places. A place the gazetteer holds but no metric covers links to its page in Places. An unknown
+  `ind=` says it is not in the catalog.
+- **Plain words for jargon (IND-16).** "Main metric of each series only" (was "Leads only"), "Group by" with the three vocabularies by
+  name and source, "Time step" (was grain), the status methods as Mean ± 1 SD, Percentiles and Values only, the detail levels as Value
+  only, With the recent record and With the source. Each metric's unit says its time step and the length of its status window on
+  hover; the chart's key says what the recent window is compared with.
+- **Phone layout.** At 390 px the Select section's labels sit beside their buttons, the Matrix's headers leave out the move buttons
+  (Alt and an arrow still move one), the Place view's rows put the status under the title, and the key and the pickers are sheets.
+- **A tour for meetings.** `#tour=meeting:1` (Help ▾ → "A tour for meetings") steps through six views with Back and Next in a bar
+  above the page; `tour=<id>:<n>` is a new hash key, written last.
+- The size budget of all JS but the map is 218 kB (was 214): README "Size budget".

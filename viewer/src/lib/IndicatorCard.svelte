@@ -17,10 +17,10 @@
   import { GOOS_CREDIT } from './credits.ts'
   import { downloadBlob } from './download.ts'
   import type { Depth } from './hash.ts'
-  import { throughText, valuesCollOf } from './matrix.ts'
+  import { metricHelp, throughText, valuesCollOf } from './matrix.ts'
   import { breakParts } from './wrap.ts'
   import type { Place } from './matrix.ts'
-  import { cardModel, defaultMethod, fileName, METHOD_IDS, placeCard, placeCsv } from './place.ts'
+  import { cardModel, defaultMethod, fileName, METHOD_IDS, METHOD_WORDS, placeCard, placeCsv } from './place.ts'
   import type { CardOptions } from './place.ts'
   import { obisAtlasUrl } from './obisAtlas.ts'
   import { loadPlaceRows } from './valuesData.ts'
@@ -54,8 +54,10 @@
     uid?: string
     /** a still figure (the embed route's fig=1): title, sentence, glyphs, chart and citation, no controls */
     still?: boolean
+    /** opened under its row in the Place view: the row shows the title, so the card's is for a screen reader only */
+    inRow?: boolean
   }
-  let { catalog, ind, place, collTitle, term, vocab, depth, method, cov, focused = false, onsettled, opts = {}, uid = "", still = false }: Props = $props()
+  let { catalog, ind, place, collTitle, term, vocab, depth, method, cov, focused = false, onsettled, opts = {}, uid = "", still = false, inRow = false }: Props = $props()
 
   type Load = { s: 'loading' } | { s: 'ok'; rows: PlaceRow[] } | { s: 'error'; msg: string }
   let load = $state.raw<Load>({ s: 'loading' })
@@ -125,8 +127,8 @@
       <span class="glyph"><Icon name={glyph} size={22} /></span>
     {/if}
     <div class="titles">
-      <h4 id="t-{uid}{ind.id}" tabindex="-1">{card?.title ?? ind.title}</h4>
-      <p class="sub">{unit || 'unitless'} · status by {ind.status_grain}{model?.grain && model.grain !== ind.status_grain ? ` · shown by ${model.grain}` : ''}{throughText(cov) ? ` · ${throughText(cov)}` : ''}</p>
+      <h4 id="t-{uid}{ind.id}" tabindex="-1" class:mbon-sr-only={inRow}>{card?.title ?? ind.title}</h4>
+      <p class="sub" title={metricHelp(ind)}>{unit || 'no unit'} · by {ind.status_grain}{model?.grain && model.grain !== ind.status_grain ? ` · shown by ${model.grain}` : ''}{throughText(cov) ? ` · ${throughText(cov)}` : ''}</p>
     </div>
   </header>
 
@@ -155,8 +157,8 @@
       {#if model.kind !== 'empty' && !still}
         <div class="controls">
           {#if model.grains.length > 1}
-            <div class="ctl" role="group" aria-label="Time grain">
-              <span class="mbon-label">Grain</span>
+            <div class="ctl" role="group" aria-label="Time step">
+              <span class="mbon-label">Time step</span>
               {#each model.grains as g (g)}
                 <Button variant="quiet" size="sm" pressed={model.grain === g} onclick={() => (grain = g)}>{GRAIN_NAME[g]}</Button>
               {/each}
@@ -166,7 +168,7 @@
             <div class="ctl" role="group" aria-label="Status method">
               <span class="mbon-label">Status method</span>
               {#each METHOD_IDS as m (m)}
-                <Button variant="quiet" size="sm" pressed={model.method === m} onclick={() => (localMethod = m)}>{m}</Button>
+                <Button variant="quiet" size="sm" pressed={model.method === m} title={METHOD_NOTES[m]} onclick={() => (localMethod = m)}>{METHOD_WORDS[m]}</Button>
               {/each}
             </div>
           {/if}
@@ -174,7 +176,7 @@
         </div>
         {#if model.kind === 'continuous'}
           <p class="note om-note-s">
-            {#if model.grain !== ind.status_grain}Values only: a status is given at the {ind.status_grain} grain.
+            {#if model.grain !== ind.status_grain}Values only: a status is given for the {ind.status_grain} values.
             {:else}{methodLine}{#if model.method !== 'values'}{' '}{STATUS_NOTE}{/if}{/if}
           </p>
         {:else if card}
@@ -217,13 +219,13 @@
       </div>
       {#if card && !still}
         <details class="four repro">
-          <summary><span class="mbon-label">Reproduce</span></summary>
+          <summary><span class="mbon-label">Reproduce this number</span></summary>
           {#if card.reproduce.valuesUrl}
             <p class="small"><span class="mbon-label">Values</span> <a href={card.reproduce.valuesUrl} target="_blank" rel="noopener">{card.reproduce.valuesUrl}</a></p>
             <pre class="code om-code">{card.reproduce.snippet}</pre>
             <CopyButton text={card.reproduce.snippet ?? ''} label="Copy DuckDB SQL" />
           {:else}
-            <p class="small">The manifest lists no values file for this place’s collection.</p>
+            <p class="small">The catalog lists no values file for this place’s collection.</p>
           {/if}
           <p class="small"><span class="mbon-label">Config hash</span> <code>{card.reproduce.hash}</code></p>
           <pre class="code om-code">{card.reproduce.config.join('\n')}</pre>

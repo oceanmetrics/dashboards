@@ -17,6 +17,9 @@ import type { PlaceRow, ValueRow } from './valuesData.ts'
 
 export { METHOD_IDS }
 
+/** the status methods in plain words, on their buttons (the ids stay in the hash and the Reproduce block; METHOD_NOTES is the tooltip) */
+export const METHOD_WORDS: Record<MethodId, string> = { 'iea-sd': 'Mean ± 1 SD', 'names-pct': 'Percentiles', values: 'Values only' }
+
 // ---- a place's coverage ----
 
 /**
@@ -228,6 +231,18 @@ export function placeCard(manifest: Pick<Manifest, 'version'>, ind: Indicator, p
   if (!cov) return null
   const m = { version: manifest.version, indicators: [ind] } as unknown as IndicatorsManifest
   return cardsFor([cov] as Parameters<typeof cardsFor>[0], m, { placeId, base })[0] ?? null
+}
+
+// ---- a metric's row in the Place view ----
+
+/**
+ * the row's words (audit IND-10: a place lists its metrics as rows, each opened on click), all from the shared card: the value, its
+ * unit and period, the status in words and the trend. null without a card (no value): the row says "no values here".
+ * "Sea surface temperature (CRW): 26.96 °C in 2025, above its own record, trend flat"
+ */
+export function rowLabel(card: Pick<PlaceCard, 'title' | 'value' | 'unit' | 'period' | 'statusWord' | 'trend'> | null, ind: Pick<Indicator, 'title'>): string {
+  if (!card) return `${ind.title}: no values here`
+  return `${card.title}: ${card.value}${card.unit ? ` ${card.unit}` : ''} in ${card.period}, ${card.statusWord}${card.trend ? `, trend ${card.trend}` : ''}`
 }
 
 // ---- downloads ----

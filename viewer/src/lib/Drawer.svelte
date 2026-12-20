@@ -111,12 +111,12 @@
         {#if row.trend}<li><Icon name={model.trendIcon!} size={22} /><span>trend {TREND_WORDS[row.trend]}</span></li>{/if}
       </ul>
       <div class="chart"><Spark spark={row.spark} width={320} height={64} fluid /></div>
-      <p class="cap om-note">{row.n_periods} {row.time_grain === 'year' ? 'years' : 'periods'} of record, {row.t0 ? spanLabel(row.t0, row.t1 ?? row.t0, row.time_grain) : ''}; the line shows the last 40 periods.{#if throughText(row)}{' ' + throughText(row, true)}{/if} {STATUS_NOTE}</p>
+      <p class="cap om-note">{row.n_periods} {row.time_grain === 'year' ? 'years' : 'periods'} of record, {row.t0 ? spanLabel(row.t0, row.t1 ?? row.t0, row.time_grain) : ''}{throughText(row) ? ` (${throughText(row)})` : ''}; the line shows the last 40 periods. {STATUS_NOTE}</p>
     </div>
   {:else if model.kind === 'class' && row}
     <div class="read om-read">
       <div class="big"><span class="num">{classText(ind, row)}</span><span class="per">of the area in {periodText(row)}</span></div>
-      <p class="cap om-note">The largest class of {ind.short}. Categorical metrics show class shares and have no status.{#if throughText(row)}{' ' + throughText(row, true)}{/if}</p>
+      <p class="cap om-note">The largest class of {ind.short}. Categorical metrics show class shares and have no status.</p>
     </div>
   {/if}
 
@@ -124,7 +124,7 @@
 
   <section class="config" aria-label="Configuration">
     <h3 class="k om-k"><Icon name="el-config" size={18} />Configuration <code>{hash}</code></h3>
-    <p class="small om-small">The place, metric, status method and manifest <code>{m.version}</code> that pin this number.</p>
+    <p class="small om-small">The place, metric, status method and catalog version <code>{m.version}</code> that pin this number.</p>
     {#if depth === 'dive'}<pre class="code om-code">{lines.join('\n')}</pre>{/if}
   </section>
 

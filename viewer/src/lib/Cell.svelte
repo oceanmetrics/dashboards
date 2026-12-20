@@ -52,11 +52,11 @@
       {#if model.trendIcon && row.trend}<span class="g tr" title="trend {TREND_WORDS[row.trend]}"><Icon name={model.trendIcon} size={18} /></span>{/if}
       <span class="v">{valueText(ind, row)}</span>
     </span>
-    <span class="meta om-count">{periodText(row)}{#if row.ended} · ended{/if}</span>
+    <span class="meta om-count">{periodText(row)}{row.ended ? ' · ended' : ''}</span>
     {#if depth !== 'skim'}<Spark spark={row.spark} />{/if}
   {:else if model.kind === 'class' && row}
     <span class="top om-top"><span class="v cls">{classText(ind, row)}</span></span>
-    <span class="meta om-count">{periodText(row)} · top class{#if row.ended} · ended{/if}</span>
+    <span class="meta om-count">{periodText(row)} · top class{row.ended ? ' · ended' : ''}</span>
   {:else if model.stateIcon}
     <span class="top om-top">
       <span class="g state" data-state={model.kind}><Icon name={model.stateIcon} size={18} /></span>

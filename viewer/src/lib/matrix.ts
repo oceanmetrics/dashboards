@@ -3,7 +3,7 @@
 // it is read from the coverage row, which src/coverage/ built with @oceanmetrics/status.
 import { rollups, STATUS_RULES } from '@oceanmetrics/catalog/cards'
 import type { Rollup, Rollups, StatusCounts } from '@oceanmetrics/catalog/cards'
-import { fmt, periodLabel, STATUS_WORDS, TREND_WORDS } from '@oceanmetrics/status'
+import { fmt, grainNoun, periodLabel, STATUS_WORDS, TREND_WORDS } from '@oceanmetrics/status'
 import type { Grain, Status, Trend } from '@oceanmetrics/status'
 import { shownGrainOrder } from '../../../src/coverage/build.ts'
 import type { CoverageRow } from '../../../src/coverage/build.ts'
@@ -75,8 +75,7 @@ export function indexCoverage(rows: CoverageRow[], known: readonly Place[] = [])
 /** the places coverage/index.json lists (every computed place, by group), as the Matrix's index builds them from rows */
 export function knownPlaces(index: Pick<CoverageParts, 'groups'> | null | undefined): Place[] {
   return (index?.groups ?? []).flatMap(g => g.places.map(p => ({
-    id: p.id, name: p.name || p.id, coll: g.coll, valuesColls: [...p.colls],
-    ...(p.display_id ? { displayId: p.display_id } : {}), ...(p.lat != null && p.lon != null ? { lat: p.lat, lon: p.lon } : {}),
+    id: p.id, name: p.name || p.id, coll: g.coll, valuesColls: p.colls, displayId: p.display_id ?? undefined, lat: p.lat ?? undefined, lon: p.lon ?? undefined,
   })))
 }
 
@@ -198,13 +197,10 @@ export function periodText(row: CoverageRow): string {
 export const throughLabel = (row: Pick<CoverageRow, 'through' | 'through_grain'> | null | undefined): string =>
   row?.through && row.through_grain ? periodLabel(row.through, row.through_grain) : ''
 
-/**
- * "data through 2026-12-18", and "data through 2023-12, ended" for a series that has ended ("Data through 2026-12-18." as a
- * `sentence`, the drawer's); '' when coverage does not say
- */
-export function throughText(row: Pick<CoverageRow, 'through' | 'through_grain' | 'ended'> | null | undefined, sentence = false): string {
+/** "data through 2026-12-18", and "data through 2023-12, ended" for a series that has ended; '' when coverage does not say */
+export function throughText(row: Pick<CoverageRow, 'through' | 'through_grain' | 'ended'> | null | undefined): string {
   const t = throughLabel(row)
-  return t ? `${sentence ? 'D' : 'd'}ata through ${t}${row?.ended ? ', ended' : ''}${sentence ? '.' : ''}` : ''
+  return t ? `data through ${t}${row?.ended ? ', ended' : ''}` : ''
 }
 
 /** what an empty cell says: it is not computed yet (but can be), has no data here, or is not offered for this kind of place */
@@ -271,35 +267,27 @@ export function withValues(cols: ColumnGroup[], rows: RowGroup[], idx: CoverageI
 }
 
 /**
- * the ended metrics are left out of the display: a metric whose series have all ended at the places on display that have a
- * value for it (coverage `ended`, the rule of src/coverage/build.ts ENDED_AFTER). ids in `keep` stay (what the reader named by
- * hand), and so does a metric no place on display has a value for (that is `withValues`' call). groups left empty are dropped.
- * `ended` lists the metrics left out.
+ * the metrics whose series have all ended at the places given that have a value for it (coverage `ended`, the rule of
+ * src/coverage/build.ts ENDED_AFTER), each with how far the latest of them goes ("2023-12"); a metric none of them has a value
+ * for is not one. the Matrix leaves them out (`withoutEnded`), the metric picker tags them
  */
-export function withoutEnded(cols: ColumnGroup[], rows: RowGroup[], idx: CoverageIndex, keep: Iterable<string> = []): { cols: ColumnGroup[]; ended: Indicator[] } {
-  const kept = new Set(keep)
-  const places = rows.flatMap(g => g.places)
-  const ended: Indicator[] = []
-  const live = (ind: Indicator) => {
-    if (kept.has(ind.id)) return true
-    const valued = places.map(p => pickRow(idx, p.id, ind)).filter(r => r?.last_value != null)
-    if (!valued.length || valued.some(r => !r!.ended)) return true
-    ended.push(ind)
-    return false
+export function endedAt(idx: CoverageIndex, places: Pick<Place, 'id'>[], indicators: Indicator[]): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const ind of indicators) {
+    const rows = places.map(p => pickRow(idx, p.id, ind)!).filter(r => r?.last_value != null)
+    if (rows.length && rows.every(r => r.ended)) out.set(ind.id, throughLabel(rows.reduce((a, b) => ((b.through ?? '') > (a.through ?? '') ? b : a))))
   }
-  const out = cols.map(g => ({ term: g.term, indicators: g.indicators.filter(live) })).filter(g => g.indicators.length > 0)
-  return { cols: out, ended }
+  return out
 }
 
 /**
- * the line under the summary when metrics are hidden: those with no value for the places on display (`withValues`) and the
- * ended ones (`withoutEnded`, named: three, then "and n more"); '' when none is
+ * the display without the ended metrics at the places on display (`endedAt`); ids in `keep` stay (what the reader named by
+ * hand); groups left empty are dropped. `ended` lists the metrics left out
  */
-export function hiddenText(noValue: number, ended: readonly Pick<Indicator, 'short'>[]): string {
-  const n = noValue + ended.length, e = ended.length
-  const names = ended.slice(0, e > 4 ? 3 : 4).map(i => i.short).join(', ') + (e > 4 ? ` and ${e - 3} more` : '')
-  const why = [noValue ? (e ? `${noValue} with no value for these places` : 'no value for these places') : '', e ? `${noValue ? e + ' ' : ''}ended (${names})` : '']
-  return n ? `${n} ${n === 1 ? 'metric' : 'metrics'} hidden: ${why.filter(Boolean).join(', ')} (turn on "Show metrics without values here")` : ''
+export function withoutEnded(cols: ColumnGroup[], rows: RowGroup[], idx: CoverageIndex, keep: Iterable<string> = []): { cols: ColumnGroup[]; ended: Indicator[] } {
+  const kept = new Set(keep), all = cols.flatMap(g => g.indicators)
+  const gone = endedAt(idx, rows.flatMap(g => g.places), all.filter(i => !kept.has(i.id)))
+  return { cols: cols.map(g => ({ term: g.term, indicators: g.indicators.filter(i => !gone.has(i.id)) })).filter(g => g.indicators.length), ended: all.filter(i => gone.has(i.id)) }
 }
 
 export interface RowGroup {
@@ -374,13 +362,56 @@ export const headerCounts = (r: Rollup | undefined): string =>
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
-/** the head of the summary line: "241 places × 20 indicators" */
-export const summaryHead = (places: number, indicators: number) => `${plural(places, 'place', 'places')} × ${plural(indicators, 'metric', 'metrics')}`
+/**
+ * what the Matrix's one sentence counts: the places on display, the metrics chosen, how many of those have no value for any of
+ * them, how many more have ended at all of them (`withoutEnded`), and whether those are shown
+ */
+export interface BarCounts { places: number; chosen: number; empty: number; ended?: number; showEmpty: boolean }
 
-/** the summary line above the grid: "241 places × 20 indicators: 50 above, 262 within, 31 below, 224 without a status; latest 2025" */
-export function summaryText(places: number, indicators: number, r: Rollups): string {
+/**
+ * the head of the Matrix's one sentence, one count of the metrics (audit IND-08; the picker's button says the same `chosen`):
+ * "11 of 20 metrics have values for these 18 places", "20 metrics for 18 places, 9 of them with no values here", "20 metrics for 18 places"
+ */
+export function barHead(o: BarCounts): string {
+  const p = plural(o.places, 'place', 'places'), m = plural(o.chosen, 'metric', 'metrics'), e = o.ended ?? 0
+  if (!o.empty && !e) return `${m} for ${p}`
+  if (o.showEmpty) return `${m} for ${p}${o.empty ? `, ${o.empty.toLocaleString('en-US')} of them with no values here` : ''}${e ? `, ${e} ended` : ''}`
+  const n = o.chosen - o.empty - e
+  return `${n.toLocaleString('en-US')} of ${m} ${n === 1 ? 'has' : 'have'} values for ${o.places === 1 ? 'this place' : `these ${p}`}${e ? ` and ${e} more ended` : ''}`
+}
+
+/** what the bar's switch shows or hides: "the 9 without values", "the 2 ended", "the 11 without values or ended"; '' when none */
+export const hiddenWords = ({ empty, ended = 0 }: BarCounts) =>
+  empty || ended ? `the ${empty + ended} ${empty ? (ended ? 'without values or ended' : 'without values') : 'ended'}` : ''
+
+/** the cells' part of the sentence, said once (the glyphs repeat it for the eye) */
+export const CELLS_LEAD = 'Cells, relative to each metric’s own record:'
+
+/** the Matrix's one sentence: "11 of 20 metrics have values for these 18 places, latest 2025. Cells, relative to ...: 11 above, ..." */
+export function barText(o: BarCounts, r: Rollups): string {
   const latest = latestOf(r.places)
-  return `${summaryHead(places, indicators)}: ${countsText(r.total)}${latest ? `; latest ${latest}` : ''}`
+  return `${barHead(o)}${latest ? `, latest ${latest}` : ''}. ${CELLS_LEAD} ${countsText(r.total)}.`
+}
+
+// ---- short help: units, time steps and the recent window (audit IND-16) ----
+
+/** a metric's recent window, as a reader says it: "the last 5 years" */
+export const windowWords = (ind: Pick<Indicator, 'recent' | 'status_grain'>) => `the last ${ind.recent} ${grainNoun(ind.status_grain, ind.recent)}`
+
+/**
+ * a metric's header help: its unit, its time step, and what its status compares (or that it has no status rule).
+ * "Values in mm, one a year. Its status compares the mean of the last 5 years with the series’ own record."
+ */
+export function metricHelp(ind: Pick<Indicator, 'unit_label' | 'status_grain' | 'status_method' | 'recent'>): string {
+  const unit = ind.unit_label ? `Values in ${ind.unit_label}` : 'Values without a unit'
+  const rule = STATUS_RULES.has(ind.status_method) ? `Its status compares the mean of ${windowWords(ind)} with the series’ own record.` : 'No status rule: the values as they are.'
+  return `${unit}, one a ${grainNoun(ind.status_grain, 1)}. ${rule}`
+}
+
+/** the recent window of the metrics shown, said once: one window for all of them, or each its own */
+export function windowSummary(inds: readonly Pick<Indicator, 'recent' | 'status_grain' | 'status_method'>[]): string {
+  const w = [...new Set(inds.filter(i => STATUS_RULES.has(i.status_method)).map(windowWords))]
+  return w.length === 1 ? `${w[0]} for every metric shown` : 'each metric’s own, said on its header'
 }
 
 // ---- paging: the grid shows the places a page at a time ----
