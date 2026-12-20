@@ -278,10 +278,10 @@ const SHOTS = [
   ['matrix_mbon_light_places_picker', 'mbon', 'light', DESKTOP, REMOVED, openPicker('Places', '.select')],
   ['matrix_oceanmetrics_light_places_picker_390', 'oceanmetrics', 'light', PHONE, REMOVED, openPicker('Places', '.select')],
   ['matrix_oceanmetrics_dark_places_picker_390', 'oceanmetrics', 'dark', PHONE, REMOVED, openPicker('Places', '.select')],
-  ['matrix_oceanmetrics_light_indicators_picker', 'oceanmetrics', 'light', DESKTOP, REMOVED, openPicker('Indicators', '.select')],
-  ['matrix_oceanmetrics_dark_indicators_picker', 'oceanmetrics', 'dark', DESKTOP, REMOVED, openPicker('Indicators', '.select')],
-  ['matrix_mbon_dark_indicators_picker', 'mbon', 'dark', DESKTOP, REMOVED, openPicker('Indicators', '.select')],
-  ['matrix_oceanmetrics_light_indicators_picker_390', 'oceanmetrics', 'light', PHONE, REMOVED, openPicker('Indicators', '.select')],
+  ['matrix_oceanmetrics_light_indicators_picker', 'oceanmetrics', 'light', DESKTOP, REMOVED, openPicker('Metrics', '.select')],
+  ['matrix_oceanmetrics_dark_indicators_picker', 'oceanmetrics', 'dark', DESKTOP, REMOVED, openPicker('Metrics', '.select')],
+  ['matrix_mbon_dark_indicators_picker', 'mbon', 'dark', DESKTOP, REMOVED, openPicker('Metrics', '.select')],
+  ['matrix_oceanmetrics_light_indicators_picker_390', 'oceanmetrics', 'light', PHONE, REMOVED, openPicker('Metrics', '.select')],
   // place groups, the legend, the ways forward from an empty cell, and the Place view opened on an indicator
   ['matrix_oceanmetrics_light_groups', 'oceanmetrics', 'light', DESKTOP, WELLS, scrollRight],
   ['matrix_oceanmetrics_dark_groups', 'oceanmetrics', 'dark', DESKTOP, WELLS],
@@ -378,8 +378,8 @@ const SHOTS = [
   ['map_obis_fish_year_oceanmetrics_light', 'oceanmetrics', 'light', MAP, 'view=map&ind=obis:species:fish&pi=coll:mr_eez'],
   ['map_obis_fish_decade_mbon_dark', 'mbon', 'dark', MAP, 'view=map&ind=obis:species:fish&pi=coll:mr_eez&grain=decade&t=2010'],
   // the Map's indicator chooser (the selection's indicators), the reserves (Wells coloured, the others faint)
-  ['map_indicators_picker_oceanmetrics_light', 'oceanmetrics', 'light', MAP, SST + '&color=status', openPicker('Indicators', 'section.controls')],
-  ['map_indicators_picker_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, SST + '&color=status', openPicker('Indicators', 'section.controls')],
+  ['map_indicators_picker_oceanmetrics_light', 'oceanmetrics', 'light', MAP, SST + '&color=status', openPicker('Metrics', 'section.controls')],
+  ['map_indicators_picker_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, SST + '&color=status', openPicker('Metrics', 'section.controls')],
   ['map_nerrs_wells_oceanmetrics_light', 'oceanmetrics', 'light', MAP, NERRS_PRECIP],
   ['map_nerrs_wells_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, NERRS_PRECIP],
   ['map_nerrs_member_oceanmetrics_light', 'oceanmetrics', 'light', MAP, NERRS_MEMBER],
@@ -406,7 +406,7 @@ const SHOTS = [
   // the Place view's pickers
   ['place_place_picker_oceanmetrics_light', 'oceanmetrics', 'light', PLACE, FKNMS, openPicker('Place')],
   ['place_place_picker_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PLACE_PHONE, FKNMS, openPicker('Place')],
-  ['place_indicator_picker_oceanmetrics_light', 'oceanmetrics', 'light', PLACE, FKNMS, openPicker('Indicators')],
+  ['place_indicator_picker_oceanmetrics_light', 'oceanmetrics', 'light', PLACE, FKNMS, openPicker('Metrics')],
   // the Select section above the tabs: the same selection on the Matrix, the Map and the Report; the whole gazetteer in the place picker
   ['select_matrix_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, ''],
   ['select_map_oceanmetrics_dark', 'oceanmetrics', 'dark', MAP, SST + '&color=status'],
@@ -501,8 +501,8 @@ const SHOTS = [
   // the pickers in dark mode: the panel stands off the page (both brands, desktop and 390 px)
   ['matrix_mbon_dark_places_picker', 'mbon', 'dark', DESKTOP, REMOVED, openPicker('Places')],
   ['matrix_mbon_dark_places_picker_390', 'mbon', 'dark', PHONE, REMOVED, openPicker('Places')],
-  ['matrix_mbon_light_indicators_picker', 'mbon', 'light', DESKTOP, REMOVED, openPicker('Indicators')],
-  ['matrix_oceanmetrics_dark_indicators_picker_390', 'oceanmetrics', 'dark', PHONE, REMOVED, openPicker('Indicators')],
+  ['matrix_mbon_light_indicators_picker', 'mbon', 'light', DESKTOP, REMOVED, openPicker('Metrics')],
+  ['matrix_oceanmetrics_dark_indicators_picker_390', 'oceanmetrics', 'dark', PHONE, REMOVED, openPicker('Metrics')],
   ['help_menu_oceanmetrics_dark', 'oceanmetrics', 'dark', DESKTOP, '', openMenu],
   // finding the map's features (Ben 2026-10-23): the Map with no layer (the select stands out, one click to MUR SST, the Compare
   // hint; the tab's "layers · then vs now" at 1280, left out at 390) and Help → Try these
