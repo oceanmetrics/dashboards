@@ -3,7 +3,7 @@
 // shaded recent window), with every colour written in as an attribute (a file has no stylesheet and no theme) from a palette the
 // caller resolved from the theme's tokens. plain function, no DOM. the title and the alt text ride along as <title> and <desc>.
 import { completeGrid } from '@oceanmetrics/status'
-import type { MethodId, Point, StatusResult } from '@oceanmetrics/status'
+import type { Grain, MethodId, Point, StatusResult } from '@oceanmetrics/status'
 import { lineChart, overlayOf } from '../chart.ts'
 
 /** colours as `#rrggbb` (or any CSS colour), resolved from the light theme's tokens by the caller */
@@ -42,7 +42,11 @@ export interface FigureIn {
   unit: string
   alt: string
   recent: number
+  /** the grain of the points: year by default (the SanctuaryWatch bundle's); the report export draws a card's own grain */
+  grain?: Grain
 }
+
+const WINDOW_NOUN: Partial<Record<Grain, string>> = { year: 'years', month: 'months', day: 'days', decade: 'decades' }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const n = (v: number) => String(Math.round(v * 10) / 10)
@@ -51,7 +55,8 @@ export function figureSvg(f: FigureIn, pal: FigurePalette, size: { width: number
   const { width: w, height: h } = size
   const overlay = overlayOf(f.result)
   const mode = f.method === 'values' ? 'points' : 'line'
-  const g = lineChart({ width: w, height: h, series: completeGrid(f.points, 'year'), grain: 'year', overlay, mode })
+  const grain = f.grain ?? 'year'
+  const g = lineChart({ width: w, height: h, series: completeGrid(f.points, grain), grain, overlay, mode })
   const last = g.points[g.points.length - 1]
   const o: string[] = []
   const text = (x: number, y: number, s: string, extra = '') => o.push(`<text x="${n(x)}" y="${n(y)}" ${extra}font-family="${esc(pal.font)}" font-size="11" fill="${pal.text}">${esc(s)}</text>`)
@@ -60,7 +65,7 @@ export function figureSvg(f: FigureIn, pal: FigurePalette, size: { width: number
   o.push(`<rect width="${w}" height="${h}" fill="${pal.surface}"/>`)
   if (g.window) {
     o.push(`<rect x="${n(g.window.x0)}" y="${n(g.plot.y0)}" width="${n(Math.max(0, g.window.x1 - g.window.x0))}" height="${n(g.plot.y1 - g.plot.y0)}" fill="${pal.window}" stroke="${pal.axis}" stroke-width="1" stroke-dasharray="3 3"/>`)
-    text(g.window.x1, 11, `last ${f.recent} years`, 'text-anchor="end" ')
+    text(g.window.x1, 11, `last ${f.recent} ${WINDOW_NOUN[grain] ?? 'periods'}`, 'text-anchor="end" ')
   }
   for (const t of g.yTicks) {
     o.push(`<line x1="${n(g.plot.x0)}" x2="${n(g.plot.x1)}" y1="${n(t.y)}" y2="${n(t.y)}" stroke="${pal.grid}" stroke-width="1"/>`)

@@ -15,7 +15,7 @@
   import { indexCoverage, pickRow } from './lib/matrix.ts'
   import { placeCoverage } from './lib/place.ts'
   import { catalogNames, renameState } from './lib/names.ts'
-  import { licenceText } from './lib/delivery.ts'
+  import { licenceText, providerNames } from './lib/delivery.ts'
   import { pageTitle } from './lib/brand/brand.ts'
   import type { Brand } from './lib/brand/brand.ts'
   import IndicatorCard from './lib/IndicatorCard.svelte'
@@ -54,7 +54,7 @@
   // the credit: the dataset's producers and licensors, the licence, and who computed the values
   const credit = $derived.by(() => {
     if (!ind) return ''
-    const names = [...new Set(ind.dataset.providers.filter(p => p.roles.some(r => r === 'producer' || r === 'licensor')).map(p => p.name))]
+    const names = providerNames(ind)
     return `Data: ${names.length ? names.join(', ') : ind.producer.name}. Licence: ${licenceText(ind)}. Values: Ocean Metrics Indicators.`
   })
   const home = $derived(want && place ? appHome(location.href) + location.search + placeHref({ ...DEFAULT_STATE, vocab: want.vocab, depth: want.depth, method: want.method }, place.id, place.coll, want.indicator) : '')
@@ -93,7 +93,7 @@
   {:else if catalog && mapView}
     {#if MapView}
       <MapView {catalog} view={mapNamed ?? mapView} titles={c => collTitle(c, {}, catalog?.manifest.place_sets)} onpatch={patchMap} />
-      <p class="credit om-note"><a href={mapHome} target="_top">View in Ocean Metrics Indicators</a></p>
+      <p class="credit om-note"><a href={mapHome} target="_top">View in Ocean Metrics Reports</a></p>
     {:else}
       <p class="status" role="status">Loading the map…</p>
     {/if}
@@ -102,7 +102,7 @@
       <IndicatorCard {catalog} {ind} {place} collTitle={collTitle(place.coll)} {term} vocab={want.vocab} depth={want.depth} method={want.method}
         cov={pickRow(idx, place.id, ind)} onsettled={drawn} still={want.still} />
     {/key}
-    <p class="credit om-note">{credit} <a href={home} target="_top">View in Ocean Metrics Indicators</a></p>
+    <p class="credit om-note">{credit} <a href={home} target="_top">View in Ocean Metrics Reports</a></p>
   {/if}
 </main>
 

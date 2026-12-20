@@ -3,8 +3,9 @@
   // (src/report/spec.ts keys), so every report is a permalink; every change goes out through onpatch({ spec }).
   // the report is the spec expanded against this catalog and gated by coverage (report.ts); the layouts draw it: Cards,
   // Scorecard, Small multiples, Quad plot, Map sheet and Dossier, each with the same sections when a fix split the report.
-  // every layout but the Map sheet has the locator map on top. Export holds report.json, the permalink, print and the
-  // SanctuaryWatch bundle (a ZIP built in the browser, loaded only when asked for).
+  // every layout but the Map sheet has the locator map on top. Download makes the report a file: one HTML file or a Word
+  // document (exportRun.ts, loaded only when asked for) or a PDF through the print dialog, each with the QR of the permalink.
+  // Export holds report.json, the permalink and the SanctuaryWatch bundle (a ZIP built in the browser, loaded only when asked for).
   import { onMount, tick } from 'svelte'
   import { Button, Menu, Notice } from '@marinebon/ui'
   import { Icon } from '../../../../src/icons/index.ts'
@@ -21,7 +22,9 @@
   import { loadCells } from './cells.ts'
   import type { CellResult } from './cells.ts'
   import { availablePresets, PRESETS } from './presets.ts'
-  import { runPrintPrep } from './printHooks.ts'
+  import { onPrintPrep, runPrintPrep } from './printHooks.ts'
+  import { APP_NAME } from '../brand/brand.ts'
+  import type { ExportFormat } from './exportRun.ts'
   import { buildReport, reportTitle, requestHref, summaryLine } from './report.ts'
   import { collapseToLeads } from './tree.ts'
   import Builder from './Builder.svelte'
@@ -152,6 +155,33 @@
     }
   }
 
+  // ---- download: HTML and Word are built in the browser (exportRun.ts and the libraries it reaches load now, not before) ----
+  let dlOpen = $state(false)
+  let dl = $state<{ busy: boolean; text: string; error: boolean } | null>(null)
+  async function download(format: ExportFormat) {
+    if (dl?.busy) return
+    dl = { busy: true, text: format === 'html' ? 'Making the HTML file…' : 'Making the Word document…', error: false }
+    try {
+      const run = await import('./exportRun.ts')
+      const input = { catalog, idx, spec, places: model.places, groups: model.groups, permalink, axes, groupTitle: titles, source: APP_NAME }
+      const r = await run.runExport(format, input, text => { dl = { busy: true, text, error: false } })
+      dl = { busy: false, text: `Downloaded ${r.note}`, error: false }
+    } catch (e) {
+      dl = { busy: false, text: `The file could not be made: ${e instanceof Error ? e.message : String(e)}`, error: true }
+    }
+  }
+
+  // ---- the QR of the permalink in the printed header (src/report/export/qr.ts, loaded when Download opens or a print starts) ----
+  let qr = $state<{ href: string; src: string } | null>(null)
+  async function ensureQr(href: string) {
+    if (!href || qr?.href === href) return
+    const q = await import('../../../../src/report/export/qr.ts')
+    const src = q.svgDataUrl(q.qrSvg(await q.qrModules(href)))
+    if (href === permalink) qr = { href, src }
+  }
+  $effect(() => { if (dlOpen) void ensureQr(permalink) })
+  const qrSrc = $derived(qr?.href === permalink ? qr.src : null)
+
   // ---- print: light colours whatever the theme, the app chrome hidden (styles below) ----
   const root = typeof document === 'undefined' ? null : document.documentElement
   let saved: string | undefined
@@ -165,11 +195,13 @@
     await tick()
     for (let n = 0; n < 40 && document.querySelector('.rv [aria-busy="true"]'); n++) await new Promise(r => setTimeout(r, 250))
     await runPrintPrep()
+    await tick()
     window.print()
   }
 
   onMount(() => {
     document.body.classList.add('rp-on')
+    const offQr = onPrintPrep(() => ensureQr(permalink))
     const mq = matchMedia('print')
     const onmq = (e: MediaQueryListEvent) => (e.matches ? light() : back())
     window.addEventListener('beforeprint', light)
@@ -181,6 +213,7 @@
       window.removeEventListener('beforeprint', light)
       window.removeEventListener('afterprint', back)
       mq.removeEventListener('change', onmq)
+      offQr()
       back()
     }
   })
@@ -188,10 +221,13 @@
 
 <div class="rv" data-layout={spec.layout} data-depth={view.depth}>
   <div class="print-head">
-    <h1>{title}</h1>
-    <p>{summaryLine(spec, model.places.length, model.indicators.length)}</p>
-    <p>Permalink: {permalink}</p>
-    <p>Report id <code>{id}</code> · manifest {catalog.manifest.version}</p>
+    <div class="ph">
+      <h1>{title}</h1>
+      <p>{summaryLine(spec, model.places.length, model.indicators.length)}</p>
+      <p>Permalink: {permalink}</p>
+      <p>Report id <code>{id}</code> · manifest {catalog.manifest.version}</p>
+    </div>
+    {#if qrSrc}<img class="qr" src={qrSrc} alt="QR code of the permalink" width="96" height="96" />{/if}
   </div>
 
   <header class="bar">
@@ -203,11 +239,17 @@
     <div class="acts om-row">
       <Button variant="quiet" size="sm" pressed={editing} onclick={() => (editing = !editing)}><Icon name="ui-settings" size={16} />{editing ? 'Close builder' : 'Edit'}</Button>
       <Button variant="quiet" size="sm" href={watchHref(spec)} target="_blank">Watch these places<span class="mbon-sr-only"> by email (opens in a new tab)</span></Button>
+      <Menu label="Download" align="end" bind:open={dlOpen} ariaLabel="Download this report as a file">
+        {#snippet children(close)}
+          <button type="button" disabled={dl?.busy || !showBody} onclick={() => { close(); download('html') }}>HTML: one file, readable offline</button>
+          <button type="button" disabled={dl?.busy || !showBody} onclick={() => { close(); download('docx') }}>Word (.docx)</button>
+          <button type="button" onclick={() => { close(); printNow() }}>PDF: opens the print dialog; choose Save as PDF</button>
+        {/snippet}
+      </Menu>
       <Menu label="Export" align="end">
         {#snippet children(close)}
           <button type="button" onclick={() => { saveJson(); close() }}>report.json</button>
           <button type="button" onclick={() => copyLink(close)}>Copy permalink</button>
-          <button type="button" onclick={() => { close(); printNow() }}>Print or save as PDF</button>
           <button type="button" disabled={swBusy} onclick={() => { close(); exportSw() }}>SanctuaryWatch bundle (zip)</button>
         {/snippet}
       </Menu>
@@ -219,6 +261,13 @@
       onunsplit={() => setSpec({ ...spec, split: null })} ondone={() => { editing = false; head?.focus({ preventScroll: true }) }} />
   {:else if !model.budget.ok || split}
     <Fixes layout={spec.layout} budget={model.budget} {split} onfix={fix} onunsplit={() => setSpec({ ...spec, split: null })} />
+  {/if}
+
+  {#if dl}
+    <div class="swn dl" role={dl.error ? 'alert' : 'status'} aria-busy={dl.busy}>
+      <p>{dl.text}</p>
+      {#if !dl.busy}<button type="button" class="x" onclick={() => (dl = null)}>Dismiss</button>{/if}
+    </div>
   {/if}
 
   {#if swNote}
@@ -315,7 +364,8 @@
   @media print {
     :global(body.rp-on .mbon-header), :global(body.rp-on .om-header), :global(body.rp-on .mbon-footer), :global(body.rp-on nav.views) { display: none !important; }
     :global(body.rp-on) { background: var(--bg-surface); }
-    .print-head { display: block; margin-bottom: var(--space-3); }
+    .print-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); margin-bottom: var(--space-3); }
+    .print-head .qr { flex: none; width: 96px; height: 96px; }
     .print-head h1 { margin: 0 0 var(--space-1); font: var(--fw-bold) var(--text-xl) / 1.15 var(--font-display); color: var(--text-strong); }
     .print-head p { margin: 0; font: var(--type-small); color: var(--text-body); overflow-wrap: anywhere; }
     .bar, .empties, .swn, .dive :global(button) { display: none; }

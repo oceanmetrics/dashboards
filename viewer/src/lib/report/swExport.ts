@@ -18,7 +18,8 @@ import type { Place } from '../matrix.ts'
 import { clipYears, seriesOf } from '../place.ts'
 import { cellKey, modelFor } from './cells.ts'
 import type { CellResult } from './cells.ts'
-import { figureSvg, PALETTE_TOKENS } from './figureSvg.ts'
+import { figureSvg } from './figureSvg.ts'
+import { lightPalette, readLight } from './lightTheme.ts'
 import type { FigurePalette } from './figureSvg.ts'
 import { recentFor } from './scorecard.ts'
 
@@ -86,28 +87,11 @@ export function planSwBundle(places: Place[], inds: Indicator[], results: Map<st
 
 // ---- the browser's part ----
 
-const hexOf = (value: string): string => {
-  const g = document.createElement('canvas').getContext('2d')
-  if (!g) return value
-  g.fillStyle = 'black'
-  g.fillStyle = value
-  return g.fillStyle
-}
-
-/** the light theme's colours, read from its tokens through a hidden element that carries data-theme="light" */
-export function lightPalette(): { palette: FigurePalette; colors: SwColors } {
-  const probe = document.createElement('div')
-  probe.dataset.theme = 'light'
-  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none'
-  document.body.appendChild(probe)
-  try {
-    const cs = getComputedStyle(probe)
-    const get = (t: string) => cs.getPropertyValue(t).trim()
-    const palette = Object.fromEntries(Object.entries(PALETTE_TOKENS).map(([k, t]) => [k, k === 'font' ? get(t) || 'monospace' : hexOf(get(t))])) as unknown as FigurePalette
-    return { palette, colors: { line: hexOf(get('--brand')), ref: palette.text, window: palette.band, off: palette.strong } }
-  } finally {
-    probe.remove()
-  }
+/** the light theme's colours: the figure palette and the bundle's colours */
+export function lightColors(): { palette: FigurePalette; colors: SwColors } {
+  const palette = lightPalette()
+  const { brand } = readLight({ brand: '--brand' }, [])
+  return { palette, colors: { line: brand, ref: palette.text, window: palette.band, off: palette.strong } }
 }
 
 /** an SVG drawn at `scale` times its size in a canvas, as PNG bytes; null when the browser cannot */
@@ -142,7 +126,7 @@ export interface SwZip {
 
 /** the archive of a plan: the text files, then each figure's svg and png in its folder, under one folder named for the stem */
 export async function buildSwZip(plan: SwPlan): Promise<SwZip> {
-  const { palette, colors } = lightPalette()
+  const { palette, colors } = lightColors()
   const files: ZipFile[] = swBundleFiles(plan.figures, colors, 'Interactive').map(f => ({ path: `${plan.stem}/${f.path}`, data: f.text }))
   let noPng = 0
   for (const f of plan.figures) {

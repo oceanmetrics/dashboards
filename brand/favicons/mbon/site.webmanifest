@@ -1,7 +1,7 @@
 {
-  "name": "Ocean Metrics Indicators · MBON",
-  "short_name": "MBON Indicators",
-  "description": "Marine indicators for any place, over time, from open data. Every number carries its dataset, method and place.",
+  "name": "Ocean Metrics Reports · MBON",
+  "short_name": "MBON Reports",
+  "description": "Compare many places and many indicators in one view, over time, from open data. Every number carries its dataset, method and place.",
   "start_url": "./",
   "display": "standalone",
   "theme_color": "#f6fafb",

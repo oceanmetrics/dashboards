@@ -1,4 +1,6 @@
-# Ocean Metrics Indicators
+# Ocean Metrics Indicators (the repo) and Reports (the app)
+
+**Reports** (https://oceanmetrics.io/indicators/; named Indicators until 2026-12-20, the address stays) compares many places and many indicators in one view: a matrix, a map or a report you can save, share, embed and watch for changes. One place and everything measured there is its page in [Places](https://oceanmetrics.io/places/). This repo keeps its name, its `indicators.json` manifest and its address: an indicator is still an indicator.
 
 Any place, any indicator, over time. A **value contract** shared by every producer of place-based ocean indicators,
 a **manifest** of what exists, a **coverage** table of what has been computed where (with a default status and trend),
@@ -226,10 +228,30 @@ section, never scroll sideways):
 Every layout but the Map sheet has a collapsible **locator map** on top: the chosen places outlined and, when the
 gazetteer's tiles hold their geometry, the map framed to them (a Marine Regions EEZ is drawn by the publisher's WMS and has
 no geometry of ours to frame, so the map keeps its group's extent); the place names show on hover and are listed under it.
-The report's maps (and the Map view) frame places the short way round the globe (`unionBoxes()` in `viewer/src/lib/map/bounds.ts`: the Pacific sanctuaries are one box of about 134 degrees centred on the Pacific, not the world), never draw the world twice side by side (MapLibre's world copies are off while the world is narrower than the frame, and a view over the antimeridian keeps them but may not zoom out past one world across the frame), and on the globe a world-scale frame opens on the whole sphere (`globeZoom()` in `viewer/src/lib/map/frame.ts`, from MapLibre's camera model). In the Quad plot, labels are placed by `placeLabels()` so that none overlaps a point's glyph or another label: the nearest free spot among 16 directions at growing distances, a leader line from the point when the label stands off, and a note under the plot when there is no room (the table carries every label). Maps are printed as a picture of themselves, drawn in the light theme when the job starts from Export, Print (Ctrl-P without
+The report's maps (and the Map view) frame places the short way round the globe (`unionBoxes()` in `viewer/src/lib/map/bounds.ts`: the Pacific sanctuaries are one box of about 134 degrees centred on the Pacific, not the world), never draw the world twice side by side (MapLibre's world copies are off while the world is narrower than the frame, and a view over the antimeridian keeps them but may not zoom out past one world across the frame), and on the globe a world-scale frame opens on the whole sphere (`globeZoom()` in `viewer/src/lib/map/frame.ts`, from MapLibre's camera model). In the Quad plot, labels are placed by `placeLabels()` so that none overlaps a point's glyph or another label: the nearest free spot among 16 directions at growing distances, a leader line from the point when the label stands off, and a note under the plot when there is no room (the table carries every label). Maps are printed as a picture of themselves, drawn in the light theme when the job starts from Download, PDF (Ctrl-P without
 it prints the last picture, in the theme on screen). The MapLibre chunk loads when a map is first shown. The Report shows the places and indicators of the selection
 that have a value; cells with no value are listed under the report with a prefilled
-GitHub issue. Print (Export, Print) hides the app chrome, prints the title, permalink and report id, and uses the light theme.
+GitHub issue. Print (Download, PDF) hides the app chrome, prints the title, permalink and report id with the QR code of the permalink beside them, and uses the light theme.
+
+**Download** (beside Export) makes the report a file, each with the report's title, the date made, the QR code of the permalink
+in the header with the link printed beside it, the caption "Statuses are relative to each place's own record, not better or
+worse.", an overview table of the report's places and indicators in its own order (indicators in rows by category, or places
+in rows, as the Matrix's orientation), the figures by section (per place for Cards and Dossier, per indicator for the other
+layouts, per section of a split), each with its alt text, its status and trend sentence and its citation from the card model
+(`@oceanmetrics/status`, `placeCitation`), per indicator the provider, licence, citation and method words, a "How to cite this
+report" line with the permalink, and what the file leaves out (the maps, the glyphs, a categorical record's chart):
+- **HTML**: one self-contained file (inline CSS, figures as `data:` images, the QR drawn inline, no script, nothing fetched), light, printable.
+- **Word (.docx)**: built in the browser with `docx` (coded styles, as the Atlas's report), the overview in tables of at most 6
+  place columns, the figures as PNGs (the SVG drawn at 2x in a canvas) two to a row with their alt text.
+- **PDF**: the browser's print dialog on the print stylesheet ("choose Save as PDF"), as the Atlas does; no file is written by the app.
+
+The file is named `<slug of the report's title, or its report id>_<YYYY-MM-DD>.html|docx`. The exporters live in
+`src/report/export/` (`doc.ts` the plain `ReportDoc` and the file name rule, `qr.ts`, `svgToPng.ts`, `html.ts`, `docx.ts`),
+free of viewer imports so they can move to a platform package the Atlas shares; `viewer/src/lib/report/exportDoc.ts` builds the
+`ReportDoc` from the report and `exportRun.ts` (loaded on Download) reads the values, draws the PNGs and saves the file.
+`docx` (^9.7.1) and `qrcode-generator` (^1.5.2), the Atlas's versions, are reached only through a dynamic `import()`
+(`src/report/export/lazy.test.ts` and `scripts/size-budget.mjs` hold that). `node viewer/scripts/export-check.mjs` downloads both
+files from a built viewer and checks them.
 
 **Watch these places** (beside Edit and Export; "Watch this place" in the Place view's meta line) opens `https://oceanmetrics.io/alerts/` in a new tab with
 the report's own selection rules: `pi`, `px`, `ii`, `ix` (the places always named, the others only when they differ from the default) and the report's `title`
@@ -494,7 +516,7 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
 
 ```html
 <iframe src="https://oceanmetrics.io/indicators/embed/?brand=mbon#view=map&ind=obis:species&pi=set:political&grain=decade"
-  title="OBIS species richness by EEZ and high-seas area (Ocean Metrics Indicators)" width="100%" height="900" style="border:0"></iframe>
+  title="OBIS species richness by EEZ and high-seas area (Ocean Metrics Reports)" width="100%" height="900" style="border:0"></iframe>
 ```
 
 ## Requests
@@ -618,7 +640,7 @@ People" (PPG-26-197).
 ## Size budget
 
 `node scripts/size-budget.mjs` after `npm run build`, in gzip: entry JS ≤ 110 kB, all JS except the map chunk ≤ 212 kB (200 until 2026-10-23, 205 until the bar, 210 until Try these),
-the map chunk (MapLibre, pmtiles and the map components) ≤ 330 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
+the map chunk (MapLibre, pmtiles and the map components) ≤ 330 kB, the report's Download (export JS) ≤ 140 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
 At the first deploy (2026-10-20) the entry was 86.5 kB and the CSS 6.7 kB. The map chunk has its own budget because
 MapLibre is about 230 kB gzip and is loaded only when the Map view is opened. With the two pickers (2026-10-20) the entry is 107.0 kB and the CSS 14.98 kB (107.6 and 15.0 with the place sets: their code is the Map's or lives in the lazy panels, and their rules reuse `om-*` classes): the picker panels and their rules load on the first open, and rules that several components repeated live once in `viewer/src/app.css` as `om-*` classes (gzip is per file, so each copy cost bytes). Nothing was raised for the pickers. With the globe and full screen (2026-10-20) the entry is 108.1 kB (the hash key, three icons and the overlay tokens, which live in the inlined theme files) and the CSS 14.99 kB: the `--map-sea` and `--overlay-*` tokens and the Menu rule are in `brand/themes/*.css` (inlined in the JS), not in the entry CSS. Nothing was raised. With the shared selection and the Select section (2026-10-20) the entry was 109.7 kB and the CSS 14.9 kB before the merge with the globe and the report layouts (the toggling rules of `report/tree.ts` load with the first tick or removal, the gazetteer's index loader and the picker panels on first use; the Tree's look-alike CSS moved rather than grew).  After the three merges of 2026-10-20 (globe, report layouts, shared selection) the entry was 111.3 kB, over budget; the
 icon map was 31.5 kB of it, 19.4 kB of that the traced eov- paths, which most views never draw. The generator now writes them
@@ -685,12 +707,20 @@ is raised to 212 kB**. Trimmed first: the examples carry no sentences in the vie
 and share one hash base, which brought it to 209.5 locally (about 210.0 on Pages), still at the line. The examples are entry code because the
 Help menu is on every view; a lazy chunk would count in the same line and gzip worse. The empty-state layer box is the map chunk's (326.3 of 330).
 
+With the report's Download (2026-12-20: HTML, Word and PDF with the QR of the permalink) there is a new line, **export JS ≤ 140 kB**,
+now 128.8 kB: `exportRun.ts` and `src/report/export/` (about 9 kB), `qrcode-generator` (7.5 kB) and `docx` (about 112 kB, the
+Word writer and the zip it packs with), loaded only when a file is asked for (the QR when Download opens or a print starts). The
+alternative, counting them in all JS but the map, would have raised that line by 129 kB for code most readers never load. The
+entry is unchanged (102.5 kB), all JS but the map 210.5 kB of 212 (+0.4: the Download menu, the status line and the printed QR in
+the Report view's chunk), the CSS unchanged. The script also fails when `docx` or `qrcode-generator` is in the static closure of a
+page or of the Report view.
+
 ## Analytics
 
 Off unless the repository variable **`VITE_GA_ID`** (Settings -> Secrets and variables -> Actions -> Variables) holds a
 GA4 measurement id. `pages.yml` passes it to `vite build`; `viewer/src/lib/ga.ts` `gaId()` keeps it only when it matches
 `^G-[A-Z0-9]{4,16}$`, and `navAttrs()` (`viewer/src/lib/brand/brand.ts`) sets it on the bar as
-`<om-nav data-ga data-ga-keep="view" data-ga-title="Ocean Metrics Indicators">`. The bar (`@oceanmetrics/nav` >= 0.2.0,
+`<om-nav data-ga data-ga-keep="view" data-ga-title="Ocean Metrics Reports">`. The bar (`@oceanmetrics/nav` >= 0.2.0,
 its README "Analytics") loads gtag.js once, with `anonymize_ip`, no Google signals and no ad personalization, and sends a
 page_view on load and on each step (pushState, hashchange) with a rebuilt `page_location`: origin + path + the hash's
 `view` and nothing else (no place, selection, period or report title). The page_title is fixed because a report's
