@@ -80,6 +80,11 @@ describe('grains and series', () => {
     expect(toggleGrains(ind({}), ['year', 'month'])).toEqual(['year', 'month'])
     expect(toggleGrains(ind({}), ['year'])).toEqual(['year'])
     expect(toggleGrains(ind({}), ['month'])).toEqual(['month'])
+  })
+  it('the toggle offers the days of a daily record after the months, and the months next to a day-only card', () => {
+    expect(toggleGrains(ind({}), ['year', 'month', 'day'])).toEqual(['year', 'month', 'day'])
+    expect(toggleGrains(ind({}), ['year', 'day'])).toEqual(['year', 'day'])
+    expect(toggleGrains(ind({ status_grain: 'day' }), ['month', 'day'])).toEqual(['day', 'month'])
     expect(grainsOf([{ time_grain: 'month' }, { time_grain: 'year' }, { time_grain: 'month' }])).toEqual(['year', 'month'])
   })
   it('seriesOf keeps the grain’s periods with a value, in time order', () => {

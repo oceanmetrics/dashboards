@@ -39,6 +39,8 @@ export interface IndicatorTreeOpts {
   hintOf?: (ind: Indicator) => string
   /** the order of the categories and of the series in them (the Select section's); absent = the vocabulary's order */
   order?: AxisOrder<IndicatorSort>
+  /** indicator id -> how far its data go, for the indicators whose series have all ended at these places (matrix.ts `endedAt`): tagged "ended" */
+  ended?: ReadonlyMap<string, string>
 }
 
 const ofPlaces = (n: number, of: number) => `${n} of ${of} places`
@@ -69,7 +71,7 @@ export function buildIndicatorPickTree(o: IndicatorTreeOpts): TreeNode[] {
   const union = (members: Indicator[]) => new Set(members.flatMap(m => [...(withValues.get(m.id) ?? [])])).size
   const leaf = (i: Indicator): TreeNode => ({
     kind: 'indicator', key: i.id, label: i.short, title: i.title, state: chosen.has(i.id) ? 'checked' : 'unchecked',
-    hint: o.hintOf ? o.hintOf(i) : ofPlaces(has(i), nPlaces), children: [], more: [],
+    hint: (o.hintOf ? o.hintOf(i) : ofPlaces(has(i), nPlaces)) + (o.ended?.has(i.id) ? ` · ${o.ended.get(i.id)}` : ''), children: [], more: [],
   })
   const seriesOf = new Map<string, { node: TreeNode; lead: Indicator }>()
   for (const [series, members] of bySeries) {

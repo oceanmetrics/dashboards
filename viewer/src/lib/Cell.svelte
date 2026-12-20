@@ -2,11 +2,12 @@
   // one matrix cell: a button that opens the drawer. skimmer = glyphs + value, swimmer = + sparkline, diver = + the
   // values file and the status method in mono. its accessible name says place, indicator, value and status in words.
   // the empty states read differently: "not computed yet" (inviting: it can be computed), "no data here" (with the reason),
-  // and a quiet dash (the indicator is not offered for this kind of place).
+  // and a quiet dash (the indicator is not offered for this kind of place). how far the data go is the tooltip ("data through
+  // 2026-12-18"), and a series that has ended says so under its period.
   import { Icon } from '../../../src/icons/index.ts'
   import { STATUS_WORDS, TREND_WORDS } from '@oceanmetrics/status'
   import type { Indicator } from './data.ts'
-  import { classText, cellAria, STATE_WORDS, periodText, valueText, valuesCollOf } from './matrix.ts'
+  import { classText, cellAria, STATE_WORDS, periodText, throughText, valueText, valuesCollOf } from './matrix.ts'
   import type { CellModel, Place } from './matrix.ts'
   import type { Depth } from './hash.ts'
   import Spark from './Spark.svelte'
@@ -41,6 +42,7 @@
   data-place={place.id}
   data-ind={ind.id}
   aria-label={cellAria(ind, place, model, groupTitle)}
+  title={throughText(row) || undefined}
   aria-haspopup="dialog"
   onclick={() => onopen(place.id, ind.id)}
 >
@@ -50,11 +52,11 @@
       {#if model.trendIcon && row.trend}<span class="g tr" title="trend {TREND_WORDS[row.trend]}"><Icon name={model.trendIcon} size={18} /></span>{/if}
       <span class="v">{valueText(ind, row)}</span>
     </span>
-    <span class="meta om-count">{periodText(row)}</span>
+    <span class="meta om-count">{periodText(row)}{row.ended ? ' · ended' : ''}</span>
     {#if depth !== 'skim'}<Spark spark={row.spark} />{/if}
   {:else if model.kind === 'class' && row}
     <span class="top om-top"><span class="v cls">{classText(ind, row)}</span></span>
-    <span class="meta om-count">{periodText(row)} · top class</span>
+    <span class="meta om-count">{periodText(row)} · top class{row.ended ? ' · ended' : ''}</span>
   {:else if model.stateIcon}
     <span class="top om-top">
       <span class="g state" data-state={model.kind}><Icon name={model.stateIcon} size={18} /></span>

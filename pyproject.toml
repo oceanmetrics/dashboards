@@ -1,6 +1,6 @@
 [project]
 name = "om-indicators"
-version = "0.1.0"
+version = "0.2.0"
 description = "Ocean Metrics Indicators: the value contract, producer adapters and the manifest builder"
 readme = "README.md"
 license = "MIT"

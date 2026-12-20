@@ -14,7 +14,7 @@ compute them:
 
 | producer | metrics | places | adapter |
 |---|---|---|---|
-| [erddap-places](https://github.com/oceanmetrics/erddap-places) precomputed stats | ERDDAP grids: SST, bleaching alerts, chlorophyll, pH, O₂, nutrients, NPP, precipitation, Seascapes ... | NOAA sanctuaries (gazetteer collection `noaa_sanctuaries`) and requested places | `om_indicators/adapters/erddap_places.py`: daily → month and year rows. A statistic still published under a sanctuary's earlier id (`NMS:<CODE>` in `places`: its dataset's server no longer serves it, so it cannot be recomputed yet) is read as the same place, `ONMS:<CODE>`, once the gazetteer index holds it (whether the stats collection still links its Item or lists the unit as pending), and the file's `method` says so (for Florida Keys also that it is on the outline from before the 2025 expansion); the `ONMS:` statistic of the same dataset and variable replaces it when there is one. A sanctuary is in the catalog under one id |
+| [erddap-places](https://github.com/oceanmetrics/erddap-places) precomputed stats | ERDDAP grids: SST, bleaching alerts, chlorophyll, pH, O₂, nutrients, NPP, precipitation, Seascapes ... | NOAA sanctuaries (gazetteer collection `noaa_sanctuaries`) and requested places | `om_indicators/adapters/erddap_places.py`: daily → day rows (the last 365 days of a daily record, each as published, so the last row is the source's last day), complete month and year rows. A statistic still published under a sanctuary's earlier id (`NMS:<CODE>` in `places`: its dataset's server no longer serves it, so it cannot be recomputed yet) is read as the same place, `ONMS:<CODE>`, once the gazetteer index holds it (whether the stats collection still links its Item or lists the unit as pending), and the file's `method` says so (for Florida Keys also that it is on the outline from before the 2025 expansion); the `ONMS:` statistic of the same dataset and variable replaces it when there is one. A sanctuary is in the catalog under one id |
 | `oceanmetrics/places` `proto/eez_indicators` | UN SDG 14 series (14.5.1, 14.1.1, 14.6.1) | Marine Regions EEZs (`mr_eez`) | `om_indicators/adapters/sdg.py`: latest year |
 | [noaa-onms/eco-indicators](https://github.com/noaa-onms/eco-indicators) | Copernicus Marine long records (1993- physics, 1997- ocean colour and plankton types) | NOAA sanctuaries (`noaa_sanctuaries`) | `om_indicators/adapters/eco_indicators.py`: monthly means → month and year rows |
 | `om_indicators/producers/cmems_place.py` (this repo; run by a maintainer on a request; the computation is om-extract's Copernicus Marine reader, `om_extract/readers/copernicus.py`) | The same Copernicus Marine products, for one place at a time: surface-layer monthly means | Any gazetteer place whose polygon can be fetched (vector collections, the Marine Regions EEZs), e.g. the Albanian EEZ | `om_indicators/adapters/cmems_places.py`: the producer's published folder → month and year rows |
@@ -70,14 +70,15 @@ npm run check                                # svelte-check + tsc
 uv run --group cmems python -m om_indicators.producers.cmems_place --place MRGID:5670 --coll mr_eez --indicator cmems:cmems_mod_glo_bgc_my_0.25deg_P1M-m:no3:mean [--check] [--publish]
 
 # build the catalog from what the producers have published
-uv run om-ind erddap-places --out catalog    # gazetteer/stats -> complete month and year rows
+uv run om-ind erddap-places --out catalog    # gazetteer/stats -> the last 365 days of a daily record, complete month and year rows
 uv run om-ind sdg --values ../places/proto/eez_indicators/data/values.json --out catalog
 uv run om-ind eco-indicators --out catalog   # noaa-onms/eco-indicators at the latest commit of data/copernicus.csv (--ref <sha> pins one)
 uv run om-ind cmems-places --out catalog     # places a maintainer accepted from a request (the Copernicus Marine place producer's published folder)
 uv run om-ind obis --out catalog             # the latest obis-h3 release's place_exact layer (--release v20261012 pins one)
 uv run om-ind manifest --out catalog         # catalog/indicators.json
-npm run coverage:build -- catalog            # catalog/coverage.parquet (statuses from `@oceanmetrics/status`; place_coll from the gazetteer index, see `--gazetteer-index`, `--layers`)
-uv run om-ind validate catalog               # every values file and coverage.parquet against the schemas
+npm run coverage:build -- catalog            # catalog/coverage.parquet and catalog/coverage/ (statuses from `@oceanmetrics/status`; place_coll from the gazetteer index, see `--gazetteer-index`, `--layers`; `--as-of YYYY-MM-DD` dates the ended rule, default today)
+uv run om-ind validate catalog               # every values file, coverage.parquet and coverage/index.json against the schemas
+node viewer/scripts/first-load.mjs --catalog catalog [--mbps 10]   # the bytes of the Matrix's first load from a built viewer and a catalog folder (README "Coverage in parts")
 npm run changes:build -- catalog             # catalog/changes/<date>.{json,parquet}, changes/latest.json, feeds/*.xml: the build against the published coverage (--prev, --published <url|folder|none>, --date)
 node --experimental-strip-types scripts/backfill_changes.mjs [out] [--publish]   # the past change files from the old S3 bucket's coverage.parquet versions (AWS profile; only while that bucket exists)
 
@@ -219,6 +220,31 @@ selected place; Place -> Map opens the opened metric with the place selected, bo
 A cell is a value with its status and trend glyphs, **not computed yet** (open it: compute it now in erddap-places, or
 ask for it by a prefilled issue), **no data here** (the metric has a values file for this place's collection, with
 nothing for the place), or a dash (**not offered** for this kind of place).
+
+**Data through, and ended series** (2026-12-20). Every coverage row carries how far its series goes, `through` and `through_grain`: the latest
+period with a value at any grain of that place and metric, the finer grain on a tie (`seriesThrough` in `src/coverage/build.ts`), so a daily SST
+whose card shows the year 2025 says "data through 2026-12-18". A cell says it as its tooltip and in its accessible name, a card (Place view, Report,
+Embed) after its unit. A series **has ended** (`ended`, `hasEnded`) when its `through` is more than
+`ENDED_AFTER[through_grain]` periods before the period that holds the build date (`--as-of`, default today, UTC): **365 days, 12 months, 3 years or 1
+decade**. A monthly series last valued in 2025-09 has ended as of 2026-12-20 (15 months); a yearly one last valued in 2024 has not (2 years), in 2022 it
+has (4). A cell of an ended series says "· ended" under its period; the metric picker tags a metric "data through <period>, ended" (`endedAt`) when its series have ended at
+every chosen place with a value. **The default display leaves ended metrics out** (`withoutEnded` in `viewer/src/lib/matrix.ts`, after
+`withValues`): a metric whose series have ended at every place on display that has a value is hidden, and the bar's one sentence counts it
+("9 of 20 metrics have values for these 18 places and 2 more ended", `barHead`). Its switch, "Show the 11 without values or ended"
+(`empty=1`, `hiddenWords`), shows them, and a metric named by hand (`ii=<id>`) always stays. The rule is the coverage builder's, not the viewer's: the viewer only reads `ended`.
+
+**Coverage in parts** (2026-12-20). `coverage.parquet` is 1.9 MB, most of it the EEZs' sparklines, and the Matrix opens on the 18 sanctuaries. The
+coverage builder also writes `coverage/index.json` (`src/coverage/parts.ts`: per group, `place_coll ?? coll`, its places with their names, collections
+and centres, its row count and two files; per metric, how far it goes and at how many places it has ended) and per group
+`coverage/coll=<group>/slim.parquet` (the columns a Matrix cell needs, `SLIM_COLUMNS`: no sentence, no record span, no recent or long-term means)
+and `full.parquet` (every column). The viewer (`loadCatalog` with `want`, `viewer/src/lib/data.ts`) reads the index and the slim files of the groups
+its selection shows (`groupsOf`: `coll:`, `set:`, place ids; `*` is every group); every computed place is known from the index before its rows are read
+(`knownPlaces`), so the pickers and the group counts are whole. An opened cell reads its group's full file; the Place, Map and Report views, and a cell
+whose metric is not offered for its group, read the whole `coverage.parquet`; another selection reads the slim files it lacks. A catalog without
+the index (built before 2026-12-20) is read whole, as before. `om-ind validate` checks that the parts hold every row and place of the table once.
+The first load of the default Matrix, measured in headless Chrome against a local build with the text gzipped (`viewer/scripts/first-load.mjs`):
+**2,460 kB before (1,917 kB of it `coverage.parquet`), 622 kB after (95 kB of catalog: `indicators.json`, the index and the sanctuaries' slim
+file)**; at 10 Mbit/s the cells were drawn in 2.6 to 3.8 s before and 0.8 s after. The EEZs' slim file is 1.43 MB of the table's 1.92.
 
 **From an empty cell** the drawer (and the Place view) offers the way forward, built by `viewer/src/lib/nextSteps.ts`: for an
 erddap-places metric **Compute it now in erddap-places** (`<base>erddap-places/?noredirect=1#place=…&dataset=erddap/…&variable=…`; `?noredirect=1` keeps erddap-places from redirecting back here: the dataset is named by its STAC collection id, the manifest's `dataset.collection`, as erddap-places names it; `nextSteps.catalog.test.ts` checks every such link against the published gazetteer) and **Ask to add

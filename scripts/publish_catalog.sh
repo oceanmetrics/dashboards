@@ -3,9 +3,9 @@
 # through oceanmetrics/platform scripts/om-publish.sh, which writes both stores (R2 then S3) and never deletes; the AWS
 # profile and the R2 rclone wrapper of the host (the repository holds no secrets).
 #   scripts/publish_catalog.sh [out] [--dry-run]
-# order matters for readers: the values first, then coverage.parquet, then the change files and feeds
-# (scripts/publish_changes.sh), then indicators.json last, so a reader never follows a manifest to a file that is not
-# there yet. nothing is deleted (until 2026-10-23 values/ was synced with --delete): a values file a build no longer
+# order matters for readers: the values first, then coverage.parquet, then the coverage in parts (coverage/: the group
+# files, then their index.json, which the viewer reads first), then the change files and feeds (scripts/publish_changes.sh),
+# then indicators.json last, so a reader never follows a manifest or an index to a file that is not there yet. nothing is deleted (until 2026-10-23 values/ was synced with --delete): a values file a build no longer
 # writes stays on the stores but is not linked from indicators.json. coverage.parquet and indicators.json keep the R2
 # copy they replace under indicators/_history/<date>/ (R2 has no object versions; the change backfill reads them).
 # env: OM_PUBLISH (the script; default a platform checkout beside this repo), INDICATORS_PREFIX (default indicators),
@@ -26,6 +26,11 @@ if [ -d "$OUT/sanctuarywatch" ]; then
 fi
 "$P" $REALLY --cache-control "$CC" scripts/bucket_README.md "$PREFIX" --as README.md
 "$P" $REALLY --keep-history --cache-control "$CC" "$OUT/coverage.parquet" "$PREFIX"
+# the coverage in parts (src/coverage/parts.ts), when the build wrote them: a slim and a full file per group, then the index
+if [ -f "$OUT/coverage/index.json" ]; then
+  "$P" $REALLY --cache-control "$CC" --include '*.parquet' "$OUT/coverage" "$PREFIX/coverage"
+  "$P" $REALLY --cache-control "$CC" --type 'json=application/json; charset=utf-8' "$OUT/coverage/index.json" "$PREFIX/coverage"
+fi
 # the change files and feeds (src/coverage/changes.ts), when the changes step wrote them: after coverage.parquet, which
 # they describe, and before indicators.json
 if [ -f "$OUT/changes/latest.json" ]; then

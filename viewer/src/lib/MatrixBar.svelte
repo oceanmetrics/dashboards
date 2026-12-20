@@ -10,7 +10,7 @@
   import { INDICATOR_SORT_WORDS, PLACE_SORT_WORDS } from '../../../src/report/order.ts'
   import type { IndicatorSort, OrderSpec, PlaceSort } from '../../../src/report/order.ts'
   import { setIndicatorSort, setPlaceSort } from './pick/order.ts'
-  import { barHead, CELLS_LEAD, COUNT_PARTS, latestOf, pageText } from './matrix.ts'
+  import { barHead, CELLS_LEAD, COUNT_PARTS, hiddenWords, latestOf, pageText } from './matrix.ts'
   import type { BarCounts, Paged, Rollups } from './matrix.ts'
   import { DEPTHS } from './hash.ts'
   import type { Depth, ViewState } from './hash.ts'
@@ -18,7 +18,7 @@
   import MatrixLegend from './MatrixLegend.svelte'
 
   interface Props {
-    /** the places on display (every page), the metrics chosen and how many of them have no value here */
+    /** the places on display (every page), the metrics chosen and how many of them have no value here or have ended */
     counts: BarCounts
     summary: Rollups
     paged: Paged
@@ -58,9 +58,9 @@
         <span class="c"><Icon name={c.glyph} size={16} />{summary.total[c.k].toLocaleString('en-US')} {c.word}{n < COUNT_PARTS.length - 1 ? ',' : '.'}</span>
       {/each}
     </p>
-    {#if counts.empty}
+    {#if hiddenWords(counts)}
       <Button variant="quiet" size="sm" pressed={counts.showEmpty} onclick={() => onchange({ showEmpty: !counts.showEmpty })}>
-        {counts.showEmpty ? `Hide the ${counts.empty} without values` : `Show the ${counts.empty} without values`}
+        {counts.showEmpty ? 'Hide' : 'Show'} {hiddenWords(counts)}
       </Button>
     {/if}
     <Popover bind:this={key} bare end label="How to read a cell" kicker="How to read a cell" icon="ui-help">

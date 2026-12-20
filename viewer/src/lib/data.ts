@@ -1,9 +1,14 @@
-// loading: the manifest (indicators.json) and the coverage table (coverage.parquet). nothing else is needed for the
-// Matrix: coverage carries each place's name, so no gazetteer file is read. plain functions, tested without a browser.
+// loading: the manifest (indicators.json) and the coverage table. nothing else is needed for the Matrix: coverage carries
+// each place's name, so no gazetteer file is read. the Matrix's first load reads coverage/index.json and the slim file of
+// each group its selection shows (src/coverage/parts.ts), not the whole coverage.parquet; a group's full file, or the whole
+// table, is read when a view asks for it (`fetchGroups`, `fetchAll`, merged by `withGroups`, `withAll`). plain functions, tested without a browser.
 import { parquetReadObjects } from 'hyparquet'
 import type { CoverageRow } from '../../../src/coverage/build.ts'
+import { groupOf, PARTS_FORMAT, PARTS_INDEX } from '../../../src/coverage/parts.ts'
+import type { CoverageParts } from '../../../src/coverage/parts.ts'
 import { store } from '../../../src/storage.ts'
-import { canonicalColl, SANCTUARIES_COLL } from '@oceanmetrics/catalog/report'
+import { canonicalColl, canonicalPlaceId, SANCTUARIES_COLL } from '@oceanmetrics/catalog/report'
+import type { RuleSet } from '@oceanmetrics/catalog/report'
 import type { Grain, MethodId } from '@oceanmetrics/status'
 
 export type VocabId = 'onms' | 'names' | 'eov'
@@ -98,8 +103,24 @@ export interface Catalog {
   /** absolute base URL, with a trailing slash */
   base: string
   manifest: Manifest
+  /** the coverage rows read so far: every row (coverage.parquet), or those of the groups in `parts.loaded` */
   coverage: CoverageRow[]
+  /** the coverage in parts (coverage/index.json), when the catalog has them and the loader read them; absent: `coverage` is the whole table */
+  parts?: LoadedParts | null
 }
+
+/** what of the coverage in parts is read */
+export interface LoadedParts {
+  index: CoverageParts
+  /** the groups whose rows are in `coverage`, with the slim columns or all of them */
+  loaded: ReadonlyMap<string, 'slim' | 'full'>
+  /** the whole coverage.parquet is in: every group, every column */
+  all: boolean
+}
+
+/** the groups a load asks for, or every row and column */
+export type Want = readonly string[] | 'all'
+
 
 /** the production default: the catalog on the storage host (src/storage.ts) */
 export const PUBLISHED_BASE = store('indicators/')
@@ -127,14 +148,74 @@ export function normalizeRow(r: Record<string, unknown>): CoverageRow {
   return out as unknown as CoverageRow
 }
 
-export async function loadCatalog(base: string, fetchFn: typeof fetch = fetch): Promise<Catalog> {
+/** a coverage file's rows; the error names the file and the base */
+async function readCoverage(abs: string, rel: string, fetchFn: typeof fetch): Promise<CoverageRow[]> {
+  const res = await fetchFn(abs + rel)
+  if (!res.ok) throw new Error(`${rel}: HTTP ${res.status} at ${abs}`)
+  return (await parquetReadObjects({ file: await res.arrayBuffer() })).map(normalizeRow)
+}
+
+/**
+ * the manifest and the coverage. without `want`, the whole coverage.parquet (the Embed, the scripts). with `want`, the
+ * catalog's coverage/index.json is read too, and only the slim files of the groups `want` names from it (or the whole table
+ * for 'all'); a catalog without the index (built before 2026-12-20, or of another format) gives the whole table.
+ */
+export async function loadCatalog(base: string, fetchFn: typeof fetch = fetch, want?: (manifest: Manifest, index: CoverageParts) => Want): Promise<Catalog> {
   const abs = absoluteBase(base)
-  const [mres, cres] = await Promise.all([fetchFn(abs + 'indicators.json'), fetchFn(abs + 'coverage.parquet')])
+  const [mres, ires] = await Promise.all([fetchFn(abs + 'indicators.json'), want && fetchFn(abs + PARTS_INDEX).catch(() => null)])
   if (!mres.ok) throw new Error(`indicators.json: HTTP ${mres.status} at ${abs}`)
-  if (!cres.ok) throw new Error(`coverage.parquet: HTTP ${cres.status} at ${abs}`)
-  const [manifest, buf] = await Promise.all([mres.json() as Promise<Manifest>, cres.arrayBuffer()])
-  const rows = await parquetReadObjects({ file: buf })
-  return { base: abs, manifest, coverage: rows.map(normalizeRow) }
+  const manifest = (await mres.json()) as Manifest
+  const index = ires && ires.ok ? ((await ires.json().catch(() => null)) as CoverageParts | null) : null
+  const groups = want && index?.format === PARTS_FORMAT ? want(manifest, index) : null
+  const catalog: Catalog = { base: abs, manifest, coverage: [], parts: groups && { index: index!, loaded: new Map(), all: false } }
+  return groups && groups !== 'all' ? withGroups(catalog, await fetchGroups(catalog, groups, 'slim', fetchFn), 'slim') : withAll(catalog, await fetchAll(catalog, fetchFn))
+}
+
+/** the groups of `colls` not yet read at `level` (a full read counts for slim; a group not in the index is none) */
+export function missingGroups(catalog: Catalog, colls: readonly string[], level: 'slim' | 'full'): string[] {
+  const p = catalog.parts
+  return !p || p.all ? [] : [...new Set(colls)].filter(c => p.index.groups.some(g => g.coll === c) && p.loaded.get(c) !== 'full' && (level === 'full' || !p.loaded.has(c)))
+}
+
+/**
+ * the catalog with the rows of these groups (read at `level`) in place of what it held of them; the rows of other groups stay.
+ * pure, so a read that lands after another merges into the catalog of the moment: slim rows never replace a group read in full,
+ * and nothing replaces the whole table.
+ */
+export function withGroups(catalog: Catalog, rows: ReadonlyMap<string, CoverageRow[]>, level: 'slim' | 'full'): Catalog {
+  const p = catalog.parts
+  const take = [...rows.keys()].filter(c => level === 'full' || p?.loaded.get(c) !== 'full')
+  return !p || p.all || !take.length ? catalog : {
+    ...catalog, coverage: [...catalog.coverage.filter(r => !take.includes(groupOf(r))), ...take.flatMap(c => rows.get(c)!)],
+    parts: { ...p, loaded: new Map([...p.loaded, ...take.map(c => [c, level] as const)]) },
+  }
+}
+
+/** the rows of these groups at `level`, read from their files (only those not read yet) */
+export const fetchGroups = async (catalog: Catalog, colls: readonly string[], level: 'slim' | 'full', fetchFn: typeof fetch = fetch) =>
+  new Map(await Promise.all(missingGroups(catalog, colls, level).map(async c =>
+    [c, await readCoverage(catalog.base, catalog.parts!.index.groups.find(g => g.coll === c)![level], fetchFn)] as const)))
+
+/** the whole coverage.parquet in place of the parts a catalog read (`fetchAll` reads it, `withAll` merges it; a catalog read whole stays) */
+export const fetchAll = (catalog: Catalog, fetchFn: typeof fetch = fetch) => readCoverage(catalog.base, 'coverage.parquet', fetchFn)
+export const withAll = (catalog: Catalog, coverage: CoverageRow[]): Catalog =>
+  catalog.parts?.all ? catalog : { ...catalog, coverage, parts: catalog.parts && { ...catalog.parts, all: true } }
+
+/**
+ * the groups a place selection shows, from the index: `coll:<slug>` its group (a superseded slug is its collection's; a slug no
+ * group has, the groups of the places whose values collections hold it), `set:<id>` its groups, a place id the group that lists
+ * it (none for a place no one has computed: the index lists every place with a coverage row). `*` needs every group.
+ */
+export function groupsOf(sel: Pick<RuleSet, 'include'>, index: Pick<CoverageParts, 'groups'>, sets: readonly PlaceSet[] = []): Want {
+  if (sel.include.includes('*')) return 'all'
+  const out = new Set<string>()
+  // as matchPlaces reads a rule: a group it names, else the groups of the places whose values collections it names; a place's group
+  for (const r of sel.include) {
+    const slug = r.startsWith('coll:') && canonicalColl(r.slice(5)), id = canonicalPlaceId(r), named = index.groups.some(g => g.coll === slug)
+    for (const g of sets.find(s => `set:${s.id}` === r)?.groups ?? []) out.add(canonicalColl(g))
+    for (const g of index.groups) if (named ? g.coll === slug : g.places.some(p => (slug ? p.colls.some(c => canonicalColl(c) === slug) : canonicalPlaceId(p.id) === id))) out.add(g.coll)
+  }
+  return index.groups.map(g => g.coll).filter(c => out.has(c))
 }
 
 /**

@@ -33,7 +33,10 @@
     "lt_sd": { "type": ["number", "null"], "description": "Long-term sample SD (iea-sd); null for other methods." },
     "why": { "type": ["string", "null"], "description": "Why status is null on a status_grain row (e.g. 'record of 6 years, fewer than 10')." },
     "sentence": { "type": ["string", "null"], "description": "The method's deterministic status sentence." },
-    "spark": { "type": "string", "description": "JSON {\"t0\": first period start, \"g\": grain, \"v\": [value or null, ...]} for the last 40 calendar periods (consecutive from t0, null for a gap, 4 significant digits), only on the row a viewer shows for the cell (the status grain, else the next grain with a value); [] otherwise and for categorical indicators. Readers also accept the older [[period start, value], ...]." }
+    "spark": { "type": "string", "description": "JSON {\"t0\": first period start, \"g\": grain, \"v\": [value or null, ...]} for the last 40 calendar periods (consecutive from t0, null for a gap, 4 significant digits), only on the row a viewer shows for the cell (the status grain, else the next grain with a value); [] otherwise and for categorical indicators. Readers also accept the older [[period start, value], ...]." },
+    "through": { "type": ["string", "null"], "description": "How far the series (this place x indicator, over all its grains) goes: the latest last period start with a value, at the finest grain that has it (a daily metric's last day). The same on every grain row of the series; null for a series with no dated value. Optional: coverage built before 2026-12-20 has no such column." },
+    "through_grain": { "enum": ["decade", "year", "month", "day", null], "description": "The grain of `through`." },
+    "ended": { "type": ["boolean", "null"], "description": "The series has ended: `through` is more than 365 days, 12 months, 3 years or 1 decade (by `through_grain`) before the period of the build date (the file's `om:as_of`). The same on every grain row of the series. Optional: coverage built before 2026-12-20 has no such column." }
   },
   "additionalProperties": false
 }

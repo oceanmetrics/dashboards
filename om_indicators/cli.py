@@ -177,7 +177,12 @@ def _add_validate(sub: argparse._SubParsersAction) -> None:
       print(e)
     if cov.exists():
       print(f"coverage.parquet: {len(cov_errors)} problems")
-    return 1 if problems or cov_errors else 0
+    parts_errors = schema.validate_coverage_parts(a.catalog)
+    for e in parts_errors[:50]:
+      print(e)
+    if (Path(a.catalog) / "coverage" / "index.json").exists():
+      print(f"coverage/index.json: {len(parts_errors)} problems")
+    return 1 if problems or cov_errors or parts_errors else 0
   p.set_defaults(func=func)
 
 

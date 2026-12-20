@@ -7,8 +7,14 @@ Range requests served).
 
 - `indicators.json`: the manifest: every metric, its category tags (ONMS sections, NaMES themes, GOOS EOVs),
   series, method, dataset, licence, citation and the place collections it covers.
-- `coverage.parquet`: place × indicator × grain: time range, periods, last value, sparkline, and the default status
-  and trend relative to the place's own record.
+- `coverage.parquet`: place × indicator × grain: time range, periods, last value, sparkline, the default status
+  and trend relative to the place's own record, how far the series goes (`through`, `through_grain`: the latest
+  period with a value at any grain) and whether it has ended (`ended`: more than 365 days, 12 months, 3 years or 1
+  decade before the build date, at the grain of `through`).
+- `coverage/index.json` and `coverage/coll=<group>/{slim,full}.parquet`: the same table in parts, one group (the
+  place's home gazetteer collection) a file: `full` has every column, `slim` the columns a Matrix cell needs. The
+  index lists each group's places, row count and files, and each metric's last period and ended places. The app reads
+  the slim files of the groups on display first.
 - `values/indicator=<id>/coll=<gazetteer collection>/data.parquet`: the contract rows (`place_id, coll, indicator,
   time_grain, time, class, value, n, unit`), with their provenance as JSON in the Parquet metadata (`om:provenance`).
 

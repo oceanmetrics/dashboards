@@ -2,6 +2,29 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.4.0 (2026-12-21)
+
+The data rows of the audit (IND-06, IND-07, IND-13 and a daily metric one day behind its source). The Python package
+(`om-indicators`, `pyproject.toml`) goes to 0.2.0 with them: the adapter, the coverage parts' validation and `om-ind validate`.
+
+- **A daily metric is one day behind its source.** The erddap-places adapter writes `day` rows for a daily record (a step of
+  one day or less): the last 365 days, each day's area-weighted value as published (with its cell SD; class shares for a
+  categorical one), so the last row is the source's last day. Month and year rows stay complete periods only. A metric's
+  row in the Place view offers the days next to the months.
+- **Data through (IND-06).** Every coverage row carries `through` and `through_grain`: the latest period with a value at any
+  grain of that place and metric. A Matrix cell says "data through 2026-12-18" as its tooltip and in its accessible name, a
+  card after its unit.
+- **Ended series (IND-07).** Coverage marks a series `ended` when its `through` is more than 365 days, 12 months, 3 years or
+  1 decade (at the grain of `through`) before the build date (`coverage:build --as-of`, default today). Cells say "· ended",
+  the metric picker tags an ended metric, and the Matrix leaves out a metric whose series have ended at every place on
+  display with a value (the bar's sentence counts them), unless the metrics without values are shown or the metric was
+  named by hand.
+- **Coverage in parts (IND-13).** The coverage builder also writes `coverage/index.json` and, per group,
+  `coverage/coll=<group>/slim.parquet` and `full.parquet`; `publish_catalog.sh` publishes them and `om-ind validate` checks
+  them against the table. The Matrix's first load reads the index and the slim files of the groups on display instead of
+  the whole table: 622 kB instead of 2,460 kB for the default Matrix. A catalog without the parts is read whole, as before.
+- `viewer/scripts/first-load.mjs` measures the bytes of the first load from a built viewer and a catalog folder.
+
 ## 0.3.0 (2026-12-21)
 
 The Map's audit rows (round 1).

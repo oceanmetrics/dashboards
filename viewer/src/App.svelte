@@ -1,14 +1,14 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { Button, Header, Menu, Notice, ThemeToggle, currentTheme, onThemeChange } from '@marinebon/ui'
-  import { loadCatalog, loadLayers, resolveDataBase, collTitle } from './lib/data.ts'
+  import { fetchAll, fetchGroups, groupsOf, loadCatalog, loadLayers, missingGroups, resolveDataBase, collTitle, withAll, withGroups } from './lib/data.ts'
   import type { Catalog, Indicator, Layers } from './lib/data.ts'
   import { carryOver, DEFAULT_STATE, groupHref, historyStep, mapToMatrixHref, matrixHref, matrixToMapHref, parseHash, placeToMapHref, serializeHash } from './lib/hash.ts'
   import type { ViewState } from './lib/hash.ts'
   import { indicatorsCustom, placesCustom, usesRank } from '../../src/report/order.ts'
   import type { OrderSpec, Shown } from '../../src/report/order.ts'
   import { expandIndicators, expandPlaces } from '@oceanmetrics/catalog/report'
-  import { cellModel, foldColumns, groupColumns, indexCoverage, pageRows, pickRow, ROW_CAP, selectionRollups, selectionRows, statusRank, windowSummary, withValues } from './lib/matrix.ts'
+  import { cellModel, foldColumns, groupColumns, indexCoverage, knownPlaces, pageRows, pickRow, ROW_CAP, selectionRollups, selectionRows, statusRank, windowSummary, withoutEnded, withValues } from './lib/matrix.ts'
   import { producerCredits } from './lib/delivery.ts'
   import { APP_NAME, TAGLINE, navAttrs, pageTitle } from './lib/brand/brand.ts'
   import type { Brand } from './lib/brand/brand.ts'
@@ -107,7 +107,8 @@
 
   // ---- the selection: places and indicators as rules (the hash's pi, px, ii, ix) expanded against this catalog ----
   const sets = $derived(catalog?.manifest.place_sets ?? [])
-  const idx = $derived(catalog ? indexCoverage(catalog.coverage) : null)
+  // every computed place is known from coverage/index.json before its group's rows are read (src/coverage/parts.ts)
+  const idx = $derived(catalog ? indexCoverage(catalog.coverage, knownPlaces(catalog.parts?.index)) : null)
   // a catalog built before the one sanctuary collection holds those places under their old ids and slug: the state is kept
   // in the catalog's own names (lib/names.ts), so every lookup below is exact. null for a catalog of today
   const names = $derived(idx ? catalogNames(idx.places.map(p => p.id), idx.places.flatMap(p => [p.coll, ...(p.valuesColls ?? [])])) : null)
@@ -139,13 +140,15 @@
   const ranked = $derived(catalog && usesRank(order) ? selectionRollups(catalog.coverage, chosen, selected) : null)
   const rows = $derived(idx ? selectionRows(chosen, idx, view.q, order.places, title, ROW_CAP, ranked ? statusRank(ranked.places) : undefined) : [])
   const allCols = $derived(catalog ? groupColumns(selected, catalog.manifest.vocabularies, view.vocab, order.indicators, ranked ? statusRank(ranked.indicators) : undefined) : [])
-  // an indicator with no value for any place on display is hidden, unless the reader asks for it or named it by hand
+  // an indicator with no value for any place on display is hidden, and so is one whose series have all ended at those places
+  // (coverage `ended`), unless the reader asks for them or named them by hand
   const withVals = $derived(idx ? withValues(allCols, rows, idx, namedIndicators(view.spec.indicators)) : allCols)
-  const cols = $derived(view.showEmpty ? allCols : withVals)
+  const live = $derived(idx ? withoutEnded(withVals, rows, idx, namedIndicators(view.spec.indicators)) : { cols: withVals, ended: 0 })
+  const cols = $derived(view.showEmpty ? allCols : live.cols)
   const nOf = (gs: typeof allCols) => gs.reduce((n, g) => n + g.indicators.length, 0)
   const displayed = $derived(rows.flatMap(g => g.places))
   // the Matrix's one count: the metrics chosen, and how many of them have no value for any place on display (matrix.ts barHead)
-  const barCounts = $derived({ places: displayed.length, chosen: nOf(allCols), empty: nOf(allCols) - nOf(withVals), showEmpty: view.showEmpty })
+  const barCounts = $derived({ places: displayed.length, chosen: nOf(allCols), empty: nOf(allCols) - nOf(withVals), ended: live.ended, showEmpty: view.showEmpty })
   const shownInds = $derived(cols.flatMap(g => g.indicators))
   // the summary above the grid and the counts of each header: the rollups of the places and indicators on display (every page)
   const summary = $derived(catalog ? selectionRollups(catalog.coverage, displayed, shownInds) : null)
@@ -163,6 +166,25 @@
     const ind: Indicator | undefined = catalog.manifest.indicators.find(i => i.id === view.cell!.indicator)
     const place = displayed.find(p => p.id === view.cell!.place) ?? universe.find(p => p.id === view.cell!.place)
     return ind && place ? { ind, place, model: cellModel(ind, place, pickRow(idx, place.id, ind)) } : null
+  })
+
+  // ---- the coverage in parts (coverage/index.json): the Matrix reads the slim file of each group its selection shows, an open
+  // cell its group's full file (the sentence, the record's span); the Place, Map and Report views, and a cell its group does not
+  // offer, read the whole coverage.parquet. a catalog without the parts read the whole table at once ----
+  const wantGroups = $derived(catalog?.parts && view.view === 'matrix' ? groupsOf(view.spec.places, catalog.parts.index, sets) : 'all')
+  const ready = $derived(!catalog?.parts || catalog.parts.all || (wantGroups !== 'all' && !missingGroups(catalog, wantGroups, 'slim').length))
+  const reading = new Set<string>()
+  // a read merges into the catalog of the moment (another may have landed meanwhile); a failed one is the catalog's error
+  const readMore = (key: string, read: () => Promise<(c: Catalog) => Catalog>) => reading.has(key) || reading.add(key) && read()
+    .then(merge => { catalog = merge(catalog!) }, e => { error = String(e?.message ?? e); phase = 'error' }).finally(() => reading.delete(key))
+  $effect(() => {
+    const c = catalog
+    if (!c?.parts || c.parts.all) return
+    if (wantGroups === 'all' || opened?.model.kind === 'na') readMore('all', () => fetchAll(c).then(rows => x => withAll(x, rows)))
+    else for (const [colls, level] of [[wantGroups, 'slim'], [opened ? [opened.place.coll] : [], 'full']] as const) {
+      const need = missingGroups(c, colls, level)
+      if (need.length) readMore(need + level, () => fetchGroups(c, need, level).then(rows => x => withGroups(x, rows, level)))
+    }
   })
 
   // ---- the URL hash is the state ----
@@ -249,7 +271,9 @@
   onMount(async () => {
     const t0 = performance.now()
     try {
-      catalog = await loadCatalog(resolveDataBase(location.search, import.meta.env.DEV))
+      // the first load: the manifest and, for the Matrix, the slim coverage of the groups its selection shows
+      catalog = await loadCatalog(resolveDataBase(location.search, import.meta.env.DEV), fetch,
+        (m, ix) => (view.view === 'matrix' ? groupsOf(view.spec.places, ix, m.place_sets ?? []) : 'all'))
       loadMs = Math.round(performance.now() - t0)
       phase = 'done'
       loadLayers().then(l => { layers = l })
@@ -309,10 +333,10 @@
         ongazetteer={readGazetteer} onchange={patch} line={view.view !== 'matrix'} />
     {/if}
     {#if catalog}<ViewNav current={view.view} matrixHref={navMatrix} mapHref={navMap} reportHref={navReport} {placeName} />{/if}
-    {#if phase === 'loading'}
-      <p class="status" role="status">Loading the catalog of metrics…</p>
-    {:else if phase === 'error'}
+    {#if phase === 'error'}
       <Notice kind="error">Could not load the catalog: {error}. Use <code>?data=&lt;base URL&gt;</code> to point at another one.</Notice>
+    {:else if phase === 'loading' || !ready}
+      <p class="status" role="status">Loading the catalog of metrics…</p>
     {:else if catalog && view.view === 'place'}
       {#if PlaceView}
         {#key view.place}<PlaceView {catalog} {view} titles={title} idxAll={idx!} {layers} {backHref} mapHref={navMap} {lookup} onpatch={patch} onready={ms => (placeMs = ms)} t0={placeT0} />{/key}

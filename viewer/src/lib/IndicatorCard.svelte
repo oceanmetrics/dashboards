@@ -10,7 +10,6 @@
   import { Icon } from '../../../src/icons/index.ts'
   import type { IconName } from '../../../src/icons/index.ts'
   import { fmt, METHOD_NOTES, periodLabel, STATUS_NOTE, STATUS_WORDS, TREND_WORDS } from '@oceanmetrics/status'
-  import { metricHelp } from './matrix.ts'
   import type { MethodId, Grain } from '@oceanmetrics/status'
   import type { CoverageRow } from '../../../src/coverage/build.ts'
   import type { Catalog, Indicator, Term, VocabId } from './data.ts'
@@ -18,7 +17,7 @@
   import { GOOS_CREDIT } from './credits.ts'
   import { downloadBlob } from './download.ts'
   import type { Depth } from './hash.ts'
-  import { valuesCollOf } from './matrix.ts'
+  import { metricHelp, throughText, valuesCollOf } from './matrix.ts'
   import { breakParts } from './wrap.ts'
   import type { Place } from './matrix.ts'
   import { cardModel, defaultMethod, fileName, METHOD_IDS, METHOD_WORDS, placeCard, placeCsv } from './place.ts'
@@ -129,7 +128,7 @@
     {/if}
     <div class="titles">
       <h4 id="t-{uid}{ind.id}" tabindex="-1" class:mbon-sr-only={inRow}>{card?.title ?? ind.title}</h4>
-      <p class="sub" title={metricHelp(ind)}>{unit || 'no unit'} · by {ind.status_grain}{model?.grain && model.grain !== ind.status_grain ? ` · shown by ${model.grain}` : ''}</p>
+      <p class="sub" title={metricHelp(ind)}>{unit || 'no unit'} · by {ind.status_grain}{model?.grain && model.grain !== ind.status_grain ? ` · shown by ${model.grain}` : ''}{throughText(cov) ? ` · ${throughText(cov)}` : ''}</p>
     </div>
   </header>
 

@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:-catalog}"
-rm -rf "$OUT/values" "$OUT/indicators.json" "$OUT/coverage.parquet"
+rm -rf "$OUT/values" "$OUT/indicators.json" "$OUT/coverage.parquet" "$OUT/coverage"
 mkdir -p "$OUT"
 
 # the places computed on request (any public gazetteer collection) are not linked by the stats collection: their items

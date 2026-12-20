@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CoverageRow } from '../../../../src/coverage/build.ts'
 import type { Indicator, Term } from '../data.ts'
-import { indexCoverage } from '../matrix.ts'
+import { endedAt, indexCoverage } from '../matrix.ts'
 import { multiIndicatorLabel } from './indicators.ts'
 import { DEFAULT_SPEC } from '../../../../src/report/spec.ts'
 import { expandIndicators } from '@oceanmetrics/catalog/report'
@@ -147,5 +147,18 @@ describe('the Map lists indicators by the places that have a value anywhere', ()
   it('narrowed to the places of the selection', () => {
     const w = placesWithValueAnywhere([row('A', 'sst'), row('B', 'sst'), row('B', 'chl')], r => r.place_id === 'B')
     expect([...w].map(([id, s]) => [id, [...s]])).toEqual([['sst', ['B']], ['chl', ['B']]])
+  })
+})
+
+describe('an ended metric in the picker', () => {
+  const ended = (place_id: string, indicator: string, through: string, e: boolean): CoverageRow => ({ ...row(place_id, indicator), through, through_grain: 'month', ended: e })
+  const ix = indexCoverage([ended('A', 'sst', '2023-12-01', true), ended('B', 'sst', '2023-11-01', true), ended('A', 'chl', '2023-01-01', true), ended('B', 'chl', '2026-11-01', false)])
+  it('is one whose series have all ended at the places chosen that have a value, with how far the latest goes', () => {
+    expect([...endedAt(ix, ix.places, [SST, CHL])]).toEqual([['sst', 'data through 2023-12, ended']])
+    expect([...endedAt(ix, ix.places.filter(p => p.id === 'A'), [SST, CHL])]).toEqual([['sst', 'data through 2023-12, ended'], ['chl', 'data through 2023-01, ended']])
+  })
+  it('is tagged after its count', () => {
+    const t = buildIndicatorPickTree({ indicators: [SST, CHL], vocab: 'onms', terms, chosen: new Set(), withValues: placesWithValue(ix, ix.places, [SST, CHL]), nPlaces: 2, ended: endedAt(ix, ix.places, [SST, CHL]) })
+    expect(t.flatMap(c => c.children.map(s => s.children[0].hint))).toEqual(['2 of 2 places · data through 2023-12, ended', '2 of 2 places'])
   })
 })
