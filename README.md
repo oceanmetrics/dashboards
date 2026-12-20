@@ -1,4 +1,6 @@
-# Ocean Metrics Indicators
+# Ocean Metrics Indicators (the repo) and Reports (the app)
+
+**Reports** (https://oceanmetrics.io/indicators/; named Indicators until 2026-12-20, the address stays) compares many places and many indicators in one view: a matrix, a map or a report you can save, share, embed and watch for changes. One place and everything measured there is its page in [Places](https://oceanmetrics.io/places/). This repo keeps its name, its `indicators.json` manifest and its address: an indicator is still an indicator.
 
 Any place, any indicator, over time. A **value contract** shared by every producer of place-based ocean indicators,
 a **manifest** of what exists, a **coverage** table of what has been computed where (with a default status and trend),
@@ -474,7 +476,7 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
 
 ```html
 <iframe src="https://oceanmetrics.io/indicators/embed/?brand=mbon#view=map&ind=obis:species&pi=set:political&grain=decade"
-  title="OBIS species richness by EEZ and high-seas area (Ocean Metrics Indicators)" width="100%" height="900" style="border:0"></iframe>
+  title="OBIS species richness by EEZ and high-seas area (Ocean Metrics Reports)" width="100%" height="900" style="border:0"></iframe>
 ```
 
 ## Requests
@@ -665,7 +667,7 @@ Help menu is on every view; a lazy chunk would count in the same line and gzip w
 Off unless the repository variable **`VITE_GA_ID`** (Settings -> Secrets and variables -> Actions -> Variables) holds a
 GA4 measurement id. `pages.yml` passes it to `vite build`; `viewer/src/lib/ga.ts` `gaId()` keeps it only when it matches
 `^G-[A-Z0-9]{4,16}$`, and `navAttrs()` (`viewer/src/lib/brand/brand.ts`) sets it on the bar as
-`<om-nav data-ga data-ga-keep="view" data-ga-title="Ocean Metrics Indicators">`. The bar (`@oceanmetrics/nav` >= 0.2.0,
+`<om-nav data-ga data-ga-keep="view" data-ga-title="Ocean Metrics Reports">`. The bar (`@oceanmetrics/nav` >= 0.2.0,
 its README "Analytics") loads gtag.js once, with `anonymize_ip`, no Google signals and no ad personalization, and sends a
 page_view on load and on each step (pushState, hashchange) with a rebuilt `page_location`: origin + path + the hash's
 `view` and nothing else (no place, selection, period or report title). The page_title is fixed because a report's

@@ -93,7 +93,7 @@
   {:else if catalog && mapView}
     {#if MapView}
       <MapView {catalog} view={mapNamed ?? mapView} titles={c => collTitle(c, {}, catalog?.manifest.place_sets)} onpatch={patchMap} />
-      <p class="credit om-note"><a href={mapHome} target="_top">View in Ocean Metrics Indicators</a></p>
+      <p class="credit om-note"><a href={mapHome} target="_top">View in Ocean Metrics Reports</a></p>
     {:else}
       <p class="status" role="status">Loading the map…</p>
     {/if}
@@ -102,7 +102,7 @@
       <IndicatorCard {catalog} {ind} {place} collTitle={collTitle(place.coll)} {term} vocab={want.vocab} depth={want.depth} method={want.method}
         cov={pickRow(idx, place.id, ind)} onsettled={drawn} still={want.still} />
     {/key}
-    <p class="credit om-note">{credit} <a href={home} target="_top">View in Ocean Metrics Indicators</a></p>
+    <p class="credit om-note">{credit} <a href={home} target="_top">View in Ocean Metrics Reports</a></p>
   {/if}
 </main>
 

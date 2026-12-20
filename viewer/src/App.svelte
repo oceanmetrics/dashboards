@@ -29,6 +29,7 @@
   import { SOURCE_HREF } from './lib/credits.ts'
   import { SHORTCUTS } from './lib/keys.ts'
   import { TRY_THESE, tryHref } from './lib/tryThese.ts'
+  import { ABOUT_LINE, ABOUT_PLACES_LEAD, ABOUT_PLACES_LINK, ABOUT_TITLE, PLACES_HREF, aboutDismissed, setAboutDismissed } from './lib/about.ts'
 
   let { brand }: { brand: Brand } = $props()
 
@@ -40,6 +41,8 @@
   let selectBar = $state<{ showIndicators: () => void } | undefined>()
   // Help ▾ → Keyboard: the shortcuts (lib/keys.ts), a dismissible notice above the view
   let keysOpen = $state(false)
+  // the definition of the app at the top of every view (Ocean Metrics instance): a dismissible notice, remembered in this browser, back through Help ▾ → About Reports
+  let aboutOpen = $state(!aboutDismissed())
   let phase = $state<'loading' | 'done' | 'error'>('loading')
   let error = $state('')
   let catalog = $state.raw<Catalog | null>(null)
@@ -184,7 +187,7 @@
     }
   }
 
-  // ---- the page title: "<view> · Ocean Metrics Indicators" (or "· MBON") ----
+  // ---- the page title: "<view> · Ocean Metrics Reports" (or "· MBON") ----
   const placeName = $derived(catalog && view.view === 'place' ? placeCoverage(catalog.coverage, view.place ?? '').place?.name ?? universe.find(p => p.id === view.place)?.name ?? view.place : null)
   $effect(() => { document.title = pageTitle(brand, view.view === 'place' ? (placeName ?? 'Place') : view.view === 'map' ? 'Map' : view.view === 'report' ? (view.spec.title ?? 'Report') : 'Matrix') })
   $effect(() => {
@@ -250,6 +253,7 @@
 
 {#snippet lensWord()}{view.view}{/snippet}
 {#snippet helpItems(close: () => void)}
+  {#if brand !== 'mbon'}<button type="button" onclick={() => { aboutOpen = true; setAboutDismissed(false); close() }}>About {ABOUT_TITLE}</button>{/if}
   <button type="button" onclick={() => { document.getElementById('legend')?.scrollIntoView({ block: 'start' }); close() }}>How to read a cell</button>
   <button type="button" onclick={() => { keysOpen = true; close() }}>Keyboard shortcuts</button>
   <a href={SOURCE_HREF} target="_blank" rel="noopener">Source on GitHub</a>
@@ -279,6 +283,9 @@
 <main class="lens" data-state={phase} data-brand={brand}>
   <div class="wrap">
     <h1 class="mbon-sr-only">{APP_NAME}: {view.view === 'place' ? `${placeName} (place view)` : view.view === 'map' ? 'map of one indicator' : view.view === 'report' ? 'report' : 'places by indicators'}</h1>
+    {#if aboutOpen && brand !== 'mbon'}
+      <Notice kind="info" ondismiss={() => { aboutOpen = false; setAboutDismissed(true) }}><span id="about"><strong>{ABOUT_TITLE}.</strong> {ABOUT_LINE} {ABOUT_PLACES_LEAD} <a href={PLACES_HREF}>{ABOUT_PLACES_LINK}</a>.</span></Notice>
+    {/if}
     {#if keysOpen}
       <Notice kind="info" ondismiss={() => (keysOpen = false)}><span id="keys">Keyboard: {#each SHORTCUTS as k, i (i)}{#if i} · {/if}{#each k.keys as key, j (j)}{#if j}&nbsp;{/if}<kbd>{key}</kbd>{/each} {k.what}{/each}.</span></Notice>
     {/if}

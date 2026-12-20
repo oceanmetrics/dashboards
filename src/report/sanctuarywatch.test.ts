@@ -91,7 +91,7 @@ describe('captions and the staging sheet', () => {
     const [head, row] = csv.split('\r\n')
     expect(head).toBe(STAGING_COLUMNS.join(','))
     expect(row.startsWith(',SST · Channel Islands,,,Water quality,1,NOAA Coral Reef Watch,https://coralreefwatch.noaa.gov,')).toBe(true)
-    expect(row).toContain('"Sea surface temperature, Channel Islands (Ocean Metrics Indicators)"')
+    expect(row).toContain('"Sea surface temperature, Channel Islands (Ocean Metrics Reports)"')
   })
   it('folder names are safe on every file system', () => {
     expect(swFolder('ONMS:CINMS', 'erddap:dhw_5km:CRW_SST:mean')).toBe('ONMS_CINMS__erddap_dhw_5km_CRW_SST_mean')
