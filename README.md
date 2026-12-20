@@ -377,6 +377,26 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   answered 404 to a lobe's axis request on 2026-10-23, and later "Currently unknown datasetID" for a while). PacIOOS did not answer that night, so the layer shots use the mirror (`shoot.mjs --layer grid:jplMURSST41mday:sst`). Each slice logs its
   time to the console (`[om] grid slice ...`). Where two places' boxes overlap, the engine's `sliceSource` reads the lobes' slabs with
   `SELECT DISTINCT` (engine 0.1.1), so a cell of the overlap is drawn once; the squares of a 0.05° or finer grid have no outline (map 0.2.2).
+- **Copernicus Marine's own tiles** (the `cmems` kind, 2026-12-20; `layer=cmems:<dataset>:<variable>`, for example
+  `layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao`): a MapLibre raster source on Copernicus Marine's public WMTS
+  (`https://wmts.marine.copernicus.eu/teroWmts`, KVP, EPSG:3857, PNG, no login, CORS open), ids `slot:cmems`, under the land mask like the grid
+  slice. The monthly datasets of two products only: the Global Ocean Physics Reanalysis (`GLOBAL_MULTIYEAR_PHY_001_030`,
+  `cmems_mod_glo_phy_my_0.083deg_P1M-m`: temperature `thetao`, salinity `so`, sea surface height `zos`, mixed layer depth `mlotst`, bottom
+  temperature `bottomT`) and the Global Ocean Biogeochemistry Hindcast (`GLOBAL_MULTIYEAR_BGC_001_029`, `cmems_mod_glo_bgc_my_0.25deg_P1M-m`:
+  `chl`, `o2`, `no3`, `po4`, `ph`, `nppv`); a 3-D variable draws its top level, the capabilities' default elevation (0.49 m, 0.51 m). The curated
+  list and the keys are `cmemsChoices.ts` (in the Map's chunk); the rules (`cmemsLayer.ts`), the requests (`cmemsWmts.ts`) and the slot
+  (`cmemsKind.ts`) are one lazy chunk, loaded when such a layer is first chosen. The slot reads the product's capabilities once (one request,
+  10 to 16 kB gzip) and draws the month of `t`: a day is its month, a year its January (as the grid kind's `stepDate`); the dataset is the one
+  whose time dimension holds that month (`pickDataset`: `my`, or the interim `myint` that continues it, by `my` when both hold it); a month past
+  or before every record draws the last or first month and the legend says so. On 2026-12-20 the capabilities listed only `my` for both
+  products (1993-01 to 2026-10, 406 months); the `myint` ids answered "not found", so the interim rule is held by tests alone until one
+  appears. The colours are the server's (`cmap:thermal`, `cmap:algae`, ...; their range is fixed per layer and the server ignores
+  COLORSCALERANGE and VMIN/VMAX), read from `GetLegend` (JSON), else the range from the capabilities, and the legend says which and says
+  that the tiles are drawn for the whole ocean, not cut to the places; the places' fills give way to them. Compare, Difference and Palette
+  cannot work on server-drawn tiles: the Compare toggle is off with its reason, the Palette select is hidden, `l` says why. A click reads the
+  value under it from `GetFeatureInfo` into the legend's Cell line. A tile the server refuses is a "no data:" line with a Retry. The credit is
+  "E.U. Copernicus Marine Service Information; <product>; <DOI>" (the citation form of `eco_indicators.py`). The licence and help pages
+  of Copernicus Marine need JavaScript and were not read: whether a public site may hot-link the tiles is a question for Copernicus Marine.
 - **The Period scrubber** (`TimeScrubber.svelte`, rules in `timeWindow.ts`): `t` is the handle and the right edge of a window
   `[t - w, t]` drawn as a band behind it, `w` defaulting by grain (12 months, 10 years, 3 decades, 30 days). Brush across the track to set
   the window (t is its later end), drag the band or the handle to pan it, the wheel over the track zooms it anchored at t, double-click
@@ -603,6 +623,11 @@ At the first deploy (2026-10-20) the entry was 86.5 kB and the CSS 6.7 kB. The m
 MapLibre is about 230 kB gzip and is loaded only when the Map view is opened. With the two pickers (2026-10-20) the entry is 107.0 kB and the CSS 14.98 kB (107.6 and 15.0 with the place sets: their code is the Map's or lives in the lazy panels, and their rules reuse `om-*` classes): the picker panels and their rules load on the first open, and rules that several components repeated live once in `viewer/src/app.css` as `om-*` classes (gzip is per file, so each copy cost bytes). Nothing was raised for the pickers. With the globe and full screen (2026-10-20) the entry is 108.1 kB (the hash key, three icons and the overlay tokens, which live in the inlined theme files) and the CSS 14.99 kB: the `--map-sea` and `--overlay-*` tokens and the Menu rule are in `brand/themes/*.css` (inlined in the JS), not in the entry CSS. Nothing was raised. With the shared selection and the Select section (2026-10-20) the entry was 109.7 kB and the CSS 14.9 kB before the merge with the globe and the report layouts (the toggling rules of `report/tree.ts` load with the first tick or removal, the gazetteer's index loader and the picker panels on first use; the Tree's look-alike CSS moved rather than grew).  After the three merges of 2026-10-20 (globe, report layouts, shared selection) the entry was 111.3 kB, over budget; the
 icon map was 31.5 kB of it, 19.4 kB of that the traced eov- paths, which most views never draw. The generator now writes them
 to `src/icons/icon-paths-eov.ts`, loaded the first time an eov- glyph draws, and the entry is 92.6 kB. Raise a budget only with the reason here.
+
+With Copernicus Marine's tiles (2026-12-20) the lazy chunk of the `cmems` kind (`cmemsKind.ts` with its rules and requests, 3.9 kB) has a
+line of its own, **cmems JS** ≤ 6 kB, as the engine has: it loads only when a Copernicus Marine layer is chosen. The Map's chunk took the
+curated list and the wiring (+0.9 kB, 326.6 of 330), the entry the viewer's own key codec in `layerSlot.ts` (103.1 of 110), the rest 210.3 of 212.
+Nothing else was raised.
 
 With the order (2026-10-20: the ordering rules, the Matrix's drag and drop and keys, the hash keys) the entry is 96.7 kB of 110 (+4.1), the CSS 14.5 kB of 15 (+1.5: the move buttons, the drop bars and the touch rules of the Matrix, the Order control reuses `om-*` classes), the other JS 195.9 kB of 200 (the Order panel, the picker orders and the table order; the map chunk 290.7 kB);
 the Order panel (`OrderPanel.svelte`) is a lazy chunk. Nothing was raised.
