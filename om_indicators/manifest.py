@@ -31,7 +31,7 @@ GOOS_MANIFEST = ROOT / "assets" / "goos-eov" / "manifest.json"
 STORAGE = storage_host_from_env()
 GAZETTEER = storage_url("gazetteer", host=STORAGE)
 VALUES_LICENSE = "CC-BY-4.0"
-SITE = "https://oceanmetrics.io/indicators/"
+SITE = "https://oceanmetrics.io/dashboards/"
 
 PRODUCERS = {
   "erddap": {
@@ -236,7 +236,7 @@ def citation(ind: dict, version: str, extra: str | None = None, cite_dataset: bo
     parts = [f"{who}. {ds['title']}." + (f" {link}." if link else "")]
   if extra:
     parts.append(extra)
-  parts.append(f"Values: Ocean Metrics Indicators, manifest {version}, {ind['id']}, CC BY 4.0, {SITE}")
+  parts.append(f"Values: Ocean Metrics Dashboards, manifest {version}, {ind['id']}, CC BY 4.0, {SITE}")
   return " ".join(parts)
 
 
