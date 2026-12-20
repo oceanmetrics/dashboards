@@ -71,7 +71,7 @@ export function buildIndicatorPickTree(o: IndicatorTreeOpts): TreeNode[] {
   const union = (members: Indicator[]) => new Set(members.flatMap(m => [...(withValues.get(m.id) ?? [])])).size
   const leaf = (i: Indicator): TreeNode => ({
     kind: 'indicator', key: i.id, label: i.short, title: i.title, state: chosen.has(i.id) ? 'checked' : 'unchecked',
-    hint: (o.hintOf ? o.hintOf(i) : ofPlaces(has(i), nPlaces)) + (o.ended?.has(i.id) ? ` · ended ${o.ended.get(i.id)}` : ''), children: [], more: [],
+    hint: (o.hintOf ? o.hintOf(i) : ofPlaces(has(i), nPlaces)) + (o.ended?.has(i.id) ? ` · ${o.ended.get(i.id)}` : ''), children: [], more: [],
   })
   const seriesOf = new Map<string, { node: TreeNode; lead: Indicator }>()
   for (const [series, members] of bySeries) {

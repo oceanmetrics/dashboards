@@ -15,6 +15,10 @@
   // periods at the month of t, at most 12 (compare.ts). the layer's palette is the hash's `pal` (a ramp of @oceanmetrics/map);
   // the cell under the pointer (or a tap) is read out beside it and in the legend, the legend counts the cells sliced (in all
   // and per place), and a failed slice gets a Retry. `l` turns the compare mode on and off (keys.ts).
+  // the layout (audit 2026-12-19: the map started below five strips of controls): one sentence of what is drawn (sentence.ts),
+  // one bar of controls, the map, and under it the Period strip, where the time bar goes once `<om-timebar>` is released.
+  // the grid layer slices the selected place first, then the places that come into view (gridLayer.ts `sliceOrder`), and the
+  // map says what it waits on (gridLayer.ts `waitingWords`). Copy picture makes the map, its legend and credit one PNG (picture.ts)
   import { onMount, untrack } from 'svelte'
   import { valuesUrl } from '@oceanmetrics/catalog/cards'
   import { Button, Notice, Select, Toggle } from '@marinebon/ui'
@@ -42,15 +46,15 @@
   import type { LayerSlot, SlotKind } from './layerSlot.ts'
   import { CMEMS_KIND, isCmemsLayer, SERVER_DRAWN_LINE, withCmemsChoices } from './cmemsChoices.ts'
   import type { CmemsSlot } from './cmemsKind.ts'
-  import { gridKind } from './gridKind.ts'
   import type { GridLayerSlot } from './gridKind.ts'
-  import { cellCountLine, cellReadout, cellRows, clampLine, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, rampChoices, readoutPlace, slicedIds, slicePlaces, slicePlacesKey, slotLegendLine, stepDate } from './gridLayer.ts'
+  import { cellCountLine, cellReadout, cellRows, clampLine, dayWords, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, placesBigEnough, rampChoices, readoutPlace, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, waitingPlacesLine, waitingWords } from './gridLayer.ts'
   import { defaultRampFor, RAMPS } from '@oceanmetrics/map'
   import type { CellProps, GridSlot } from '@oceanmetrics/map'
   import { compareToggle, shortcutFor } from '../keys.ts'
-  import { defaultWindow } from './timeWindow.ts'
+  import { defaultWindow, periodIndex } from './timeWindow.ts'
   import TimeScrubber from './TimeScrubber.svelte'
-  import { COMPARE_HINT, DEFAULT_LAYER, EMPTY_LAYER_LINE, FALLBACK_LABEL, fallbackLayer, withDefaultLayer } from './startLayer.ts'
+  import { COMPARE_HINT, DEFAULT_BUTTON, DEFAULT_LAYER, FALLBACK_LABEL, fallbackLayer, withDefaultLayer } from './startLayer.ts'
+  import { mapSentence } from './sentence.ts'
   import SwipeHandle from './SwipeHandle.svelte'
   import { compareLegendLine, defaultT2, isYearRange, parseYearRange, rangeLabel, rangeMonth, yearRangeChoices } from './compare.ts'
   import { loadGazetteer } from './gazetteer.ts'
@@ -85,8 +89,11 @@
   let { catalog, view, titles, idx = null, layers: _layers = {}, universe = null, onpatch, onother, onready }: Props = $props()
 
   const t0 = performance.now()
-  // the grid kind slices the places the map draws now (read when a slot is made; a new set of places makes a new slot)
-  registerSlotKind('grid', gridKind(() => untrack(() => sliceSel)))
+  // the grid kind slices the places the map draws, in batches: none when the slot is made, then the selected place and those
+  // that come into view (addPlaces, below); a new set of places makes a new slot
+  // (a lazy chunk, `grid kind JS` in scripts/size-budget.mjs, as the cmems kind: it loads with the first grid layer)
+  const noPlacesYet = () => untrack(() => ({ places: [], without: sliceSel.without }))
+  registerSlotKind('grid', (spec, opts) => import('./gridKind.ts').then(k => k.gridKind(noPlacesYet)(spec, opts)))
   // Copernicus Marine's own tiles (cmemsLayer.ts): the kind and its WMTS rules load with the first such layer
   registerSlotKind(CMEMS_KIND as SlotKind, (spec, opts) => import('./cmemsKind.ts').then(k => k.cmemsKind(spec, opts)))
   const m = $derived(catalog.manifest)
@@ -122,8 +129,8 @@
     return here.filter(i => !isFamily(i.id) || i.id === rep).map(i => (isFamily(i.id) ? { ...i, short: FAMILY_LABEL } : i))
   })
   const chosenInd = $derived(new Set(ind ? [ind.id] : []))
-  // by year or by decade, when the indicator has both
-  const grains = $derived(ind ? (['year', 'decade'] as const).filter(g => ind.time_grains.includes(g)) : [])
+  // by month, year or decade, as the metric has them (IND-05: the monthly record was out of reach of the Period)
+  const grains = $derived(ind ? (['month', 'year', 'decade'] as const).filter(g => ind.time_grains.includes(g)) : [])
 
   function chooseInd(id: string) {
     onpatch({ ind: id, color: null, t: null, cls: null, method: null, grain: null })
@@ -197,7 +204,8 @@
 
   // ---- the period scrubber: t and the window [t - w, t] (the window is the view's own, not in the hash) ----
   const periods = $derived(model?.periods ?? [])
-  const idxNow = $derived(model?.period ? Math.max(0, periods.indexOf(model.period)) : 0)
+  // a period the record does not hold (a link's day) puts the handle on the one before it, never on the first (timeWindow.ts)
+  const idxNow = $derived(periodIndex(periods, model?.period ?? null))
   const canSlide = $derived(periods.length > 1 && values != null)
   function onslide(i: number) {
     if (!model) return
@@ -210,6 +218,8 @@
   const winKey = $derived(`${ind?.id ?? ''}|${model?.grain ?? ''}`)
   const win = $derived(winSet?.key === winKey ? winSet.w : winDefault)
   const periodPlain = (i: number) => (model && periods[i] ? periodLabel(periods[i], model.grain) : '')
+  // a link's day (t=2026-12-17) is said as a day where the layer's time is said: the places read its month (classes.ts readAt)
+  const tWords = (t: string) => (view.t?.length === 10 ? dayWords(t) : model ? periodLabel(t, model.grain) : t)
   const periodWord = (i: number) => (model && periods[i] ? periodLabel(periods[i], model.grain) + (i === periods.length - 1 ? ' (latest)' : '') : '')
 
   // ---- the layer under the map (the hash's `layer`), at the step of `t` (null: the dataset's latest) ----
@@ -248,8 +258,35 @@
   const serverDrawn = $derived(isCmemsLayer(view.layer))
   const cm = $derived((slot as CmemsSlot | null)?.serverDrawn ? (slot as CmemsSlot) : null)
   const slotLegend = $derived.by(() => { void slotTick; return slot?.legend() ?? null })
-  // the places the slice covers: their fills give way to it (MapCanvas), the ones it leaves out keep theirs
-  const sliced = $derived.by(() => { void slotTick; return slicedIds(sliceSel.places, (slot as GridLayerSlot | null)?.leftOut?.() ?? [], slotLegend, !!slot) })
+  // the places the slice covers: their fills give way to it (MapCanvas), the ones it leaves out or has not reached keep theirs
+  const sliced = $derived.by(() => {
+    void slotTick
+    const g = slot as GridLayerSlot | null
+    const added = g?.added ? new Set(g.added()) : null
+    return slicedIds(added ? sliceSel.places.filter(p => added.has(p.id)) : sliceSel.places, g?.leftOut?.() ?? [], slotLegend, !!slot)
+  })
+  // the places in view, large enough to slice, as MapCanvas reports them; a new set of places starts again
+  let inView = $state.raw<Set<string>>(new Set())
+  $effect(() => { void sliceKey; inView = new Set() })
+  function onview(sizes: Map<string, number>) {
+    const big = placesBigEnough(sizes)
+    if (big.some(id => !inView.has(id))) inView = new Set([...inView, ...big])
+  }
+  // the places still to slice: none for a slot that is not a grid
+  const notSliced = $derived.by(() => { void slotTick; const a = (slot as GridLayerSlot | null)?.added?.(); return a ? sliceSel.places.length - a.length : 0 })
+
+  // ---- what the map waits on: the layer's stage, said with the seconds it has taken (a clock while anything waits) ----
+  const waitOf = (s: LayerSlot | null) => (s as GridLayerSlot | null)?.waiting?.() ?? null
+  const wait1 = $derived.by(() => { void slotTick; return waitOf(slot) })
+  const wait2 = $derived.by(() => { void slot2Tick; return waitOf(slot2) })
+  let clock = $state(0)
+  $effect(() => {
+    if (!wait1 && !wait2) return
+    clock = performance.now()
+    const h = setInterval(() => (clock = performance.now()), 1000)
+    return () => clearInterval(h)
+  })
+  const waitText = (w: ReturnType<typeof waitOf>, secs = false) => (w ? waitingWords(w.stage, w.host, secs ? Math.max(0, Math.floor((clock - w.since) / 1000)) : 0) : '')
 
   // ---- compare: the same layer at a second period t2 (the hash's), left of the swipe; or t2 - t per cell (anom=1) ----
   const compareOn = $derived(!!view.t2 && !serverDrawn)
@@ -289,7 +326,7 @@
   const rangeLong = $derived(t2Range && model ? rangeLabel(t2Range, rangeMonth(slotT, periods.at(-1) ?? null), t => periodLabel(t, model.grain), meanInfo) : null)
   // the periods asked for (a slot's legend has its t only once mounted)
   const leftLabel = $derived(rangeShort ?? periodOf(slot2T))
-  const rightLabel = $derived(periodOf(slotT))
+  const rightLabel = $derived(slotT ? tWords(slotT) : periodOf(slotT))
 
   const placeName = (id: string) => places?.find(p => p.id === id)?.name ?? idx?.places.find(p => p.id === id)?.name ?? titles(id)
   const slotLine = $derived.by(() => {
@@ -305,10 +342,11 @@
     // a period outside the layer's record draws its last (or first) step, and says so (gridLayer.ts clampStep)
     const c1 = g?.stepOf?.(slotT) ?? null
     // a year range's long Then is said once, then "Then" (compare.ts compareLegendLine)
-    const line = l2 ? compareLegendLine({ title: l.title, via: l.via, first: { ...l, t: slotT }, second: { ...l2, t: slot2T }, anom: anomOn, secondLabel: rangeLong ? `Then: ${rangeLong}` : null, secondShort: rangeLong ? 'Then' : null }, t => periodLabel(t, model.grain)) : slotLegendLine(l, t => periodLabel(t, model.grain), c1 ? null : g?.dayOf?.(slotT) ?? null)
+    const line = l2 ? compareLegendLine({ title: l.title, via: l.via, first: { ...l, t: slotT }, second: { ...l2, t: slot2T }, anom: anomOn, secondLabel: rangeLong ? `Then: ${rangeLong}` : null, secondShort: rangeLong ? 'Then' : null }, t => periodLabel(t, model.grain)) : slotLegendLine(l, tWords, c1 ? null : g?.dayOf?.(slotT) ?? null, waitText(wait1))
     const c2 = l2 && !isYearRange(slot2T) ? (slot2 as GridLayerSlot | null)?.stepOf?.(slot2T) ?? null : null
     const moved = [c1 ? clampLine(rightLabel, c1.day, c1.clamped) : '', c2 ? clampLine(leftLabel, c2.day, c2.clamped) : ''].filter(Boolean).join(' · ')
-    return line + (moved ? ` · ${moved}` : '') + (left ? ` · ${left}` : '')
+    const later = waitingPlacesLine(notSliced)
+    return line + (moved ? ` · ${moved}` : '') + (left ? ` · ${left}` : '') + (later ? ` · ${later}` : '')
   })
 
   // the day the layer's slice drew, under the Period scrubber: the period is the indicator's, the step the layer's (gridLayer.ts sliceAt)
@@ -318,7 +356,7 @@
     if (cm) return cm.monthText()
     if (!l || !model || l.problem || g?.stepOf?.(slotT)) return null
     const day = g?.dayOf?.(slotT) ?? null
-    return day ? sliceAt(slotT, day, t => periodLabel(t, model.grain)) : null
+    return day ? sliceAt(slotT, day, tWords) : null
   })
 
   // ---- the palette (the hash's `pal`): the slot and the compare slot repaint, the anomaly keeps its diverging ramp ----
@@ -406,6 +444,12 @@
 
   // ---- the selected place (the hash's `place`): computed, or a member the group has not computed yet ----
   const selectedId = $derived(view.place)
+  // the grid slot slices the selected place first, then the places in view (gridLayer.ts sliceOrder); it skips what it holds
+  $effect(() => {
+    const g = slot as GridLayerSlot | null
+    const batches = sliceOrder(sliceSel, selectedId, inView)
+    if (g?.addPlaces) untrack(() => g.addPlaces(batches))
+  })
   let marker = $state<{ lng: number; lat: number } | null>(null)
   let pickedName = $state<{ id: string; name: string; group: string | null } | null>(null)
   $effect(() => { void members.join(); marker = null })
@@ -442,9 +486,39 @@
     [baseCredit, partsCredit(parts.map(p => p.home)), slotCredit(slot), ind ? dataCredit(ind) : '']
       .filter(Boolean).map(s => s.replace(/\.+$/, '') + '.').join(' '),
   )
-  const heading = $derived(
-    ind && model ? `${ind.title} · ${selTitle} · by ${MODE_LABELS[model.color].toLowerCase()}${model.period ? ` · ${periodLabel(model.period, model.grain)}` : ''}` : '',
-  )
+  // the one sentence of what is drawn (sentence.ts): the places' period, the layer by its name in the select and its day
+  const layerName = $derived(view.layer ? layerOptions.find(o => o.value === view.layer)?.label ?? slotLegend?.title ?? view.layer : null)
+  const sentence = $derived(ind && model ? mapSentence({
+    metric: ind.title, mode: MODE_LABELS[model.color].toLowerCase(), places: selTitle, n: model.items.length,
+    period: model.period ? periodLabel(model.period, model.grain) + (model.period === periods.at(-1) ? ' (latest)' : '') : null,
+    layer: layerName, layerAt: compareOn ? rightLabel : layerDay ?? (slotT ? rightLabel : null), then: compareOn ? leftLabel : null, anom: anomOn,
+  }) : '')
+  // what the map waits on, over it: the layer's slice (and Then's), else the record of the metric; the seconds are shown, not read out
+  const waitOn = (secs: boolean) => (wait1 ? `Layer: ${waitText(wait1, secs)}…` : wait2 ? `Then: ${waitText(wait2, secs)}…` : ind && !values && !valuesError && members.length ? `Reading the record of ${ind.short} for the Period…` : '')
+  const waitLine = $derived(waitOn(true))
+  const waitSaid = $derived(waitOn(false))
+
+  // on a phone the controls fold behind one button, so the map follows the sentence; wider, they are always shown (CSS)
+  let ctlOpen = $state(typeof matchMedia === 'undefined' || !matchMedia('(max-width: 600px)').matches)
+
+  // ---- Copy picture: the map, its legend and credit as one PNG (picture.ts, loaded on the first press) ----
+  let canvas = $state<{ snap: () => Promise<string | null> }>()
+  let picNote = $state('')
+  function copyPicture() {
+    const c = canvas, i = ind, md = model
+    if (!c || !i || !md) return
+    const job = import('./picture.ts').then(p => p.pictureOf({
+      snap: c.snap, width: frameW, sentence, model: md, colors, metric: i.id, t: view.t, credit,
+      title: `Legend · ${MODE_LABELS[md.color]}${md.color === 'value' && i.unit_label ? ` (${i.unit_label})` : ''}`,
+      ramp: (anomOn ? slot2Legend?.ramp : slotLegend?.ramp) ?? null, units: slotLegend?.units ?? '', layer: `${layerName ?? ''}${layerDay ? `, ${layerDay}` : ''}`,
+    }))
+    picNote = 'Making the picture…'
+    // the clipboard is asked at once, inside the press (Safari refuses a write after an await), with the picture to come;
+    // where it cannot take one the picture is saved as a file
+    const copied = typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write ? navigator.clipboard.write([new ClipboardItem({ 'image/png': job.then(j => j.blob) })]) : Promise.reject()
+    copied.then(() => job.then(j => j.note(true)), () => job.then(j => j.note(false))).then(n => (picNote = n), e => (picNote = `The picture was not made (${e instanceof Error ? e.message : String(e)}).`))
+      .finally(() => setTimeout(() => (picNote = ''), 6000))
+  }
   const methodChoices: MethodId[] = ['iea-sd', 'names-pct']
   // full screen: the wrapper of the map, its credit line and the side column (legend, selected place) goes full screen as one
   let fsEl = $state<HTMLElement>()
@@ -456,7 +530,16 @@
 {#if !ind || !model}
   <Notice kind="info">No selected metric has values for the selected places. Choose others in the Select section above{#if onother}, or <button type="button" class="lnk" onclick={onother}>choose another metric</button>{/if}.</Notice>
 {:else}
-  <section class="controls" aria-label="Map controls">
+  <!-- one sentence of what is drawn, one bar of controls, then the map (audit 2026-12-19: five strips stood above it) -->
+  <p class="summary" role="status" aria-live="polite">
+    <Icon name="view-map" size={18} />
+    <span>{sentence}</span>
+  </p>
+  {#if notice}<p class="notice" role="status"><Icon name="ui-info" size={16} />{notice}</p>{/if}
+  <button type="button" class="ctl-toggle" aria-expanded={ctlOpen} aria-controls="map-controls" onclick={() => (ctlOpen = !ctlOpen)}>
+    <Icon name="ui-settings" size={16} />{ctlOpen ? 'Hide the map controls' : 'Map controls: metric, colour, layer, compare'}
+  </button>
+  <section class="controls" id="map-controls" class:shut={!ctlOpen} aria-label="Map controls">
     <IndicatorPicker mode="single" label={family ? FAMILY_LABEL : ind.short} indicators={pickList} vocabs={m.vocabularies} vocab={view.vocab}
       onvocab={v => onpatch({ vocab: v })} chosen={chosenInd} withValues={have} nPlaces={nSelected} onchoose={chooseInd} {onother} order={view.spec.order.indicators} />
     {#if family}
@@ -470,31 +553,17 @@
       </div>
     {/if}
     {#if grains.length > 1}
-      <div class="group" role="group" aria-label="Time grain">
-        <span class="mbon-label">By</span>
-        <div class="row">
-          {#each grains as g (g)}
-            <Button variant="quiet" size="sm" pressed={model.grain === g} onclick={() => onpatch({ grain: g === ind.status_grain ? null : g, t: null })}>{g}</Button>
-          {/each}
-        </div>
+      <div class="group">
+        <Select label="By" value={model.grain} options={grains.map(g => ({ value: g, label: g }))}
+          onchange={(g: string) => onpatch({ grain: g === ind.status_grain ? null : (g as typeof grains[number]), t: null })} />
       </div>
     {/if}
-    <div class="group" role="group" aria-label="Colour by">
-      <span class="mbon-label">Colour by</span>
-      <div class="row">
-        {#each model.modes as c (c)}
-          <Button variant="quiet" size="sm" pressed={c === model.color} onclick={() => onpatch({ color: c as MapColor })}>{MODE_LABELS[c]}</Button>
-        {/each}
-      </div>
+    <div class="group">
+      <Select label="Colour by" value={model.color} options={model.modes.map(c => ({ value: c, label: MODE_LABELS[c] }))} onchange={(c: string) => onpatch({ color: c as MapColor })} />
     </div>
     {#if (model.color === 'status' || model.color === 'trend') && method && method !== 'values' && model.grain === ind.status_grain}
-      <div class="group" role="group" aria-label="Status method">
-        <span class="mbon-label">Method</span>
-        <div class="row">
-          {#each methodChoices as id (id)}
-            <Button variant="quiet" size="sm" pressed={model.method === id} onclick={() => onpatch({ method: id === method ? null : id })}>{id}</Button>
-          {/each}
-        </div>
+      <div class="group">
+        <Select label="Method" value={model.method} options={methodChoices.map(id => ({ value: id, label: id }))} onchange={(id: string) => onpatch({ method: id === method ? null : (id as MethodId) })} />
       </div>
     {/if}
     {#if model.color === 'share' && model.classChoices.length}
@@ -503,70 +572,63 @@
           onchange={(v: string) => onpatch({ cls: v })} />
       </div>
     {/if}
-    <div class="group slide">
-      {#if periods.length > 1}
-        <TimeScrubber label="Period" n={periods.length} value={idxNow} {win} defaultWin={winDefault} format={periodWord} formatEdge={periodPlain}
-          disabled={!canSlide} onchange={onslide} onwindow={w => (winSet = { key: winKey, w })} />
-      {:else}
-        <span class="mbon-label">Period</span>
-        <span class="one">{model.period ? periodLabel(model.period, model.grain) : '–'}</span>
-      {/if}
-      {#if valuesError}<span class="warn" role="status">The record did not load, so only the latest period is shown ({valuesError}).</span>
-      {:else if !values && periods.length < 2}<span class="hint" role="status">Loading the record for the period slider…</span>{/if}
-      {#if layerDay}<span class="hint layer-day">Layer under the places: {layerDay}</span>{/if}
-    </div>
-    <!-- no layer yet: the select stands out, with one click to MUR SST at the latest month and the way to Then vs Now (startLayer.ts) -->
-    <div class="group layer" class:start={!view.layer} bind:this={layerBox}>
-      {#if !view.layer}<p class="start-line">{EMPTY_LAYER_LINE}</p>{/if}
+    <!-- the layer: the select, and with none yet one click to Coral Reef Watch SST at its latest day (startLayer.ts) -->
+    <div class="group layer" bind:this={layerBox}>
       <Select label="Layer under the map" value={view.layer ?? ''} options={layerOptions} onchange={(v: string) => onpatch({ layer: v || null })} />
-      {#if !view.layer}
-        <div class="row"><Button size="sm" onclick={() => onpatch({ layer: DEFAULT_LAYER, t: null })}>MUR SST, latest month</Button></div>
-        <span class="hint">{COMPARE_HINT}</span>
-      {/if}
-      {#if keyNote}<span class="hint" role="status">{keyNote}</span>{/if}
     </div>
+    {#if !view.layer}
+      <div class="group go"><Button size="sm" onclick={() => onpatch({ layer: DEFAULT_LAYER, t: null })}>{DEFAULT_BUTTON}</Button></div>
+    {/if}
     <!-- the difference keeps its own diverging ramp: no palette to choose then -->
     {#if paletteShown(view.layer, anomOn) && !serverDrawn}
-      <div class="group layer">
+      <div class="group pal">
         <Select label="Palette" value={pal ?? ''} options={palOptions} onchange={(v: string) => onpatch({ pal: v || null })} />
       </div>
     {/if}
     <div class="group compare" role="group" aria-label="Compare two periods">
-      <Toggle label="Compare" hint={serverDrawn ? 'not for Copernicus Marine’s tiles' : view.layer ? 'the layer at a second period, with a swipe' : 'choose a layer under the map first'} checked={compareOn}
+      <Toggle label="Compare" hint={serverDrawn ? 'not for Copernicus Marine’s tiles' : view.layer ? undefined : COMPARE_HINT} checked={compareOn}
         disabled={!view.layer || serverDrawn || periods.length < 2} onchange={(on: boolean) => onpatch(on ? { t2: t2Default ? periodToT(t2Default, model.grain) : null } : { t2: null, anom: false, swipe: null })} />
-      {#if serverDrawn}<span class="hint" role="status">{SERVER_DRAWN_LINE}</span>{/if}
       {#if compareOn}
         <div class="with"><Select label="Compare with" value={view.t2 ?? ''} options={t2Options} onchange={(v: string) => onpatch({ t2: v || null })} /></div>
         <Toggle label="Difference" hint={`${leftLabel} minus ${rightLabel}, per cell`} checked={anomOn} onchange={(a: boolean) => onpatch({ anom: a })} />
       {/if}
     </div>
+    {#if serverDrawn}<span class="hint" role="status">{SERVER_DRAWN_LINE}</span>{/if}
+    {#if keyNote}<span class="hint" role="status">{keyNote}</span>{/if}
   </section>
-
-  {#if notice}<p class="notice" role="status"><Icon name="ui-info" size={16} />{notice}</p>{/if}
-  <p class="summary" role="status" aria-live="polite">
-    <Icon name="view-map" size={18} />
-    <span>{heading}{model.pending ? ' · loading the record…' : ''}</span>
-  </p>
 
   <div class="layout" class:full={full !== 'off'} class:expanded={full === 'expanded'} bind:this={fsEl}>
     <div class="mapcol">
       <div class="frame" bind:clientWidth={frameW} bind:clientHeight={frameH}>
         {#if parts.length}
-          <MapCanvas {parts} {bbox} {colors} line={lineColor} none={noneColor} nofill={nofillColor} faint={faintColor} focus={focusColor} {dark} selected={selectedId} proj={view.proj} bm={view.bm} {marker}
+          <MapCanvas bind:this={canvas} {parts} {bbox} {colors} line={lineColor} none={noneColor} nofill={nofillColor} faint={faintColor} focus={focusColor} {dark} selected={selectedId} proj={view.proj} bm={view.bm} {marker}
             {onpick} onstate={s => (drawn = s)} label={`Map of ${ind.short} by place`} {slot} {slotT} {sliced} oncredit={c => (baseCredit = c)}
-            {slot2} {slot2T} swipe={swipeF} anom={anomOn} oncell={c => (hover = c)} />
+            {slot2} {slot2T} swipe={swipeF} anom={anomOn} oncell={c => (hover = c)} {onview} />
           {#if readout && tip}
             <div class="readout" class:fx={tip.flipX} class:fy={tip.flipY} style:left="{tip.left}px" style:top="{tip.top}px" aria-hidden="true">
               {#each readout as l, i (i)}<span>{l}</span>{/each}
             </div>
           {/if}
           {#if slot2 && !anomOn}<SwipeHandle value={swipeF} left={leftLabel} right={rightLabel} onchange={f => (swipeLive = f)} oncommit={f => onpatch({ swipe: f })} />{/if}
-          <MapFrameControls target={fsEl} proj={view.proj} onproj={p => onpatch({ proj: p })} bind:mode={full} />
+          <!-- under its buttons, what the map waits on, said as the places page says it: the slice, the server, the seconds -->
+          <MapFrameControls target={fsEl} proj={view.proj} onproj={p => onpatch({ proj: p })} bind:mode={full} oncopy={copyPicture}
+            wait={picNote ? { said: picNote, shown: picNote, busy: /…$/.test(picNote) } : waitLine ? { said: waitSaid, shown: waitLine, busy: true } : null} />
         {:else if layerError}
           <div class="msg"><Notice kind="error">{layerError}</Notice></div>
         {:else}
-          <p class="msg" role="status">Loading the map…</p>
+          <p class="msg" role="status">{gaz ? 'Drawing the places…' : 'Reading the place layers from the gazetteer…'}</p>
         {/if}
+      </div>
+      <!-- the Period strip under the map: the time bar (<om-timebar>) takes this place once it is released -->
+      <div class="timebar">
+        {#if periods.length > 1}
+          <TimeScrubber label="Period" n={periods.length} value={idxNow} {win} defaultWin={winDefault} format={periodWord} formatEdge={periodPlain}
+            disabled={!canSlide} onchange={onslide} onwindow={w => (winSet = { key: winKey, w })} />
+        {:else}
+          <p class="one"><span class="mbon-label">Period</span> {model.period ? periodLabel(model.period, model.grain) : '–'}</p>
+        {/if}
+        {#if valuesError}<span class="warn" role="status">The record did not load, so only the latest period is shown ({valuesError}).</span>{/if}
+        {#if layerDay}<span class="hint layer-day">Layer under the places: {layerDay}</span>{/if}
       </div>
       <p class="credits">
         {credit}
@@ -613,28 +675,29 @@
 {/if}
 
 <style>
-  .controls { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: flex-start; }
+  /* one bar: the controls side by side, wrapping where the width ends; on a phone two to a row */
+  .controls { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-end; }
   .group { display: grid; gap: var(--space-2); min-width: 0; }
-  .group.slide { min-width: min(20rem, 100%); flex: 1; max-width: 32rem; }
-  .group.layer { width: min(18rem, 100%); }
-  .group.layer.start { width: min(26rem, 100%); padding: var(--space-3); background: var(--bg-tint); border: 1px solid var(--brand); border-radius: var(--radius-md); }
-  .start-line { margin: 0; font: var(--fw-semibold) var(--text-sm) / 1.35 var(--font-sans); color: var(--text-strong); }
-  .group.compare { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-5); min-width: 0; flex: 1 1 100%; }
+  .group.layer { width: min(19rem, 100%); }
+  .group.pal { width: min(13rem, 100%); }
+  .group.go { align-self: flex-end; padding-bottom: 2px; }
+  .group.compare { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); min-width: 0; }
   /* wide enough for a year range's "mean of 2003–2012" with the select's arrow */
   .group.compare .with { width: min(13rem, 100%); }
-  .row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-  .one { font: var(--fw-semibold) var(--text-sm) / 1 var(--font-mono); color: var(--text-strong); }
+  .one { display: flex; gap: var(--space-2); align-items: baseline; margin: 0; font: var(--fw-semibold) var(--text-sm) / 1 var(--font-mono); color: var(--text-strong); }
   .notice { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); background: var(--bg-tint); border-radius: var(--radius-sm); font: var(--type-small); color: var(--text-strong); }
   .notice :global(svg) { flex: none; color: var(--label-color); }
   .hint, .warn { font: var(--type-small); color: var(--text-body); }
   .lnk { padding: 0; border: 0; background: none; color: var(--link); font: inherit; text-decoration: underline; cursor: pointer; }
-  .summary { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: var(--type-small); color: var(--text-body); }
-  .summary :global(svg) { color: var(--label-color); flex: none; }
+  .summary { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; font: var(--fw-semibold) var(--text-sm) / 1.4 var(--font-sans); color: var(--text-strong); }
+  .summary :global(svg) { color: var(--label-color); flex: none; margin-top: 1px; }
 
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: var(--space-4); align-items: start; min-width: 0; }
   .mapcol { display: grid; gap: var(--space-2); min-width: 0; }
   .frame { position: relative; height: 62dvh; min-height: 24rem; min-width: 0; }
   .msg { display: grid; place-items: center; height: 100%; margin: 0; background: var(--bg-tint); border-radius: var(--radius-md); color: var(--text-body); }
+  /* the Period strip under the map (the time bar's place) */
+  .timebar { display: grid; gap: var(--space-1); max-width: 48rem; }
   /* the cell readout beside the pointer: small, on the overlay surface, never in the pointer's way */
   .readout {
     position: absolute; z-index: 4; display: grid; gap: 1px; max-width: min(18rem, 70%); padding: var(--space-1) var(--space-2); pointer-events: none;
@@ -664,8 +727,9 @@
      under it, and the side column (legend, selected place) floats over the map on a raised surface, readable in both themes */
   .layout.full { position: relative; height: 100dvh; box-sizing: border-box; gap: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; background: var(--bg-page); }
   .layout.expanded { position: fixed; inset: 0; z-index: calc(var(--z-overlay) + 2); height: auto; }
-  .full .mapcol { grid-template-rows: minmax(0, 1fr) auto; gap: 0; height: 100%; min-height: 0; }
+  .full .mapcol { grid-template-rows: minmax(0, 1fr) auto auto; gap: 0; height: 100%; min-height: 0; }
   .full .frame { height: 100%; min-height: 0; }
+  .full .timebar { max-width: none; padding: var(--space-1) var(--space-3); background: var(--bg-surface); }
   .full .credits { padding: var(--space-1) var(--space-3); max-height: 4.5rem; overflow: auto; font-size: 0.75rem; background: var(--bg-surface); }
   .full .side {
     position: absolute; z-index: 3; top: 3.25rem; left: var(--space-2); width: min(19rem, calc(100% - 2 * var(--space-2))); max-height: calc(100% - 6rem); overflow: auto;
@@ -677,8 +741,20 @@
     .layout.full { grid-template-rows: minmax(0, 1fr) auto; }
     .full .side { position: static; width: auto; max-height: 36dvh; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
     /* the last tick's label ("the 2020s (latest)") is centred on the end of the track: leave it room */
-    .group.slide { padding-inline-end: var(--space-6, 2rem); }
+    .timebar { padding-inline-end: var(--space-6, 2rem); }
     .layout { grid-template-columns: minmax(0, 1fr); }
     .frame { height: 56dvh; min-height: 20rem; }
+  }
+  .ctl-toggle { display: none; }
+  @media (max-width: 600px) {
+    /* the controls fold behind one button (open: two to a row), so the map follows the sentence */
+    .ctl-toggle {
+      display: inline-flex; align-items: center; gap: var(--space-2); justify-self: start; padding: var(--space-1) var(--space-3); border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-strong); font: var(--fw-semibold) var(--text-sm) / 1.3 var(--font-sans); cursor: pointer;
+    }
+    .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .controls.shut { display: none; }
+    .group.layer, .group.pal, .group.compare .with { width: auto; }
+    .group.compare { grid-column: 1 / -1; }
   }
 </style>

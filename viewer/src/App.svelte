@@ -143,12 +143,12 @@
   // an indicator with no value for any place on display is hidden, and so is one whose series have all ended at those places
   // (coverage `ended`), unless the reader asks for them or named them by hand
   const withVals = $derived(idx ? withValues(allCols, rows, idx, namedIndicators(view.spec.indicators)) : allCols)
-  const live = $derived(idx ? withoutEnded(withVals, rows, idx, namedIndicators(view.spec.indicators)) : { cols: withVals, ended: [] })
+  const live = $derived(idx ? withoutEnded(withVals, rows, idx, namedIndicators(view.spec.indicators)) : { cols: withVals, ended: 0 })
   const cols = $derived(view.showEmpty ? allCols : live.cols)
   const nOf = (gs: typeof allCols) => gs.reduce((n, g) => n + g.indicators.length, 0)
   const displayed = $derived(rows.flatMap(g => g.places))
   // the Matrix's one count: the metrics chosen, and how many of them have no value for any place on display (matrix.ts barHead)
-  const barCounts = $derived({ places: displayed.length, chosen: nOf(allCols), empty: nOf(allCols) - nOf(withVals), ended: live.ended.length, showEmpty: view.showEmpty })
+  const barCounts = $derived({ places: displayed.length, chosen: nOf(allCols), empty: nOf(allCols) - nOf(withVals), ended: live.ended, showEmpty: view.showEmpty })
   const shownInds = $derived(cols.flatMap(g => g.indicators))
   // the summary above the grid and the counts of each header: the rollups of the places and indicators on display (every page)
   const summary = $derived(catalog ? selectionRollups(catalog.coverage, displayed, shownInds) : null)

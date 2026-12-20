@@ -88,9 +88,12 @@
     oncell?: (c: { x: number; y: number; first: CellProps | null; second: CellProps | null } | null) => void
     /** the basemap: `carto` draws CARTO's own style (the Map's `bm=carto`); null or `gebco` adds the GEBCO tiers */
     bm?: BasemapKind | null
+    /** the places of the vector parts in view, each with its size on screen (px across): once the camera has settled where
+     * the parts and the selection put it, then after each move (the grid slot slices those, gridLayer.ts `sliceOrder`) */
+    onview?: (sizes: Map<string, number>) => void
   }
   let { parts, bbox, colors, line, none, nofill, faint, focus, dark, selected, proj = null, marker, onpick, onstate, label, compact = false, fitIds = null, onhover, slot = null, slotT = null, sliced = null, oncredit,
-    slot2 = null, slot2T = null, swipe = 0.5, anom = false, oncell, bm = null }: Props = $props()
+    slot2 = null, slot2T = null, swipe = 0.5, anom = false, oncell, bm = null, onview }: Props = $props()
 
   let box: HTMLDivElement | undefined = $state()
   let phase = $state<'loading' | 'done'>('loading')
@@ -167,9 +170,36 @@
       clearInterval(poll)
       // a place selected from a link (not by a click on the map) is framed once its tiles are in; the new view loads more tiles
       if (frame(m) || fitAll(m)) return settle(m)
+      settled = true
+      reportView(m)
       setState('done')
     })
     poll = setInterval(() => { if (!slotWait && m.isStyleLoaded() && m.areTilesLoaded()) { clearInterval(poll); setState('done') } }, 400)
+  }
+
+  // ---- the places in view: never before the camera is where the parts and the selection put it (the first fit shows every
+  // place; the selected one is framed after), then after each move once its tiles are in ----
+  let settled = false
+  let movedView = false
+  function reportView(m: MlMap) {
+    if (!onview) return
+    const sizes = new Map<string, number>()
+    parts.forEach((part, i) => {
+      if (part.kind !== 'vector' || part.derived || !m.getLayer(`${sid(i)}:fill`)) return
+      const boxes = new Map<string, Box4[]>()
+      for (const f of m.queryRenderedFeatures({ layers: [`${sid(i)}:fill`] })) {
+        const fid = f.properties?.place_id
+        const id = fid == null ? null : placeOf(part, String(fid))
+        const g = id ? geometryBounds([f.geometry as { coordinates?: unknown }]) : null
+        if (id && g) boxes.set(id, [...(boxes.get(id) ?? []), [g[0][0], g[0][1], g[1][0], g[1][1]]])
+      }
+      for (const [id, bs] of boxes) {
+        const b = unionBoxes(bs)!
+        const a = m.project([b[0], b[1]]), c = m.project([b[2], b[3]])
+        sizes.set(id, Math.max(sizes.get(id) ?? 0, Math.abs(c.x - a.x), Math.abs(c.y - a.y)))
+      }
+    })
+    onview(sizes)
   }
 
   // the places a report asked to see: framed once their tiles are in, a few tries (a tile may not hold a small place yet)
@@ -304,7 +334,8 @@
         // ready: the effect below brings the tiers on (styledDem is false on the boot style)
         m.resize(); copies(m); map = m; ready = true
       })
-      m.on('moveend', () => copies(m))
+      m.on('moveend', () => { copies(m); movedView = true })
+      m.on('idle', () => { if (settled && movedView) { movedView = false; reportView(m) } })
       m.on('resize', () => copies(m))
       m.on('click', e => { readCell(e); void click(m, e) })
       m.on('mousemove', e => {
@@ -470,6 +501,7 @@
     // a style that is still loading (a theme flip the diff could not do) takes no layer: it syncs once it has loaded
     if (!styleReady(m)) return
     const key = partsKey(parts)
+    if (shown !== key || selected !== framed) settled = false
     if (shown !== key) {
       setState('loading')
       clear(m)

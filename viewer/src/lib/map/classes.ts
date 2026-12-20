@@ -118,8 +118,21 @@ const GRAIN_FALLBACK: Grain[] = ['year', 'month', 'decade', 'day', 'all']
  */
 export function mapGrain(ind: Pick<Indicator, 'status_grain'>, coverage: Pick<CoverageRow, 'time_grain' | 'last_value' | 'last_class'>[], want: Grain | null = null): Grain {
   const has = (g: Grain) => coverage.some(r => r.time_grain === g && (r.last_value != null || r.last_class != null))
-  // a chosen grain wins when some place has a value at it
-  return [...(want ? [want] : []), ind.status_grain, ...GRAIN_FALLBACK].find(has) ?? ind.status_grain
+  // a chosen grain wins when some place has a value at it; a day no place has is read by the month that holds it (a link's
+  // grain=day, the layer's own step, before the catalog has a day grain), not by the status grain's year
+  return [...(want ? [want] : []), ...(want === 'day' ? ['month' as const] : []), ind.status_grain, ...GRAIN_FALLBACK].find(has) ?? ind.status_grain
+}
+
+/**
+ * the period the places are read at: `t` at the grain (periodStart), or null (the latest) when `t` is finer than the grain
+ * and past the record's last period: a link's day after the last complete month (the layer's latest day, 17 Dec, while the
+ * monthly record ends in November) shows the latest month, not "no value" everywhere
+ */
+export function readAt(t: string | null, grain: Grain, periods: readonly string[]): string | null {
+  if (!t) return null
+  const at = periodStart(t, grain)
+  const finer = t.length > (grain === 'day' ? 10 : grain === 'month' ? 7 : 4)
+  return at && finer && periods.length && at > periods[periods.length - 1] ? null : at
 }
 
 /** a hash `t` ("2024", "2024-07") as the start of the period it names at a grain ("2024-01-01"); null if it is not a date */
@@ -294,7 +307,7 @@ export function mapModel(ind: Indicator, coverage: CoverageRow[], values: Map<st
   // a status exists at the status grain only: any other grain shows its values
   const method: MethodId = grain === ind.status_grain ? opts.method ?? defaultMethod(ind) : 'values'
   const periods = periodsOf(places, grain)
-  const at = opts.t ? periodStart(opts.t, grain) : null
+  const at = readAt(opts.t, grain, periods)
   const period = at ?? periods[periods.length - 1] ?? null
   const periodText = (p: string | null) => (p ? periodLabel(p, grain) : null)
 

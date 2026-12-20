@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  axisSteps, boxCells, budgetLobes, collectionUrl, dayWords, gridCredit, gridTitle, gridVia, layerChoices, leftOutLine, producersOf, slicePlaces, slicePlacesKey,
-  sliceAt, slicedIds, slotLegendLine, stepDate, unitLabel,
+  axisSteps, boxCells, budgetLobes, collectionUrl, dayWords, gridCredit, gridTitle, gridVia, layerChoices, leftOutLine, MIN_VIEW_PX, placesBigEnough, producersOf, sliceAt, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, unitLabel, waitingPlacesLine, waitingWords,
 } from './gridLayer.ts'
 import type { MapPart } from './parts.ts'
 import { gridOutline } from '@oceanmetrics/map'
@@ -148,11 +147,63 @@ describe('the day a slice drew', () => {
   it('a period that is its own day is said once', () => {
     expect(sliceAt('2026-11-01', '2026-11-01', t => t)).toBe('2026-11-01')
   })
+  it('a link\'s day, said in words by the Map, is said once (grain=day&t=2026-12-17)', () => {
+    expect(sliceAt('2026-12-17', '2026-12-17', dayWords)).toBe('17 Dec 2026')
+  })
   it('a period before its slice, or moved into the record (clampLine says that), keeps the period alone', () => {
     expect(sliceAt('2026-11-01', null, period)).toBe('2026-11')
   })
   it('the legend line takes the day', () => {
     const l = { title: 'Sea surface temperature', via: 'grid slice', t: null, ramp: { min: 20, max: 30, colors: [] }, units: '°C' }
     expect(slotLegendLine(l as never, period, '2026-12-17')).toBe('Layer: Sea surface temperature at 17 Dec 2026, its last step · grid slice · 20.0 to 30.0 °C')
+  })
+})
+
+// ---- the places sliced first, and what the slot waits on (audit 2026-12-19) ----
+
+describe('which places are sliced first', () => {
+  const ALL = { places: [{ coll: 'c', id: 'A' }, { coll: 'c', id: 'B' }, { coll: 'c', id: 'C' }], without: [] }
+  it('the selected place alone first, then the others in view; one neither selected nor in view waits', () => {
+    expect(sliceOrder(ALL, 'B', new Set(['A', 'B']))).toEqual([[{ coll: 'c', id: 'B' }], [{ coll: 'c', id: 'A' }]])
+  })
+  it('no place selected: the places in view; nothing in view yet: no batch', () => {
+    expect(sliceOrder(ALL, null, new Set(['C']))).toEqual([[{ coll: 'c', id: 'C' }]])
+    expect(sliceOrder(ALL, null, new Set())).toEqual([])
+  })
+  it('a selected place the slice does not cover (a reference group\'s) is no batch', () => {
+    expect(sliceOrder(ALL, 'MRGID:8456', new Set(['A']))).toEqual([[{ coll: 'c', id: 'A' }]])
+  })
+  it('a place under MIN_VIEW_PX across waits until it is zoomed to', () => {
+    expect(MIN_VIEW_PX).toBe(8)
+    expect(placesBigEnough(new Map([['A', 40], ['B', 7.9], ['C', 8]]))).toEqual(['A', 'C'])
+  })
+  it('the legend says how many wait', () => {
+    expect(waitingPlacesLine(4)).toBe('4 more places are sliced when they come into view')
+    expect(waitingPlacesLine(1)).toBe('1 more place is sliced when it comes into view')
+    expect(waitingPlacesLine(0)).toBe('')
+  })
+})
+
+describe('what the slot waits on, in words', () => {
+  const H = 'pae-paha.pacioos.hawaii.edu'
+  it('names each stage: the place, the outlines, the server and the day, a retry, the engine', () => {
+    expect(waitingWords({ what: 'places' }, H)).toBe('waiting for a place to come into view')
+    expect(waitingWords({ what: 'outlines', n: 1 }, H)).toBe('reading the outlines of 1 place from the gazetteer')
+    expect(waitingWords({ what: 'axes' }, H)).toBe('asking pae-paha.pacioos.hawaii.edu for the grid around the places')
+    expect(waitingWords({ what: 'slice', day: '2026-12-17T12:00:00Z' }, H)).toBe('asking pae-paha.pacioos.hawaii.edu for 17 Dec 2026')
+    expect(waitingWords({ what: 'slice', day: null }, H)).toBe('asking pae-paha.pacioos.hawaii.edu for its latest step')
+    expect(waitingWords({ what: 'retry', attempt: 2, tries: 6, reason: 'HTTP 503 Service Unavailable' }, H))
+      .toBe('pae-paha.pacioos.hawaii.edu did not answer (HTTP 503 Service Unavailable); asking again, try 3 of 6')
+    expect(waitingWords({ what: 'compute', engine: true }, H)).toBe('starting the engine in the browser (DuckDB-WASM, once a page)')
+    expect(waitingWords({ what: 'compute', engine: false }, H)).toBe('cutting the slice to the places in the browser')
+  })
+  it('says how long it has waited from 3 s on', () => {
+    expect(waitingWords({ what: 'axes' }, H, 2)).toBe('asking pae-paha.pacioos.hawaii.edu for the grid around the places')
+    expect(waitingWords({ what: 'axes' }, H, 12)).toBe('asking pae-paha.pacioos.hawaii.edu for the grid around the places · 12 s')
+  })
+  it('the legend line says it while the slice is loading', () => {
+    const l = { title: 'SST', via: 'grid slice', t: null, problem: null }
+    expect(slotLegendLine(l, t => t, null, 'asking h for 17 Dec 2026')).toBe('Layer: SST at the latest time · grid slice · loading the slice: asking h for 17 Dec 2026…')
+    expect(slotLegendLine(l, t => t)).toBe('Layer: SST at the latest time · grid slice · loading the slice…')
   })
 })

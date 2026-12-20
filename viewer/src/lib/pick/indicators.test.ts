@@ -154,11 +154,11 @@ describe('an ended metric in the picker', () => {
   const ended = (place_id: string, indicator: string, through: string, e: boolean): CoverageRow => ({ ...row(place_id, indicator), through, through_grain: 'month', ended: e })
   const ix = indexCoverage([ended('A', 'sst', '2023-12-01', true), ended('B', 'sst', '2023-11-01', true), ended('A', 'chl', '2023-01-01', true), ended('B', 'chl', '2026-11-01', false)])
   it('is one whose series have all ended at the places chosen that have a value, with how far the latest goes', () => {
-    expect([...endedAt(ix, ix.places, [SST, CHL])]).toEqual([['sst', '2023-12']])
-    expect([...endedAt(ix, ix.places.filter(p => p.id === 'A'), [SST, CHL])]).toEqual([['sst', '2023-12'], ['chl', '2023-01']])
+    expect([...endedAt(ix, ix.places, [SST, CHL])]).toEqual([['sst', 'data through 2023-12, ended']])
+    expect([...endedAt(ix, ix.places.filter(p => p.id === 'A'), [SST, CHL])]).toEqual([['sst', 'data through 2023-12, ended'], ['chl', 'data through 2023-01, ended']])
   })
   it('is tagged after its count', () => {
     const t = buildIndicatorPickTree({ indicators: [SST, CHL], vocab: 'onms', terms, chosen: new Set(), withValues: placesWithValue(ix, ix.places, [SST, CHL]), nPlaces: 2, ended: endedAt(ix, ix.places, [SST, CHL]) })
-    expect(t.flatMap(c => c.children.map(s => s.children[0].hint))).toEqual(['2 of 2 places · ended 2023-12', '2 of 2 places'])
+    expect(t.flatMap(c => c.children.map(s => s.children[0].hint))).toEqual(['2 of 2 places · data through 2023-12, ended', '2 of 2 places'])
   })
 })

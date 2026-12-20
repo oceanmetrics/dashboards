@@ -1,8 +1,11 @@
 // the `grid` kind of the layer slot: `@oceanmetrics/map`'s `gridSlot` (one square per cell of the dataset's own lattice,
 // a ramp fill, holes where the step has no data) over a slice the engine computes in the browser. the factory reads the
 // gazetteer's `erddap/<id>/collection.json` (small, here); the engine, DuckDB-WASM and the place polygons arrive with the
-// first slice (gridSource.ts, a lazy chunk). the places are the ones the map draws, given by the Map view when it
-// registers the kind; the rules (which places, the budget, the legend line, the credit) are gridLayer.ts. the compare mode
+// first slice (gridSource.ts, a lazy chunk). the places come in batches (audit 2026-12-19: the Map sliced every sanctuary on
+// load): the Map view gives the selected place first, then the places that come into view (`addPlaces`, gridLayer.ts
+// `sliceOrder`); each batch has its own source and slices, a step is the rows of every batch, and a new batch draws again
+// at the same step with the others from memory. the slot says what it waits on (`waiting`, gridLayer.ts `waitingWords`).
+// the rules (which places, the budget, the legend line, the credit) are gridLayer.ts. the compare mode
 // (compare.ts) asks the slot for a `companion`: a second grid slot of the same layer at `t2` (ids `slot:grid@t2`), or the
 // anomaly `t2 - t` per cell, over the same source, the same engine and the same slices (sliceCache.ts); the slot at `t` and
 // the slice at `t2` share one colour scale, the union of their ranges.
@@ -11,9 +14,10 @@ import type { GridSlot, SliceCell } from '@oceanmetrics/map'
 import { anomalyDomain, isYearRange, parseYearRange, rangeMonth, unionRange, yearRangePeriods } from './compare.ts'
 import type { MeanInfo } from './compare.ts'
 import { sharedSlices } from './sliceCache.ts'
-import type { LayerSlot, SlotFactory } from './layerSlot.ts'
+import type { SharedSlices } from './sliceCache.ts'
+import type { SlotFactory } from './layerSlot.ts'
 import { clampStep, collectionUrl, gridCredit, gridTitle, gridVia, hostOf, problemText, producersOf, retryOnce, SLICE_OPACITY, unitLabel } from './gridLayer.ts'
-import type { PlaceCells, SlicePlaces } from './gridLayer.ts'
+import type { PlaceCells, SlicePlace, SlicePlaces, Stage } from './gridLayer.ts'
 import type { GridSource } from './gridSource.ts'
 import { periodOf } from './gridStep.ts'
 
@@ -64,6 +68,12 @@ export interface GridLayerSlot extends GridSlot {
   /** a second slot of this layer for the compare mode: the slice at its own `t` (`t2`) under the same scale as this one, or
    * with `anom` the difference `t2 - t` per cell (this slot's `t`, read at each slice) on a diverging ramp */
   companion(o: { anom: boolean; onchange?: () => void }): GridLayerSlot
+  /** slice these batches of places too, in order (the ones the slot holds are skipped); every slot of the layer draws again */
+  addPlaces(batches: readonly (readonly SlicePlace[])[]): void
+  /** the ids of the places the slot slices (asked for, in or on their way) */
+  added(): string[]
+  /** what the slot waits on while its slice is not drawn (null once it is, or failed), since when (performance.now()), and the server asked */
+  waiting(): { stage: Stage; since: number; host: string } | null
 }
 
 /** the pause before the slice's axes and polygons are asked for a second time */
@@ -101,45 +111,111 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
     const sel = places()
     // a record held by the month: a date the Map asks for stands for its month (gridStep.ts `periodOf`)
     const monthly = coll['cube:dimensions']?.time?.step === 'P1M'
-    let prepared: Promise<GridSource> | null = null
-    const prepare = () => {
-      prepared ??= import('./gridSource.ts').then(m => m.prepareGridSource(coll, name, sel.places))
-      prepared.catch(() => { prepared = null })
-      return prepared
+
+    // ---- what the slot waits on: one stage for the layer, said by every slot of it still slicing ----
+    let stage: Stage | null = null
+    let since = 0
+    const notes = new Set<() => void>()
+    const setStage = (s: Stage | null) => { stage = s; since = performance.now(); for (const n of notes) n() }
+
+    // ---- the places, batch by batch: the selected one first, then those that come into view ----
+    interface Batch { places: SlicePlace[]; src: Promise<GridSource> | null; got: GridSource | null; slices: SharedSlices }
+    const batches: Batch[] = []
+    const held = new Set<string>()
+    let firstIn: (() => void) | null = null
+    const firstBatch = new Promise<void>(r => { firstIn = r })
+    // the batch's polygons, axes and mask, after the batches before it (their cells count against the budget). the axes and
+    // polygons are read once a batch; a server that drops one of those requests (the mirror answered 404 to a lobe's longitude
+    // axis on 2026-10-23, then the same request again) is asked once more after a pause before the slot says so (a server that
+    // does not hold the dataset is not asked a second round: gridLayer.ts retryOnce); a failure is not kept, so Retry asks again
+    const ready = (b: Batch): Promise<GridSource> => {
+      if (!b.src) {
+        const i = batches.indexOf(b)
+        const p = (async () => {
+          await Promise.all(batches.slice(0, i).map(x => x.src?.catch(() => null)))
+          const used = batches.slice(0, i).reduce((n, x) => n + (x.got?.cells ?? 0), 0)
+          const m = await import('./gridSource.ts')
+          return retryOnce(() => m.prepareGridSource(coll, name, b.places, { used, onstage: setStage }), RETRY_MS)
+        })()
+        b.src = p
+        p.then(g => { b.got = g }, () => { if (b.src === p) b.src = null })
+      }
+      return b.src
     }
-    // the axes and polygons are read once a slot; a server that drops one of those requests (the mirror answered 404 to a
-    // lobe's longitude axis on 2026-10-23, then the same request again) is asked once more after a pause before the slot says so
-    // (a server that does not hold the dataset is not asked a second round: gridLayer.ts retryOnce)
-    const source = () => retryOnce(prepare, RETRY_MS)
-    let left: string[] = []
-    let perPlace: PlaceCells[] | null = null
+    function addBatch(ps: readonly SlicePlace[]): boolean {
+      const fresh = ps.filter(p => !held.has(`${p.coll}/${p.id}`))
+      if (!fresh.length) return false
+      for (const p of fresh) held.add(`${p.coll}/${p.id}`)
+      const b: Batch = {
+        places: fresh, src: null, got: null,
+        // one slice per step for the slots of the layer: the anomaly reads the slice at t the first slot drew
+        slices: sharedSlices({
+          async slice(at, signal) {
+            const g = await ready(b)
+            setStage({ what: 'slice', day: at ?? g.extent?.end ?? null })
+            return g.source.slice(at, signal)
+          },
+        }),
+      }
+      batches.push(b)
+      firstIn?.()
+      firstIn = null
+      return true
+    }
+    addBatch(sel.places)
+    // the first batch's source: the dataset's extent, its time axis and the engine's SQL (the same for every batch)
+    const source = async (signal?: AbortSignal): Promise<GridSource> => {
+      if (!batches.length) {
+        setStage({ what: 'places' })
+        await new Promise<void>((res, rej) => {
+          firstBatch.then(res)
+          signal?.addEventListener('abort', () => rej(signal.reason ?? new DOMException('aborted', 'AbortError')), { once: true })
+        })
+      }
+      return ready(batches[0])
+    }
+    const got = () => batches.flatMap(b => (b.got ? [b.got] : []))
+
     // a period outside the dataset's record asks for its last (or first) step: the day drawn, by the period asked
     const moved = new Map<string, { day: string; clamped: 'end' | 'start' }>()
     // the day each slice drew, by the period asked ('' is the latest: the extent's last step)
     const days = new Map<string, string>()
-    // one slice per period for both slots: the anomaly reads the slice at t the first slot drew
-    const slices = sharedSlices({
-      async slice(t, signal) {
-        const g = await source()
-        left = g.left
-        perPlace = g.perPlace
-        const c = clampStep(t, g.extent)
-        if (t && c.clamped && c.day) moved.set(t, { day: c.day, clamped: c.clamped })
-        // the step of the record that the period draws, asked at the instant the server holds it (gridStep.ts): ERDDAP answers
-        // a date with the nearest step, so the first of March on a record held at mid-month drew February. a time axis
-        // that does not answer leaves the date as it is
-        const step = c.day ? await g.stepFor(periodOf(c.day, monthly)).catch(() => null) : null
-        const day = (step?.day ?? c.day ?? g.extent?.end ?? '').slice(0, 10)
-        if (day) days.set(t ?? '', day)
-        return g.source.slice(step?.at ?? c.day, signal)
+    // the step of the record a period draws, once a period
+    const steps = new Map<string, Promise<string | null>>()
+    const stepAt = (t: string | null, signal?: AbortSignal): Promise<string | null> => {
+      const k = t ?? ''
+      let p = steps.get(k)
+      if (!p) {
+        p = (async () => {
+          const g = await source(signal)
+          const c = clampStep(t, g.extent)
+          if (t && c.clamped && c.day) moved.set(t, { day: c.day, clamped: c.clamped })
+          // the step of the record that the period draws, asked at the instant the server holds it (gridStep.ts): ERDDAP answers
+          // a date with the nearest step, so the first of March on a record held at mid-month drew February. a time axis
+          // that does not answer leaves the date as it is
+          const step = c.day ? await g.stepFor(periodOf(c.day, monthly)).catch(() => null) : null
+          const day = (step?.day ?? c.day ?? g.extent?.end ?? '').slice(0, 10)
+          if (day) days.set(k, day)
+          return step?.at ?? c.day
+        })()
+        steps.set(k, p)
+        p.catch(() => { if (steps.get(k) === p) steps.delete(k) })
+      }
+      return p
+    }
+    // a step is the rows of every batch held when it is asked (a batch added later draws again: addPlaces)
+    const slices = {
+      async slice(t: string | null, signal?: AbortSignal): Promise<SliceCell[]> {
+        const at = await stepAt(t, signal)
+        return (await Promise.all([...batches].map(b => b.slices.slice(at, signal)))).flat()
       },
-    })
+    }
     // a failure in the host's words; an abort passes as it is
     const plain = <T>(p: Promise<T>, signal?: AbortSignal) => p.catch((e: unknown) => { throw signal?.aborted ? e : new Error(problemText(e, host)) })
     // the mean of a year range at a month, the last two kept (the anomaly asks for the one the swipe drew)
     const means = new Map<string, Promise<{ rows: SliceCell[]; info: MeanInfo }>>()
     async function meanOf(range: { y0: number; y1: number }, month: string, signal?: AbortSignal): Promise<{ rows: SliceCell[]; info: MeanInfo }> {
-      const g = await source()
+      const g = await source(signal)
       const plan = yearRangePeriods(range, month, g.extent)
       const key = `${range.y0}-${range.y1}@${month}`
       let p = means.get(key)
@@ -166,40 +242,55 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
     // the slice at SLICE_OPACITY, so the GEBCO relief and isobaths read through it (gridLayer.ts)
     const base = { title, credit: gridCredit(title, producersOf(coll), host), units: unitLabel(unit), via: gridVia(host), opacity: SLICE_OPACITY, ramp: defaultRampFor(name, { units: unit }) }
 
+    // the slots of the layer on the map (the first and its companion): a new batch draws each again, once its slice is in
+    const live = new Set<{ slot: GridSlot; busy: () => boolean; stale: boolean }>()
+    function refresh() {
+      for (const x of live) {
+        if (x.busy()) x.stale = true
+        else x.slot.retry()
+      }
+    }
+
     function make(o: { instance?: string; anomOf?: () => string | null; firstT?: () => string | null; onchange?: () => void }): GridLayerSlot {
       let t0 = 0
       let first: number | null = null
       let mean: MeanInfo | null = null
+      let busy = 0
       let slot: GridSlot
       // the rows of a period, or of a year range's mean at the month of the first slot's t
       const rowsAt = async (t: string | null, signal?: AbortSignal): Promise<SliceCell[]> => {
         const range = parseYearRange(t)
         if (!range) return slices.slice(t, signal)
-        const g = await source()
+        const g = await source(signal)
         const r = await meanOf(range, rangeMonth(o.firstT?.() ?? null, g.extent?.end ?? null), signal)
         mean = r.info
         return r.rows
       }
       const label = o.instance ? `${spec.id}:${name}@${o.instance}` : `${spec.id}:${name}`
       const anomOf = o.anomOf
+      const me = { slot: null as unknown as GridSlot, busy: () => busy > 0, stale: false }
       slot = gridSlot({ ...spec, variable: name }, {
         async slice(t, signal) {
-          const s0 = performance.now()
-          let rows
-          if (!isYearRange(t)) mean = null
-          if (anomOf) {
-            const t1 = anomOf()
-            const [then, now] = await plain(Promise.all([slices.slice(t1, signal), rowsAt(t, signal)]), signal)
-            if (signal?.aborted) return now
-            rows = await (await source()).anomaly(then, now)
-          } else rows = await plain(rowsAt(t, signal), signal)
-          if (signal?.aborted) return rows
-          const ms = Math.round(performance.now() - s0)
-          const isFirst = first === null
-          if (isFirst) first = Math.round(performance.now() - t0)
-          const g = await source()
-          console.info(`[om] grid slice ${label} at ${t ?? 'latest'}${anomOf ? ` minus ${anomOf() ?? 'latest'}` : ''}: ${rows.length} cells, ${g.lobes} lobes, ${isFirst ? `first slice in ${first} ms from mount` : `step in ${ms} ms`}`)
-          return rows
+          busy++
+          try {
+            const s0 = performance.now()
+            let rows
+            if (!isYearRange(t)) mean = null
+            if (anomOf) {
+              const t1 = anomOf()
+              const [then, now] = await plain(Promise.all([slices.slice(t1, signal), rowsAt(t, signal)]), signal)
+              if (signal?.aborted) return now
+              rows = await (await source()).anomaly(then, now)
+            } else rows = await plain(rowsAt(t, signal), signal)
+            if (signal?.aborted) return rows
+            const ms = Math.round(performance.now() - s0)
+            const isFirst = first === null
+            if (isFirst) first = Math.round(performance.now() - t0)
+            console.info(`[om] grid slice ${label} at ${t ?? 'latest'}${anomOf ? ` minus ${anomOf() ?? 'latest'}` : ''}: ${rows.length} cells, ${got().reduce((n, g) => n + g.lobes, 0)} lobes in ${batches.length} batch${batches.length === 1 ? '' : 'es'}, ${isFirst ? `first slice in ${first} ms from mount` : `step in ${ms} ms`}`)
+            return rows
+          } finally {
+            if (--busy === 0 && ![...live].some(x => x.busy())) stage = null
+          }
         },
       }, {
         ...base,
@@ -210,8 +301,11 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
           o.onchange?.()
           // the other slot of the scale paints again under the union (a no-op when it did not move)
           if (!anomOf) for (const s of scale) if (s !== slot) s.repaint()
+          // a batch that came while this slot was slicing: draw again, now that its slice is in (the others from memory)
+          if (me.stale && !busy) { me.stale = false; queueMicrotask(() => slot.retry()) }
         },
       })
+      me.slot = slot
       const mount = slot.mount
       const unmount = slot.unmount
       // no outline override: since map 0.2.2 the squares of a grid at 0.05° or finer have none (the 12 % black mesh it drew
@@ -221,22 +315,35 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
         mount(m, beforeId, t) {
           t0 = performance.now()
           if (!anomOf) scale.add(slot)
+          live.add(me)
+          if (o.onchange) notes.add(o.onchange)
           mount(m, beforeId, t)
         },
         unmount(m) {
           unmount(m)
+          live.delete(me)
+          if (o.onchange) notes.delete(o.onchange)
           scale.delete(slot)
           for (const s of scale) s.repaint()
         },
-        leftOut: () => left,
+        leftOut: () => got().flatMap(g => g.left),
         without: () => sel.without,
         firstMs: () => first,
-        perPlace: () => perPlace,
+        perPlace: () => (got().length ? got().flatMap(g => g.perPlace) : null),
         meanInfo: () => mean,
         defaultRamp: base.ramp,
         stepOf: t => (t ? moved.get(t) ?? null : null),
         dayOf: t => days.get(t ?? '') ?? null,
         companion: c => make({ instance: COMPARE_INSTANCE, anomOf: c.anom ? () => out.legend()?.t ?? null : undefined, firstT: () => out.legend()?.t ?? null, onchange: c.onchange }),
+        addPlaces(bs) {
+          const had = batches.length
+          let more = false
+          for (const b of bs) more = addBatch(b) || more
+          // the first batch is waited for by the slice in flight; a later one draws every slot again
+          if (more && had) refresh()
+        },
+        added: () => batches.flatMap(b => b.places.map(p => p.id)),
+        waiting: () => (busy ? { stage: stage ?? { what: 'slice', day: null }, since, host } : null),
       }
       return out
     }

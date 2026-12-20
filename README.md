@@ -224,10 +224,10 @@ nothing for the place), or a dash (**not offered** for this kind of place).
 **Data through, and ended series** (2026-12-20). Every coverage row carries how far its series goes, `through` and `through_grain`: the latest
 period with a value at any grain of that place and metric, the finer grain on a tie (`seriesThrough` in `src/coverage/build.ts`), so a daily SST
 whose card shows the year 2025 says "data through 2026-12-18". A cell says it as its tooltip and in its accessible name, a card (Place view, Report,
-Embed) after its unit, the drawer after the span of record. A series **has ended** (`ended`, `hasEnded`) when its `through` is more than
+Embed) after its unit. A series **has ended** (`ended`, `hasEnded`) when its `through` is more than
 `ENDED_AFTER[through_grain]` periods before the period that holds the build date (`--as-of`, default today, UTC): **365 days, 12 months, 3 years or 1
 decade**. A monthly series last valued in 2025-09 has ended as of 2026-12-20 (15 months); a yearly one last valued in 2024 has not (2 years), in 2022 it
-has (4). A cell of an ended series says "· ended" under its period; the metric picker tags a metric "ended <period>" when its series have ended at
+has (4). A cell of an ended series says "· ended" under its period; the metric picker tags a metric "data through <period>, ended" (`endedAt`) when its series have ended at
 every chosen place with a value. **The default display leaves ended metrics out** (`withoutEnded` in `viewer/src/lib/matrix.ts`, after
 `withValues`): a metric whose series have ended at every place on display that has a value is hidden, and the bar's one sentence counts it
 ("9 of 20 metrics have values for these 18 places and 2 more ended", `barHead`). Its switch, "Show the 11 without values or ended"
@@ -417,7 +417,21 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   "layers · then vs now" at 1280 (left out under 600 px). Help ▾ → **Try these** lists five views in the shoot script's grammar
   (`viewer/src/lib/tryThese.ts` `TRY_THESE`, tested: the layer, Then vs Now, the difference, a ten-year mean as Then, one place); the same five
   are on oceanmetrics.io `/docs/` "Maps" (oceanmetrics.github.io `data/examples.json`): change both together. Shots `map_start_*`,
-  `help_try_these_*`.
+  `help_try_these_*`. Since the audit's round 1 (2026-12-21, IND-01) the one click is **Coral Reef Watch SST at its latest day**
+  (`DEFAULT_LAYER` `grid:dhw_5km:CRW_SST`, PacIOOS; the button "Add SST, latest day" beside the select): MUR monthly comes from the
+  oceanmetrics mirror, which drops the dataset at times, and stays a choice ("Sea surface temperature, monthly (MUR, 1 km)"); when it
+  answers "unknown dataset" the legend offers Coral Reef Watch instead (`fallbackLayer`). The tinted box is gone (row 2 below).
+- **One sentence, one bar, the map first** (audit round 1, IND-09). The Map opens with one sentence of what is drawn (`sentence.ts`
+  `mapSentence`: the metric, how the places are coloured, which places and how many are mapped, the period; then the layer under them and
+  its day, or the two periods of the compare mode), then one bar of controls (the metric, By month/year/decade, Colour by, Method,
+  Class, the layer select, Palette, Compare) as selects, then the map. The Period scrubber sits under the map (the "time strip", where
+  `<om-timebar>` goes once it is released). Under 600 px the controls fold behind one button ("Map controls: …"), so the map follows
+  the sentence. On the frame, beside Flat / Globe and Full screen, **Copy picture** puts the map with the sentence over it and its legend
+  (the classes with their counts, the layer's ramp) and the credit line under it, as one PNG, on the clipboard, or saves the file where
+  the browser cannot copy one (`picture.ts`, a lazy chunk; the clipboard is asked inside the press, with the picture to come, for
+  Safari). Under the buttons the map says what it waits on, as the places page does (`gridLayer.ts` `waitingWords`: the outlines from the
+  gazetteer, the grid around the places from `<host>`, the day from `<host>`, a retry and its try, the engine starting, the cut in the
+  browser; the seconds after 3 s, shown but not read out), and the record of the metric while it loads. Shots `map_r1_*`.
 - **The layer under the map** (`layer=<kind>:<id>[:<variable>]`, e.g. `layer=grid:dhw_5km:CRW_SST`; the "Layer under the map" select beside the
   Period scrubber; Day 6's `layer=erddap:...` links open the same layer and are written back as `grid:`): a **grid slice** of an ERDDAP dataset
   drawn under the places at the step of `t` (the period's first day, `2024-07` -> `2024-07-01`; the dataset's latest step when `t` is
@@ -433,7 +447,13 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   ±180 (`placeLobes`), and each lobe asks ERDDAP for its own box at the step and is masked by its own place (`lobeMasks`); never one box over
   the union of the places (the sanctuaries' union at 0.05° is about 4.5 million cells a step, their lobes together about 0.2 million).
   A place with a lobe over 250,000 cells a request, or one past 600,000 cells in all, is left out whole and named in the legend
-  (Papahānaumokuākea at MUR's 0.01°). Over the slot the sliced places lose their fill (the slice is masked to them) and keep their class on
+  (Papahānaumokuākea at MUR's 0.01°). **The places are sliced as they are seen** (IND-14, 2026-12-21): the slot starts with none, then
+  takes the selected place alone, then the places in view at least `MIN_VIEW_PX` (8 px) across, as MapCanvas reports them after the map
+  settles and after each move (`sliceOrder`, `GridLayerSlot.addPlaces`); each batch is prepared once (its outlines, axes and lobes, with
+  the cells the batches before it used counted against the 600,000), and a slice is the batches' slices at the step put together, so a
+  new batch never asks again for the first. The legend says how many places wait ("14 more places are sliced when they come into
+  view"), and their fills stay until their batch is in. The Florida Keys with Coral Reef Watch draws in 3 to 6 s from mount
+  (536 cells, one lobe), where every sanctuary took 14 to 17 s. Over the slot the sliced places lose their fill (the slice is masked to them) and keep their class on
   the outline, in the legend and in the table. The legend shows the ramp and a line with the layer's title, its step, how it is drawn
   ("grid slice in the browser (DuckDB-WASM) from ERDDAP at <host>"), its range, and "loading the slice…" until it is in; the credit line
   names the layer, its producers and its server. The select lists the ERDDAP datasets of the manifest's metrics, one entry per variable,
@@ -441,7 +461,8 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
 - **The engine chunk.** `gridSource.ts` is loaded with `import()` the first time a grid slot asks for a slice: `@oceanmetrics/engine`,
   Apache Arrow, the mask (turf), hyparquet's codecs for the gazetteer's ZSTD GeoParquet, and DuckDB-WASM 1.32.0 (pinned exactly, as obis-hex
   and atlas: 1.33 dev builds broke OPFS), whose mvp and eh wasm and worker files are self-hosted through `?url` imports and booted once a page
-  in its own Web Worker by `connectBrowser`. None of it is in the entry or the map chunk (README "Size budget"). A first slice of the
+  in its own Web Worker by `connectBrowser`. None of it is in the entry or the map chunk (README "Size budget"); nor is the grid kind
+  itself since 2026-12-21 (`gridKind.ts`, loaded with the first grid layer, its own line in the size budget). A first slice of the
   sanctuaries took 6 to 15 s from mount on 2026-10-23 (MUR monthly at 0.01°, `grid:jplMURSST41mday:sst`, 101,626 cells in 14 lobes, from
   erddap.oceanmetrics.io; 13 to 45 s for MUR daily); a new `t` only refetches the slabs (`update(t)`, 17 to 21 s a step from MUR daily).
   The axes and polygons of a slot are asked once more after 1.5 s when the first try fails (`RETRY_MS`; the mirror
@@ -730,6 +751,12 @@ Raised on 2026-12-20: **all JS except the map chunk, 214 to 218 kB**, for the au
 popover (`MatrixBar.svelte`, which took in the old Toolbar), the plain help for units, time steps and the status window, the gazetteer
 lookup of a place no metric covers, and the tour for meetings (`tour.ts`, `TourBar.svelte`). Together they read 215.8 kB on a laptop (+4.0;
 the entry 105.5 of 110, the CSS 14.9 of 15); 218 keeps CI's 1.6 kB of room. Nothing in the map chunk changed.
+
+With the Map's round 1 (2026-12-21: the sentence and one bar, the places sliced as they are seen, the waiting words, Copy picture)
+two lazy chunks have lines of their own, as the `cmems` kind has: **picture JS** ≤ 3 kB (`picture.ts`, 1.7 kB, loaded on the first press
+of Copy picture) and **grid kind JS** ≤ 6 kB (`gridKind.ts`, 3.7 kB, loaded with the first grid layer; before, it was in the map chunk).
+Moving the grid kind out paid for the rest: the map chunk reads 326.4 kB on a laptop (main 326.7; CI read 328.2 for main), the other JS
+215.9 of 218 (main 215.8). Nothing was raised.
 
 With the order (2026-10-20: the ordering rules, the Matrix's drag and drop and keys, the hash keys) the entry is 96.7 kB of 110 (+4.1), the CSS 14.5 kB of 15 (+1.5: the move buttons, the drop bars and the touch rules of the Matrix, the Order control reuses `om-*` classes), the other JS 195.9 kB of 200 (the Order panel, the picker orders and the table order; the map chunk 290.7 kB);
 the Order panel (`OrderPanel.svelte`) is a lazy chunk. Nothing was raised.

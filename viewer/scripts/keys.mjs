@@ -509,7 +509,7 @@ check(await page.evaluate(() => [...document.querySelectorAll('nav.views a')].ev
 await page.goto('about:blank')
 // the step waits on the app (the map's own state), never on the network going quiet: the layer is sliced from a remote ERDDAP,
 // and while that server was out the page never went idle and this script timed out here (audit 2026-12-19, IND-17)
-await page.goto(`${URL_BASE}${Q}#view=map&ind=erddap:dhw_5km:CRW_SST:mean&grain=month&t=2024-07&layer=grid:jplMURSST41mday:sst`, { waitUntil: 'domcontentloaded' })
+await page.goto(`${URL_BASE}${Q}#view=map&ind=erddap:dhw_5km:CRW_SST:mean&grain=month&t=2024-07&layer=grid:dhw_5km:CRW_SST`, { waitUntil: 'domcontentloaded' })
 await page.waitForSelector('.map[data-state]', { timeout: 60000 })
 await page.evaluate(() => document.activeElement?.blur())
 await page.keyboard.press('l')

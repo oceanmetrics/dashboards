@@ -16,14 +16,20 @@ const asked: (string | null)[] = []
 const STEPS: Record<string, { day: string; at: string; inPeriod: boolean }> = {}
 const periods: string[] = []
 const axis = { down: false }
+// the batches prepared (their places and the cells the earlier ones held), and a gate that holds every slice while set
+const prepared: { ids: string[]; used: number }[] = []
+const gate: { p: Promise<void> | null } = { p: null }
 vi.mock('./gridSource.ts', () => ({
-  prepareGridSource: async () => fail.next-- > 0 ? Promise.reject(new Error('jplMURSST41mday.json?longitude[...]: 404')) : ({
-    left: [], cells: 2, lobes: 1, perPlace: [{ id: 'ONMS:CINMS', cells: 2, boundary: 0 }], extent: { start: '2002-06-16T00:00:00Z', end: '2026-09-16T00:00:00Z' },
+  prepareGridSource: async (_c: unknown, _n: string, places: { id: string }[] = [], o: { used?: number; onstage?: (s: unknown) => void } = {}) => fail.next-- > 0 ? Promise.reject(new Error('jplMURSST41mday.json?longitude[...]: 404')) : (prepared.push({ ids: places.map(p => p.id), used: o.used ?? 0 }), o.onstage?.({ what: 'outlines', n: places.length }), {
+    left: [], cells: 2, lobes: 1, perPlace: places.map(p => ({ id: p.id, cells: 2, boundary: 0 })), extent: { start: '2002-06-16T00:00:00Z', end: '2026-09-16T00:00:00Z' },
     stepFor: async (p: string) => { periods.push(p); if (axis.down) throw new Error('mur.json?time[...]: 503'); return STEPS[p] ?? null },
     source: {
       slice: async (t: string | null) => {
         asked.push(t)
+        if (gate.p) await gate.p
         if (broken.has(t ?? '')) throw new Error('404 Not Found from ERDDAP: <html>Not Found</html>')
+        // a place other than CINMS (a later batch) is one cell off Florida at 30
+        if (places.some(p => p.id !== 'ONMS:CINMS')) return [{ lat: 24.5, lon: -81, value: 30, weight: 1 }]
         return VALUES[t ?? '2024-07-01'].map((v, i) => ({ lat: 34, lon: -120 + i * 0.25, value: v, weight: 1 }))
       },
     },
@@ -40,11 +46,13 @@ const fetchJson = (async () => ({ ok: true, json: async () => COLLECTION })) as 
 function strictMap() {
   const sources = new Set<string>()
   const layers = new Map<string, Record<string, unknown>>()
+  // the number of squares each setData drew
+  const drawn: number[] = []
   return {
-    sources, layers,
+    sources, layers, drawn,
     addSource(id: string) { if (sources.has(id)) throw new Error(`There is already a source with ID "${id}".`); sources.add(id) },
     addLayer(l: { id: string; paint: Record<string, unknown> }) { if (layers.has(l.id)) throw new Error(`Layer "${l.id}" already exists`); layers.set(l.id, { ...l.paint }) },
-    getSource: (id: string) => (sources.has(id) ? { setData() {} } : undefined),
+    getSource: (id: string) => (sources.has(id) ? { setData(d: { features: unknown[] }) { drawn.push(d.features.length) } } : undefined),
     getLayer: (id: string) => layers.get(id),
     removeLayer(id: string) { layers.delete(id) },
     removeSource(id: string) { sources.delete(id) },
@@ -297,5 +305,84 @@ describe('the step of the record a period draws (audit follow-up 2026-12-20: Mar
     expect([periods, asked]).toEqual([[], [null]])
     expect(first.dayOf(null)).toBe('2026-09-16')
     first.unmount(m as never)
+  })
+})
+
+describe('the places in batches: the selected place first, the others as they come into view (audit 2026-12-19)', () => {
+  const CI = { coll: 'noaa_sanctuaries', id: 'ONMS:CINMS' }
+  const FK = { coll: 'noaa_sanctuaries', id: 'ONMS:FKNMS' }
+  const makeWith = async (ps: typeof CI[]) => (await gridKind(() => ({ places: ps, without: [] }))({ kind: 'grid', id: 'mur', variable: 'sst' }, { fetch: fetchJson })) as GridLayerSlot
+  const reset = () => { asked.length = 0; prepared.length = 0; gate.p = null }
+
+  it('with no place in view yet the slot asks the server nothing and says it waits for one; the first batch then draws', async () => {
+    reset()
+    const m = strictMap()
+    const s = await makeWith([])
+    s.mount(m as never, null, '2024-07-01')
+    await settle()
+    expect([asked, prepared]).toEqual([[], []])
+    expect(s.waiting()?.stage).toEqual({ what: 'places' })
+    s.addPlaces([[CI]])
+    await settle()
+    expect(s.waiting()).toBeNull()
+    expect(s.legend()!.ramp).toMatchObject({ min: 18, max: 22 })
+    expect(prepared).toEqual([{ ids: ['ONMS:CINMS'], used: 0 }])
+    s.unmount(m as never)
+  })
+  it('a place that comes into view is a batch of its own, within what the first left of the budget; the first is not asked again', async () => {
+    reset()
+    const m = strictMap()
+    const s = await makeWith([CI])
+    s.mount(m as never, null, '2024-07-01')
+    await settle()
+    // CINMS is held: only Florida Keys is new
+    s.addPlaces([[CI], [FK]])
+    await settle()
+    expect(prepared).toEqual([{ ids: ['ONMS:CINMS'], used: 0 }, { ids: ['ONMS:FKNMS'], used: 2 }])
+    expect(asked).toEqual(['2024-07-01', '2024-07-01'])
+    expect(m.drawn).toEqual([2, 3])
+    expect(s.counts()).toEqual({ cells: 3, withValue: 3, boundary: 0 })
+    expect(s.added()).toEqual(['ONMS:CINMS', 'ONMS:FKNMS'])
+    expect(s.perPlace()!.map(p => p.id)).toEqual(['ONMS:CINMS', 'ONMS:FKNMS'])
+    expect(s.legend()!.ramp).toMatchObject({ min: 18, max: 30 })
+    // nothing new: nothing drawn again
+    s.addPlaces([[FK]])
+    await settle()
+    expect(m.drawn).toEqual([2, 3])
+    s.unmount(m as never)
+  })
+  it('regression: a batch that comes while the selected place is slicing never throws its slice away: it is drawn, then both', async () => {
+    reset()
+    let open = () => {}
+    gate.p = new Promise(r => { open = r })
+    const m = strictMap()
+    const s = await makeWith([CI])
+    s.mount(m as never, null, '2024-07-01')
+    await settle()
+    expect(s.waiting()?.stage).toMatchObject({ what: 'slice' })
+    s.addPlaces([[FK]])
+    gate.p = null
+    open()
+    await settle()
+    expect(m.drawn).toEqual([2, 3])
+    expect(asked.filter(t => t === '2024-07-01')).toHaveLength(2)
+    expect(s.waiting()).toBeNull()
+    s.unmount(m as never)
+  })
+  it('the compare slot draws the new batch too, on the shared scale', async () => {
+    reset()
+    const m = strictMap()
+    const s = await makeWith([CI])
+    s.mount(m as never, null, '2024-07-01')
+    await settle()
+    const then = s.companion({ anom: false })
+    then.mount(m as never, null, '2016-07-01')
+    await settle()
+    s.addPlaces([[FK]])
+    await settle()
+    expect(then.counts()).toEqual({ cells: 3, withValue: 3, boundary: 0 })
+    expect(then.legend()!.ramp).toMatchObject({ min: 15, max: 30 })
+    then.unmount(m as never)
+    s.unmount(m as never)
   })
 })

@@ -75,7 +75,7 @@ export function indexCoverage(rows: CoverageRow[], known: readonly Place[] = [])
 /** the places coverage/index.json lists (every computed place, by group), as the Matrix's index builds them from rows */
 export function knownPlaces(index: Pick<CoverageParts, 'groups'> | null | undefined): Place[] {
   return (index?.groups ?? []).flatMap(g => g.places.map(p => ({
-    id: p.id, name: p.name || p.id, coll: g.coll, valuesColls: p.colls, displayId: p.display_id ?? undefined, lat: p.lat ?? undefined, lon: p.lon ?? undefined,
+    id: p.id, name: p.name, coll: g.coll, valuesColls: p.colls, displayId: p.display_id ?? undefined, lat: p.lat ?? undefined, lon: p.lon ?? undefined,
   })))
 }
 
@@ -193,15 +193,12 @@ export function periodText(row: CoverageRow): string {
 
 // ---- how far the data go, and an ended series (coverage `through`, `ended`: src/coverage/build.ts markSeries) ----
 
-/** how far a cell's series goes, as a reader says it ("2026-12-18", "2026-11", "2025"); '' when coverage does not say (built before 2026-12-20) */
-export const throughLabel = (row: Pick<CoverageRow, 'through' | 'through_grain'> | null | undefined): string =>
-  row?.through && row.through_grain ? periodLabel(row.through, row.through_grain) : ''
-
-/** "data through 2026-12-18", and "data through 2023-12, ended" for a series that has ended; '' when coverage does not say */
-export function throughText(row: Pick<CoverageRow, 'through' | 'through_grain' | 'ended'> | null | undefined): string {
-  const t = throughLabel(row)
-  return t ? `data through ${t}${row?.ended ? ', ended' : ''}` : ''
-}
+/**
+ * how far a cell's series goes, at its own grain: "data through 2026-12-18", and "data through 2023-12, ended" for a series
+ * that has ended; '' when coverage does not say (built before 2026-12-20)
+ */
+export const throughText = (row: Pick<CoverageRow, 'through' | 'through_grain' | 'ended'> | null | undefined): string =>
+  row?.through && row.through_grain ? `data through ${periodLabel(row.through, row.through_grain)}${row.ended ? ', ended' : ''}` : ''
 
 /** what an empty cell says: it is not computed yet (but can be), has no data here, or is not offered for this kind of place */
 export const STATE_WORDS = { live: 'not computed yet', nodata: 'no data here', na: '\u2014' } as const
@@ -275,7 +272,7 @@ export function endedAt(idx: CoverageIndex, places: Pick<Place, 'id'>[], indicat
   const out = new Map<string, string>()
   for (const ind of indicators) {
     const rows = places.map(p => pickRow(idx, p.id, ind)!).filter(r => r?.last_value != null)
-    if (rows.length && rows.every(r => r.ended)) out.set(ind.id, throughLabel(rows.reduce((a, b) => ((b.through ?? '') > (a.through ?? '') ? b : a))))
+    if (rows.length && rows.every(r => r.ended)) out.set(ind.id, throughText(rows.reduce((a, b) => ((b.through ?? '') > (a.through ?? '') ? b : a))))
   }
   return out
 }
@@ -284,10 +281,10 @@ export function endedAt(idx: CoverageIndex, places: Pick<Place, 'id'>[], indicat
  * the display without the ended metrics at the places on display (`endedAt`); ids in `keep` stay (what the reader named by
  * hand); groups left empty are dropped. `ended` lists the metrics left out
  */
-export function withoutEnded(cols: ColumnGroup[], rows: RowGroup[], idx: CoverageIndex, keep: Iterable<string> = []): { cols: ColumnGroup[]; ended: Indicator[] } {
-  const kept = new Set(keep), all = cols.flatMap(g => g.indicators)
-  const gone = endedAt(idx, rows.flatMap(g => g.places), all.filter(i => !kept.has(i.id)))
-  return { cols: cols.map(g => ({ term: g.term, indicators: g.indicators.filter(i => !gone.has(i.id)) })).filter(g => g.indicators.length), ended: all.filter(i => gone.has(i.id)) }
+export function withoutEnded(cols: ColumnGroup[], rows: RowGroup[], idx: CoverageIndex, keep: Iterable<string> = []): { cols: ColumnGroup[]; ended: number } {
+  const kept = new Set(keep)
+  const gone = endedAt(idx, rows.flatMap(g => g.places), cols.flatMap(g => g.indicators).filter(i => !kept.has(i.id)))
+  return { cols: cols.map(g => ({ term: g.term, indicators: g.indicators.filter(i => !gone.has(i.id)) })).filter(g => g.indicators.length), ended: gone.size }
 }
 
 export interface RowGroup {
@@ -381,8 +378,7 @@ export function barHead(o: BarCounts): string {
 }
 
 /** what the bar's switch shows or hides: "the 9 without values", "the 2 ended", "the 11 without values or ended"; '' when none */
-export const hiddenWords = ({ empty, ended = 0 }: BarCounts) =>
-  empty || ended ? `the ${empty + ended} ${empty ? (ended ? 'without values or ended' : 'without values') : 'ended'}` : ''
+export const hiddenWords = ({ empty, ended = 0 }: BarCounts) => (empty || ended ? `the ${empty + ended} without values${ended ? ' or ended' : ''}` : '')
 
 /** the cells' part of the sentence, said once (the glyphs repeat it for the eye) */
 export const CELLS_LEAD = 'Cells, relative to each metric’s own record:'
