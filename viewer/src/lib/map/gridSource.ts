@@ -17,6 +17,8 @@ import { axisSteps, budgetLobes, placesParquetUrl } from './gridLayer.ts'
 import type { PlaceCells, SlicePlace } from './gridLayer.ts'
 import { groupsFor, rowsToPlaces } from './placeGeometry.ts'
 import { anomalyRows, meanRows } from './gridAnomaly.ts'
+import { pickStep, stepWindow } from './gridStep.ts'
+import type { StepPick } from './gridStep.ts'
 import type { SliceCell } from '@oceanmetrics/map'
 import type { GeoPlace, MetaLike } from './placeGeometry.ts'
 
@@ -64,6 +66,26 @@ async function readPlaces(places: readonly SlicePlace[]): Promise<GeoPlace[]> {
   return got.filter((p): p is GeoPlace => !!p)
 }
 
+// ---- the time axis ----
+
+const timeAxes = new Map<string, Promise<string[]>>()
+/** the instants of the dataset's time axis between two days, kept inside the record (ERDDAP refuses a range beyond it); one request a window, kept */
+function timeSteps(baseUrl: string, datasetId: string, from: string, to: string, extent: { start: string; end: string }): Promise<string[]> {
+  const lo = from <= extent.start.slice(0, 10) ? extent.start : from > extent.end.slice(0, 10) ? extent.end : `${from}T00:00:00Z`
+  const hi = to >= extent.end.slice(0, 10) ? extent.end : to < extent.start.slice(0, 10) ? extent.start : `${to}T23:59:59Z`
+  const url = `${baseUrl.replace(/\/+$/, '')}/griddap/${datasetId}.json?time${encodeURIComponent(`[(${lo}):1:(${hi})]`)}`
+  let got = timeAxes.get(url)
+  if (!got) {
+    got = erddapFetch(url).then(async r => {
+      if (!r.ok) throw new Error(`${url}: ${r.status}`)
+      return ((await r.json()) as { table: { rows: unknown[][] } }).table.rows.map(row => String(row[0]))
+    })
+    timeAxes.set(url, got)
+    got.catch(() => timeAxes.delete(url))
+  }
+  return got
+}
+
 // ---- the source ----
 
 export interface GridSource {
@@ -77,6 +99,8 @@ export interface GridSource {
   perPlace: PlaceCells[]
   /** the dataset's live time extent (null when the server did not say) */
   extent: { start: string; end: string } | null
+  /** the step of the record a period draws (gridStep.ts `pickStep` over the server's own time axis); null when the server gave no extent */
+  stepFor(period: string): Promise<StepPick | null>
   /** `now - then` per cell of `now`, in the engine's SQL (the compare mode's anomaly) */
   anomaly(then: readonly SliceCell[], now: readonly SliceCell[]): Promise<SliceCell[]>
   /** the mean per cell of several slices, in the engine's SQL (a year range's Then) */
@@ -114,6 +138,11 @@ export async function prepareGridSource(collection: unknown, variableName: strin
   return {
     source: sliceSource({ dataset: ds, variable, axes, mask: cells, engine: theEngine(), extent, fetch: erddapFetch }),
     left: [...left, ...missing], cells: cells.length, lobes: kept.length, perPlace, extent,
+    async stepFor(period) {
+      if (!extent) return null
+      const w = stepWindow(period)
+      return w ? pickStep(await timeSteps(ds.baseUrl, ds.datasetId, w[0], w[1], extent), period) : null
+    },
     anomaly: (then, now) => anomalyRows(theEngine(), then, now),
     mean: slices => meanRows(theEngine(), slices),
   }

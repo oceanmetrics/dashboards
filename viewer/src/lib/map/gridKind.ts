@@ -15,11 +15,13 @@ import type { LayerSlot, SlotFactory } from './layerSlot.ts'
 import { clampStep, collectionUrl, gridCredit, gridTitle, gridVia, hostOf, problemText, producersOf, retryOnce, SLICE_OPACITY, unitLabel } from './gridLayer.ts'
 import type { PlaceCells, SlicePlaces } from './gridLayer.ts'
 import type { GridSource } from './gridSource.ts'
+import { periodOf } from './gridStep.ts'
 
 interface StacCollection {
   title?: string
   providers?: { name?: string; roles?: string[] }[]
   'cube:variables'?: Record<string, { type?: string; description?: string; unit?: string }>
+  'cube:dimensions'?: Record<string, { step?: number | string | null } | undefined>
   'erddap:base_url'?: string
   'erddap:dataset_id'?: string
 }
@@ -97,6 +99,8 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
     const host = hostOf(coll['erddap:base_url']!)
     const title = gridTitle({ title: coll.title ?? spec.id }, { name, description: v.description })
     const sel = places()
+    // a record held by the month: a date the Map asks for stands for its month (gridStep.ts `periodOf`)
+    const monthly = coll['cube:dimensions']?.time?.step === 'P1M'
     let prepared: Promise<GridSource> | null = null
     const prepare = () => {
       prepared ??= import('./gridSource.ts').then(m => m.prepareGridSource(coll, name, sel.places))
@@ -121,9 +125,13 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
         perPlace = g.perPlace
         const c = clampStep(t, g.extent)
         if (t && c.clamped && c.day) moved.set(t, { day: c.day, clamped: c.clamped })
-        const day = (c.day ?? g.extent?.end ?? '').slice(0, 10)
+        // the step of the record that the period draws, asked at the instant the server holds it (gridStep.ts): ERDDAP answers
+        // a date with the nearest step, so the first of March on a record held at mid-month drew February. a time axis
+        // that does not answer leaves the date as it is
+        const step = c.day ? await g.stepFor(periodOf(c.day, monthly)).catch(() => null) : null
+        const day = (step?.day ?? c.day ?? g.extent?.end ?? '').slice(0, 10)
         if (day) days.set(t ?? '', day)
-        return g.source.slice(c.day, signal)
+        return g.source.slice(step?.at ?? c.day, signal)
       },
     })
     // a failure in the host's words; an abort passes as it is

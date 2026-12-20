@@ -12,9 +12,14 @@ for (let y = 2003; y <= 2020; y++) VALUES[`${y}-07-01`] ??= [y - 2000, y - 2000 
 const fail = { next: 0 }
 const broken = new Set<string>()
 const asked: (string | null)[] = []
+// the time axis as the engine chunk reads it: the step a period draws (gridStep.test.ts holds the rule), and the periods asked
+const STEPS: Record<string, { day: string; at: string; inPeriod: boolean }> = {}
+const periods: string[] = []
+const axis = { down: false }
 vi.mock('./gridSource.ts', () => ({
   prepareGridSource: async () => fail.next-- > 0 ? Promise.reject(new Error('jplMURSST41mday.json?longitude[...]: 404')) : ({
     left: [], cells: 2, lobes: 1, perPlace: [{ id: 'ONMS:CINMS', cells: 2, boundary: 0 }], extent: { start: '2002-06-16T00:00:00Z', end: '2026-09-16T00:00:00Z' },
+    stepFor: async (p: string) => { periods.push(p); if (axis.down) throw new Error('mur.json?time[...]: 503'); return STEPS[p] ?? null },
     source: {
       slice: async (t: string | null) => {
         asked.push(t)
@@ -202,6 +207,95 @@ describe('a period outside the dataset\'s record (rows 18, 33: t clamped to the 
     await settle()
     expect(asked).toEqual(['2002-06-16'])
     expect(first.stepOf('1999-01-01')).toEqual({ day: '2002-06-16', clamped: 'start' })
+    first.unmount(m as never)
+  })
+})
+
+describe('the step of the record a period draws (audit follow-up 2026-12-20: March drew February)', () => {
+  // a record held by the month, as the catalog says it (`cube:dimensions.time.step`), under its own id (collections are kept by id)
+  const MONTHLY = { ...COLLECTION, 'cube:dimensions': { time: { step: 'P1M' } } }
+  const fetchMonthly = (async () => ({ ok: true, json: async () => MONTHLY })) as unknown as typeof fetch
+  const makeMonthly = async () => (await gridKind(() => ({ places: [{ coll: 'noaa_sanctuaries', id: 'ONMS:CINMS' }], without: [] }))({ kind: 'grid', id: 'murm', variable: 'sst' }, { fetch: fetchMonthly })) as GridLayerSlot
+  const reset = () => { asked.length = 0; periods.length = 0; axis.down = false; for (const k of Object.keys(STEPS)) delete STEPS[k] }
+
+  it('regression: a month on a record held at mid-month asks for that month\'s own step, and the day said is the step\'s', async () => {
+    reset()
+    STEPS['2026-03'] = { day: '2026-03-16', at: '2026-03-16T00:00:00Z', inPeriod: true }
+    VALUES['2026-03-16T00:00:00Z'] = [21, 23]
+    const m = strictMap()
+    const first = await makeMonthly()
+    first.mount(m as never, null, '2026-03-01')
+    await settle()
+    // the first of March was asked as it is, and ERDDAP answered with 16 February, the nearer step
+    expect([periods, asked]).toEqual([['2026-03'], ['2026-03-16T00:00:00Z']])
+    expect(first.dayOf('2026-03-01')).toBe('2026-03-16')
+    expect(first.stepOf('2026-03-01')).toBeNull()
+    expect(first.legend()!.ramp).toMatchObject({ min: 21, max: 23 })
+    first.unmount(m as never)
+  })
+
+  it('a month the record skips draws the nearest step and names its day', async () => {
+    reset()
+    STEPS['2025-12'] = { day: '2025-11-16', at: '2025-11-16T00:00:00Z', inPeriod: false }
+    VALUES['2025-11-16T00:00:00Z'] = [24, 27]
+    const m = strictMap()
+    const first = await makeMonthly()
+    first.mount(m as never, null, '2025-12-01')
+    await settle()
+    expect(asked).toEqual(['2025-11-16T00:00:00Z'])
+    expect(first.dayOf('2025-12-01')).toBe('2025-11-16')
+    first.unmount(m as never)
+  })
+
+  it('a period past the record is looked up at the record\'s last step, in its month', async () => {
+    reset()
+    STEPS['2026-09'] = { day: '2026-09-16', at: '2026-09-16T00:00:00Z', inPeriod: true }
+    VALUES['2026-09-16T00:00:00Z'] = [20, 24]
+    const m = strictMap()
+    const first = await makeMonthly()
+    first.mount(m as never, null, '2026-11-01')
+    await settle()
+    expect([periods, asked]).toEqual([['2026-09'], ['2026-09-16T00:00:00Z']])
+    expect(first.stepOf('2026-11-01')).toEqual({ day: '2026-09-16', clamped: 'end' })
+    first.unmount(m as never)
+  })
+
+  it('a record not held by the month is looked up by the day, and asked at the hour the server holds it', async () => {
+    reset()
+    STEPS['2024-07-01'] = { day: '2024-07-01', at: '2024-07-01T12:00:00Z', inPeriod: true }
+    VALUES['2024-07-01T12:00:00Z'] = [18, 22]
+    const m = strictMap()
+    const first = await make()
+    first.mount(m as never, null, '2024-07-01')
+    await settle()
+    expect([periods, asked]).toEqual([['2024-07-01'], ['2024-07-01T12:00:00Z']])
+    expect(first.dayOf('2024-07-01')).toBe('2024-07-01')
+    first.unmount(m as never)
+  })
+
+  it('a time axis that does not answer leaves the date as it is: the slice is still drawn', async () => {
+    reset()
+    axis.down = true
+    VALUES['2026-03-01'] = [19, 21]
+    const m = strictMap()
+    const first = await makeMonthly()
+    first.mount(m as never, null, '2026-03-01')
+    await settle()
+    expect(asked).toEqual(['2026-03-01'])
+    expect(first.legend()!.problem ?? null).toBeNull()
+    expect(first.dayOf('2026-03-01')).toBe('2026-03-01')
+    first.unmount(m as never)
+    axis.down = false
+  })
+
+  it('the latest is left to the engine: no period is looked up', async () => {
+    reset()
+    const m = strictMap()
+    const first = await makeMonthly()
+    first.mount(m as never, null, null)
+    await settle()
+    expect([periods, asked]).toEqual([[], [null]])
+    expect(first.dayOf(null)).toBe('2026-09-16')
     first.unmount(m as never)
   })
 })
