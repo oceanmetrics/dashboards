@@ -49,3 +49,18 @@ describe('where the slot goes (the ids MapCanvas draws, in order)', () => {
     expect(isPartFill('p3:line')).toBe(false)
   })
 })
+
+describe('the viewer\'s own kinds beside the package\'s', () => {
+  it('reads and writes cmems:<dataset>:<variable> (a dataset id with dots and a dash)', () => {
+    const k = 'cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao'
+    expect(parseLayerKey(k)).toEqual({ kind: 'cmems', id: 'cmems_mod_glo_phy_my_0.083deg_P1M-m', variable: 'thetao' })
+    expect(formatLayerKey(parseLayerKey(k)!)).toBe(k)
+  })
+  it('refuses a cmems key the package\'s rules would refuse', () => {
+    for (const k of ['cmems', 'cmems:', 'cmems:a:b:c', 'cmems:a b:x', 'cmems::x']) expect(parseLayerKey(k)).toBeNull()
+  })
+  it('hands every other key to the package as it is', () => {
+    expect(parseLayerKey('erddap:dhw_5km')).toEqual({ kind: 'grid', id: 'dhw_5km', variable: null })
+    expect(parseLayerKey('wms:x')).toBeNull()
+  })
+})
