@@ -1,11 +1,11 @@
-# Ocean Metrics Indicators: the published catalog
+# Ocean Metrics Dashboards: the published catalog
 
-Any place × any indicator × time, as values only (no geometry). Built daily by
-[oceanmetrics/indicators](https://github.com/oceanmetrics/indicators) from what the producers publish; shown by the
-viewer at https://oceanmetrics.io/indicators/. This folder is https://storage.oceanmetrics.io/indicators/ (CORS open,
+Any place × any metric × time, as values only (no geometry). Built daily by
+[oceanmetrics/dashboards](https://github.com/oceanmetrics/dashboards) from what the producers publish; shown by the
+app at https://oceanmetrics.io/dashboards/. This folder is https://storage.oceanmetrics.io/indicators/ (CORS open,
 Range requests served).
 
-- `indicators.json`: the manifest: every indicator, its category tags (ONMS sections, NaMES themes, GOOS EOVs),
+- `indicators.json`: the manifest: every metric, its category tags (ONMS sections, NaMES themes, GOOS EOVs),
   series, method, dataset, licence, citation and the place collections it covers.
 - `coverage.parquet`: place × indicator × grain: time range, periods, last value, sparkline, and the default status
   and trend relative to the place's own record.
@@ -18,7 +18,7 @@ FROM read_parquet('https://storage.oceanmetrics.io/indicators/values/indicator=e
 WHERE time_grain = 'year' ORDER BY place_id, time;
 ```
 
-- `changes/<YYYY-MM-DD>.json` and `.parquet`: what changed in a day's build, one row per place × indicator
+- `changes/<YYYY-MM-DD>.json` and `.parquet`: what changed in a day's build, one row per place × metric
   (`kind`: `status` when the status word changed, `new` for a first value, `period` for a later period), with the
   sentence feeds and mails use; `changes/latest.json`: when the catalog was last checked, the last day with a change and
   the last 30 change files. Schemas `changes-row` and `changes-latest` in `@oceanmetrics/catalog`.
@@ -31,5 +31,5 @@ WHERE time_grain = 'year' ORDER BY place_id, time;
   with `data.parquet` and `provenance.json`), for the places a maintainer accepted from a request. It is not the catalog: the
   daily build reads it into `values/`, and the catalog sync never deletes it.
 
-Values are CC BY 4.0; credit the upstream providers as each indicator's `citation` says. Place ids are those of the
+Values are CC BY 4.0; credit the upstream providers as each metric's `citation` says. The folder, the manifest and the columns keep the name `indicator(s)` from the time before 2026-12-20, when the app was called Indicators; a metric is one dataset summarised over one place, through time, not a vetted indicator. Place ids are those of the
 [Ocean Metrics gazetteer](https://storage.oceanmetrics.io/gazetteer/).

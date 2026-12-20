@@ -1,27 +1,31 @@
-# Ocean Metrics Indicators (the repo) and Reports (the app)
+# Ocean Metrics Dashboards (`oceanmetrics/dashboards`)
 
-**Reports** (https://oceanmetrics.io/indicators/; named Indicators until 2026-12-20, the address stays) compares many places and many indicators in one view: a matrix, a map or a report you can save, share, embed and watch for changes. One place and everything measured there is its page in [Places](https://oceanmetrics.io/places/). This repo keeps its name, its `indicators.json` manifest and its address: an indicator is still an indicator.
+**Dashboards** (https://oceanmetrics.io/dashboards/; named Indicators, then Reports, until 2026-12-20; this repo was `oceanmetrics/indicators`) is a place where you can create a custom dashboard of places and metrics: choose them once, then see them together as a matrix, a map or a report you can save, share, embed and watch for changes. One place and everything measured there is its page in [Places](https://oceanmetrics.io/places/).
 
-Any place, any indicator, over time. A **value contract** shared by every producer of place-based ocean indicators,
+## Words
+
+A **metric** is one dataset summarised over one place, through time (sea surface temperature in Florida Keys, monthly mean). An **indicator** is only a measure a group has vetted, which may combine datasets, calculations and reference points; a metric is not one. The app says Dashboards and metric. The **Report** view and its downloads keep their name. UN SDG indicators, ONMS condition report sections, EOV and NaMES names, and the repositories `eco-indicators` and `obisindicators` keep the word indicator because it is theirs. The machine names still say `indicator`: the store folder `https://storage.oceanmetrics.io/indicators/`, `indicators.json`, `values/indicator=<id>/`, the schema fields, the hash keys (`ii`, `ix`, `is`, `ig`, `io`, `ind`), ids, and the `om_indicators` package, because published files, saved links and other programs depend on them.
+
+Any place, any metric, over time. A **value contract** shared by every producer of place-based ocean metrics,
 a **manifest** of what exists, a **coverage** table of what has been computed where (with a default status and trend),
-and a **viewer** that shows the matrix of places × indicators. Places come from the
+and a **viewer** that shows the matrix of places × metrics. Places come from the
 [Ocean Metrics gazetteer](https://oceanmetrics.io/places/) (`place_id`); values come from the producers that already
 compute them:
 
-| producer | indicators | places | adapter |
+| producer | metrics | places | adapter |
 |---|---|---|---|
 | [erddap-places](https://github.com/oceanmetrics/erddap-places) precomputed stats | ERDDAP grids: SST, bleaching alerts, chlorophyll, pH, O₂, nutrients, NPP, precipitation, Seascapes ... | NOAA sanctuaries (gazetteer collection `noaa_sanctuaries`) and requested places | `om_indicators/adapters/erddap_places.py`: daily → month and year rows. A statistic still published under a sanctuary's earlier id (`NMS:<CODE>` in `places`: its dataset's server no longer serves it, so it cannot be recomputed yet) is read as the same place, `ONMS:<CODE>`, once the gazetteer index holds it (whether the stats collection still links its Item or lists the unit as pending), and the file's `method` says so (for Florida Keys also that it is on the outline from before the 2025 expansion); the `ONMS:` statistic of the same dataset and variable replaces it when there is one. A sanctuary is in the catalog under one id |
 | `oceanmetrics/places` `proto/eez_indicators` | UN SDG 14 series (14.5.1, 14.1.1, 14.6.1) | Marine Regions EEZs (`mr_eez`) | `om_indicators/adapters/sdg.py`: latest year |
 | [noaa-onms/eco-indicators](https://github.com/noaa-onms/eco-indicators) | Copernicus Marine long records (1993- physics, 1997- ocean colour and plankton types) | NOAA sanctuaries (`noaa_sanctuaries`) | `om_indicators/adapters/eco_indicators.py`: monthly means → month and year rows |
 | `om_indicators/producers/cmems_place.py` (this repo; run by a maintainer on a request; the computation is om-extract's Copernicus Marine reader, `om_extract/readers/copernicus.py`) | The same Copernicus Marine products, for one place at a time: surface-layer monthly means | Any gazetteer place whose polygon can be fetched (vector collections, the Marine Regions EEZs), e.g. the Albanian EEZ | `om_indicators/adapters/cmems_places.py`: the producer's published folder → month and year rows |
-| [obisindicators](https://github.com/marinebon/obisindicators) `obis-h3` release | OBIS records, richness, Shannon, Simpson, ES(50), Hill, Berger-Parker, density, by year, decade and EOV | Marine Regions EEZs, the high seas and the high seas by FAO major fishing area (`mr_eez`, `mr_high_seas`, `fao_high_seas`) | `om_indicators/adapters/obis.py`: exact point-in-polygon indicators |
+| [obisindicators](https://github.com/marinebon/obisindicators) `obis-h3` release | OBIS records, richness, Shannon, Simpson, ES(50), Hill, Berger-Parker, density, by year, decade and EOV | Marine Regions EEZs, the high seas and the high seas by FAO major fishing area (`mr_eez`, `mr_high_seas`, `fao_high_seas`) | `om_indicators/adapters/obis.py`: exact point-in-polygon metrics |
 
 The values are derived tables (no geometry). Code is MIT; values are CC BY 4.0 with the upstream credit carried in
 the manifest.
 
 ## The contract
 
-One row per (place, indicator, period), in `values/indicator=<id>/coll=<slug>/data.parquet`, with the file's
+One row per (place, metric, period), in `values/indicator=<id>/coll=<slug>/data.parquet`, with the file's
 provenance as JSON in its Parquet key-value metadata under `om:provenance`. The contract (1.2.0: the columns, the
 provenance fields, what changed from 1.1 and why 1.1 files stay valid) is documented in
 [oceanmetrics/extract](https://github.com/oceanmetrics/extract) README "Contract". The validator, writer and reader are
@@ -50,7 +54,7 @@ WHERE time_grain = 'year' ORDER BY place_id, time;
 | `@oceanmetrics/status` | TypeScript (package) | the status methods (`iea-sd`, `names-pct`, `values`): the **only** implementation, used by the coverage builder and the viewer. It lives in https://github.com/oceanmetrics/platform (`packages/status`, with its tests and the R cross-check against ecoidx) and comes from npm: `npm install` here picks it up, and a change to a status method is made in `oceanmetrics/platform` and released there, then taken here by bumping the version range |
 | `brand/` | Python, Node | icon pipeline (MDI by export name + generated glyphs + traced GOOS EOV glyphs), themes, favicons |
 | `assets/goos-eov/` | PNG, WebP | the GOOS EOV badges, unmodified (see its `SOURCE.md`) |
-| `viewer/` | Svelte 5 + Vite | the Matrix view on `indicators.json` + `coverage.parquet`, with `@marinebon/ui`; one selection (the Select section: places, indicators) shared by the Matrix, Map and Report views; places as rows with `#axes=p`, remove places or indicators with the x on a header (`px=`, `ix=`) and tick them back in a picker |
+| `viewer/` | Svelte 5 + Vite | the Matrix view on `indicators.json` + `coverage.parquet`, with `@marinebon/ui`; one selection (the Select section: places, metrics) shared by the Matrix, Map and Report views; places as rows with `#axes=p`, remove places or metrics with the x on a header (`px=`, `ix=`) and tick them back in a picker |
 | `catalog/` | (git-ignored) | build output, published to `indicators/` of the bucket (both stores, `om-publish.sh`) |
 
 ## Commands
@@ -62,7 +66,7 @@ uv run --group dev pytest -q                 # adapters, manifest, coverage, GOO
 npm test                                     # coverage, icons, favicons, viewer (the status tests are in oceanmetrics/platform)
 npm run check                                # svelte-check + tsc
 
-# compute one place of a Copernicus Marine indicator (a maintainer, on the Mac mini; see "Requests")
+# compute one place of a Copernicus Marine metric (a maintainer, on the Mac mini; see "Requests")
 uv run --group cmems python -m om_indicators.producers.cmems_place --place MRGID:5670 --coll mr_eez --indicator cmems:cmems_mod_glo_bgc_my_0.25deg_P1M-m:no3:mean [--check] [--publish]
 
 # build the catalog from what the producers have published
@@ -90,13 +94,13 @@ node brand/build-favicons.mjs                # brand/favicons/{oceanmetrics,mbon
 
 ## Matrix view
 
-Indicators are the rows and places the columns. Places are grouped by their **home gazetteer collection** (`place_coll` in
+Metrics are the rows and places the columns. Places are grouped by their **home gazetteer collection** (`place_coll` in
 `coverage.parquet`: the first of the place's collections in the gazetteer's `layers.json` order, else the values `coll`;
 build flags `--gazetteer-index <file|URL|none>` and `--layers <file|URL|none>`, `OM_OFFLINE=1` uses the cached copies
 under `cache/gazetteer/`). A place in two values collections (e.g. a requested place also in a precomputed set) is one place; each
 cell reads the values file of its own coverage row. Each group says how many of its places are computed of the
 gazetteer's total and links to it (a group nothing is computed for also links to a request, and a group of more than 300 places lists the
-first 300 and says how to narrow it). Opens on the National Marine Sanctuaries (the `noaa_sanctuaries` collection, ids `ONMS:<CODE>`; until 2026-12-19 they were the collection `places` with ids `NMS:<CODE>`, and a link, a rule or a catalog that still says so reads as the same places through the alias of `@oceanmetrics/catalog/report`). An indicator with no value for
+first 300 and says how to narrow it). Opens on the National Marine Sanctuaries (the `noaa_sanctuaries` collection, ids `ONMS:<CODE>`; until 2026-12-19 they were the collection `places` with ids `NMS:<CODE>`, and a link, a rule or a catalog that still says so reads as the same places through the alias of `@oceanmetrics/catalog/report`). A metric with no value for
 any place on display is hidden, unless none has a value (places no one has computed yet: all stay, so each empty cell can be asked for).
 A place of a **derived** gazetteer layer (the high seas by FAO area, `fao_high_seas`, which has no geometry of its own) also carries `display_id` in `coverage.parquet`: its index `source_id` (`FAO:21`), the id of the feature of the layer that draws it (`fao_major_areas`); null for any other place.
 Every row also carries `lat` and `lon`, the centre of the place's bbox in the gazetteer index (`src/coverage/centre.ts`: the index writes the bbox of a place that crosses the antimeridian with its east beyond 180, so the longitude is unwrapped before the middle is taken, then put back in -180..180; 4 decimals; null when the index has no bbox). They order places north to south and west to east ("Order" below); the places picked from the whole gazetteer get the same centre from the same function.
@@ -108,19 +112,19 @@ but the Place view's body; the Place view carries it in its hash and its links).
   (every computed place). Default `coll:noaa_sanctuaries` (the sanctuaries, `SANCTUARIES_RULE`), written as nothing. Every key that carries a place id or a
   collection slug (`place`, `coll`, `cell`, `pi`, `px`, `po`, the old `colls` and `xp`) is read and written in its canonical form: `place=NMS:FKNMS` opens
   `ONMS:FKNMS` and `pi=coll:places` is the default (`viewer/src/lib/names.ts`; on a catalog built before the cut the state is put into that catalog's own names after it loads).
-- `ii` / `ix`: the indicators included and excluded: `*` (each series' lead; the default, written as nothing), `all` (every indicator),
+- `ii` / `ix`: the metrics included and excluded: `*` (each series' lead; the default, written as nothing), `all` (every metric),
   `cat:<term>`, `series:<id>` (its lead), `series:<id>:*`, or an id.
 - the order: `ps pg po is ig io` (see "The order" below).
-- shared by every view: `vocab`, `depth`, `axes=p` (places as rows; the old `axes=t` reads as the default), `empty=1` (show the indicators without values),
+- shared by every view: `vocab`, `depth`, `axes=p` (places as rows; the old `axes=t` reads as the default), `empty=1` (show the metrics without values),
   `t` (the period, `2024` or `2024-07`; none = the latest). One `t` drives the Map, the layer under it and, with the period scrubber of build week 3
   (2026-11-13 to 11-19), the Matrix; until then the Matrix, the Report and the Place view carry it untouched, so it survives a switch of views.
 - Matrix only: `q` (a place search that narrows the selection; the toolbar shows it as a chip), `cell` (an open drawer: `place|indicator`), `page` (the page of
   the grid, 60 places a page; 1 is left out) and `unfold` (the OBIS series shown open: series ids, `unfold=obis-fish`).
-- **Old links still open on the same places and indicators** (read when the hash is parsed, dropped on the next write): `colls=a,b` is `pi=coll:a,coll:b`
+- **Old links still open on the same places and metrics** (read when the hash is parsed, dropped on the next write): `colls=a,b` is `pi=coll:a,coll:b`
   (`set:` stays), `xp` is `px`, `xi` is `ix`, `ai` joins `ii` beside `*`, `leads=0` is `ii=all`, and a Map link's `coll=<slug>` is `pi=coll:<slug>`
   with its `ind` joined to `ii`. A Report link's `pi=*` keeps meaning every place.
 
-**The Select section** (`SelectBar.svelte`) holds the two pickers and a line of what is chosen ("National Marine Sanctuaries · 18 places × 24 indicators").
+**The Select section** (`SelectBar.svelte`) holds the two pickers and a line of what is chosen ("National Marine Sanctuaries · 18 places × 24 metrics").
 The pickers (`viewer/src/lib/pick/`, one component each for every view; their rules are in `places.ts` / `placesTree.ts` and
 `indicators.ts` / `indicatorsTree.ts`, tested; the panels load on the first open). Each is a button that says what is selected
 and opens a popover (a full-width sheet at 600 px and below; Esc closes it and focus returns to the button, Tab stays inside, arrow keys move through the list). A tick is a change of the rules (`report/tree.ts`).
@@ -130,8 +134,8 @@ and opens a popover (a full-width sheet at 600 px and below; Esc closes it and f
   gazetteer's index (`index/places_index.parquet`, 5 MB: only `place_id`, `name` and `collection` are read, by range requests, in
   `gazetteerPlaces.ts`), the first time such a group is opened, chosen or searched; the default selection never reads it. A place with no value is a
   row (or column) of "not computed yet" cells with the ways forward below. A group longer than 300 places lists the first 300.
-- **Indicators** (`multi` in the Select section, `single` in the Map and the Place view): a search, the vocabulary switch (ONMS, NaMES, GOOS EOVs),
-  the "Leads only" switch (`all` against `*`) and "show indicators without values here" switch, and the tree category -> series -> indicator,
+- **Metrics** (`multi` in the Select section, `single` in the Map and the Place view): a search, the vocabulary switch (ONMS, NaMES, GOOS EOVs),
+  the "Leads only" switch (`all` against `*`) and "show metrics without values here" switch, and the tree category -> series -> metric,
   tri-state at each level, with how many of the places chosen have a value. A series ticks its lead; open it for the others.
 
 **The order** of the rows and columns is part of the shared selection (`src/report/order.ts`, one tested implementation for the Matrix, the Report's
@@ -143,41 +147,41 @@ the defaults write nothing:
   are by the centre of the place's bbox (`lat` and `lon`: coverage rows, and for a place picked from the whole gazetteer the same
   `src/coverage/centre.ts` on the index's bbox; the antimeridian is unwrapped first, so a place across it is centred on the right side); a place with no
   position goes last. `pg=0`: places not grouped, one flat list in which any place can go anywhere (every place north to south across the sanctuaries and the EEZs).
-- `is`: the indicator sort, `az` (default: grouped by the vocabulary's categories, the groups A-Z by label with "Other" last, the indicators A-Z by short title),
+- `is`: the metric sort, `az` (default: grouped by the vocabulary's categories, the groups A-Z by label with "Other" last, the metrics A-Z by short title),
   `vocab` (the vocabulary's own term order, a series together with its lead first, then the manifest order), `series` (the groups A-Z, a series together with its
-  lead first), `above`, `below` (the count of places above or below, most first), `custom`. `ig=0`: indicators not grouped.
-- The **status sorts** (`above`, `below`, `recent`) read a `StatusRank`: the counts of the chosen places by the chosen indicators, from `@oceanmetrics/catalog`
+  lead first), `above`, `below` (the count of places above or below, most first), `custom`. `ig=0`: metrics not grouped.
+- The **status sorts** (`above`, `below`, `recent`) read a `StatusRank`: the counts of the chosen places by the chosen metrics, from `@oceanmetrics/catalog`
   `rollups` (`selectionRollups`, `statusRank` in `matrix.ts`); a tie is A-Z. The Matrix and the Report pass it (`usesRank`); the Map's table and the pickers have no
   counts and read a status sort as A-Z. The Matrix's two sort selects (below) write `ps` and `is`, so a status sort is shared with the other views like any order.
 - `po`, `io`: the custom order, read only with `ps=custom` / `is=custom`: a comma list of ids. A grouped axis may begin with **group entries**, `g:<group id>`
-  (`g:places`, `g:mr_eez` for places; `g:<term id>` for indicators, e.g. `g:drivers`), which order the groups; the id entries order the items of each group by their place in
+  (`g:places`, `g:mr_eez` for places; `g:<term id>` for metrics, e.g. `g:drivers`), which order the groups; the id entries order the items of each group by their place in
   the list (an item moves only within its group while the axis is grouped). An id the selection does not hold is ignored; an item or group that is not listed follows the listed ones,
-  in A-Z, so a new indicator or place appears without breaking a custom order. A move writes the shortest list that gives the order (entries that change nothing are dropped:
+  in A-Z, so a new metric or place appears without breaking a custom order. A move writes the shortest list that gives the order (entries that change nothing are dropped:
   moving one place writes one or two ids, `ps=custom&po=ONMS:CINMS`). Choosing another sort key keeps the list in the session, but the URL carries it only for `custom`.
   The default order leaves `order` out of `report.json`, so the ids of reports made before it hold.
 
-To move a header: **drag** a place, indicator or group header (row or column, whichever orientation) onto another header of its group (a bar shows the side it would land on;
+To move a header: **drag** a place, metric or group header (row or column, whichever orientation) onto another header of its group (a bar shows the side it would land on;
 a header in another group is marked as not droppable); a **group** is dragged by its title onto another group; with grouping off an item goes anywhere. With the keyboard, **Alt+Up/Down**
 (rows) or **Alt+Left/Right** (columns) on any control of a header moves it one place, and a plain arrow does on its Move button (the small button that appears on hover and focus; its
 neighbours move it by a click or a tap, and are always shown on a touch screen, so a phone can reorder too). On a group header the whole group moves. Each move is announced in a polite live region
 ("Moved Channel Islands after Chumash Heritage"; "Wells is already first") and focus stays on the control that had it. A move switches that axis to Custom; "Reset the places' order" or
-"Reset both" in the Order panel goes back. The place picker lists a group's places in the order too, and the indicator picker its categories and series. In the Report the places,
+"Reset both" in the Order panel goes back. The place picker lists a group's places in the order too, and the metric picker its categories and series. In the Report the places,
 the groups and every layout that lists them follow it; the Scorecard and the Cards keep their exceptions-first order only while the axis has the default order, so an order the reader chose is
 what they see (`style=values` is the way to a plain A-Z Scorecard). The Map's table is by class, then value, until an order is chosen for the places; then it follows it.
 
 **The summary, the sorts, the fold and the pages** (build week 3; `MatrixBar.svelte` wires the rules of `matrix.ts`). Above the grid one line says the
-selection on display, from `@oceanmetrics/catalog` `rollups` over the places (every page) by the indicators shown: "18 places × 19 indicators: 11 above, 94
-within, 12 below, 118 without a status · latest 2025", with the status glyphs (one cell per place × indicator; "without a status" is a value with no status: no
-rule, a categorical indicator, or too short a record). Every place and indicator header says the same counts of its own cells (an indicator's over every page) and its latest period (a sentence
+selection on display, from `@oceanmetrics/catalog` `rollups` over the places (every page) by the metrics shown: "18 places × 19 metrics: 11 above, 94
+within, 12 below, 118 without a status · latest 2025", with the status glyphs (one cell per place × metric; "without a status" is a value with no status: no
+rule, a categorical metric, or too short a record). Every place and metric header says the same counts of its own cells (a metric's over every page) and its latest period (a sentence
 for a screen reader, glyphs and numbers for the eye), on hover and focus, always on a touch screen. Two native selects, **Sort places** (Name A to Z, Most above,
-Most below, Most recent period) and **Sort indicators** (A to Z, Series order leads first, Most above, Most below), write `ps` / `is`; a sort chosen in the Order
+Most below, Most recent period) and **Sort metrics** (A to Z, Series order leads first, Most above, Most below), write `ps` / `is`; a sort chosen in the Order
 control (north to south, custom) shows in them too. **The OBIS fold**: an OBIS series without a status rule (counts of records and species track sampling
-effort) with two or more indicators on display is one row (or column), its lead, with a disclosure "Show 8 more of OBIS (fish)" (`foldColumns`, the matrix-wide
+effort) with two or more metrics on display is one row (or column), its lead, with a disclosure "Show 8 more of OBIS (fish)" (`foldColumns`, the matrix-wide
 counterpart of the package's per-place `foldSeriesWithoutRule`; the rule `foldsInMatrix` uses the package's `STATUS_RULES`); open, the series follows its lead,
 together, each member marked at its header's edge. The open series are in the hash, `unfold=obis-fish,obis-all`. **The pages**: the grid shows 60 places a page
 (`pageRows`, `PAGE_SIZE`), across their groups (a group cut by a page keeps its head), with Previous and Next links ("places 61 to 120 of 303 · page 2 of 6",
 `page=2` in the hash; a page out of range is the nearest). The pages are links, so each is a permalink with the selection and the sort; a new selection, order or
-search starts on page 1, a removal or a move keeps the page. The columns (the indicators with a value) are the same on every page. **A place's name** links to
+search starts on page 1, a removal or a move keeps the page. The columns (the metrics with a value) are the same on every page. **A place's name** links to
 its record page on the places site, `https://oceanmetrics.io/places/p/<id>` (`placesPageHref`, a new tab), the front door of a place; every cell still opens the
 drawer, whose "Open in place view" is the deep Place view.
 
@@ -190,24 +194,24 @@ clause, the status, trend and method words and the status note are the packages'
 viewer shows them (the drawer, the Report's dossier and SanctuaryWatch export, the Map).
 
 **Context carried between views:** every link to another view carries the selection and the shared keys (`hash.ts`: `carryOver`); each view keeps its
-own keys as it was left. Matrix -> Map opens the indicator and place of the last opened cell; Map -> Matrix opens the drawer on the cell of the
-selected place; Place -> Map opens the opened indicator with the place selected, both added to the selection when it lacks them
+own keys as it was left. Matrix -> Map opens the metric and place of the last opened cell; Map -> Matrix opens the drawer on the cell of the
+selected place; Place -> Map opens the opened metric with the place selected, both added to the selection when it lacks them
 (`matrixToMapHref`, `mapToMatrixHref`, `placeToMapHref`).
 A cell is a value with its status and trend glyphs, **not computed yet** (open it: compute it now in erddap-places, or
-ask for it by a prefilled issue), **no data here** (the indicator has a values file for this place's collection, with
+ask for it by a prefilled issue), **no data here** (the metric has a values file for this place's collection, with
 nothing for the place), or a dash (**not offered** for this kind of place).
 
 **From an empty cell** the drawer (and the Place view) offers the way forward, built by `viewer/src/lib/nextSteps.ts`: for an
-erddap-places indicator **Compute it now in erddap-places** (`<base>erddap-places/?noredirect=1#place=…&dataset=erddap/…&variable=…`; `?noredirect=1` keeps erddap-places from redirecting back here: the dataset is named by its STAC collection id, the manifest's `dataset.collection`, as erddap-places names it; `nextSteps.catalog.test.ts` checks every such link against the published gazetteer) and **Ask to add
+erddap-places metric **Compute it now in erddap-places** (`<base>erddap-places/?noredirect=1#place=…&dataset=erddap/…&variable=…`; `?noredirect=1` keeps erddap-places from redirecting back here: the dataset is named by its STAC collection id, the manifest's `dataset.collection`, as erddap-places names it; `nextSteps.catalog.test.ts` checks every such link against the published gazetteer) and **Ask to add
 it to the catalog** (the repo's `indicator-request.yml` issue form, pre-filled: `place`, `collection`, `indicator`); for a cell
-the indicator is not offered for, the place groups it is computed for and the request link; for no data, the reason and the
-dataset's time range. **Place view** (`#view=place&place=<id>&ind=<indicator>`): the place picker (`place` mode) switches place, keeping the indicator when the new place has it, and the indicator picker (`single`) jumps to a card; the indicator opened comes first under "You
+the metric is not offered for, the place groups it is computed for and the request link; for no data, the reason and the
+dataset's time range. **Place view** (`#view=place&place=<id>&ind=<indicator>`): the place picker (`place` mode) switches place, keeping the metric when the new place has it, and the metric picker (`single`) jumps to a card; the metric opened comes first under "You
 opened" (its card, or a "not computed yet" card with the same ways forward), the others follow, and a breadcrumb
 `Matrix › <place> › <indicator>` leads back to the Matrix with the drawer open on that cell (`cell=<place>|<indicator>`).
 
 ## Report view
 
-`#view=report` lays out the selection (the places and indicators of the Select section: the same rows as the Matrix, in its
+`#view=report` lays out the selection (the places and metrics of the Select section: the same rows as the Matrix, in its
 orientation); the spec (`src/report/spec.ts`) is in the URL hash, so every report is a permalink, and `report.json` (Export menu)
 is the same spec. **Edit** opens the builder: a preset ("Start from" sets the shared selection, the layout and the title), the layout with its panel budget and, over budget, the fixes (switch layout,
 split into sections, collapse series to leads), the status method, recent window, baseline and years. The **Context
@@ -219,26 +223,26 @@ section, never scroll sideways):
 | layout | what it shows | caps |
 |---|---|---|
 | **Cards** | the Place view's cards, a tab per category | 3 places, 40 panels |
-| **Scorecard** | glyphs and the last value; indicators in rows and places in columns by default (`axes`), one card per row at 390 px | 60 places, 20 indicators |
-| **Small multiples** | per indicator a row of small charts, one per place (the Place view's chart geometry), each with the place, the status and trend glyphs and the last value; the row shares one y axis (the `Shared y axis` / `Free y axis` toggle, spec key `ys=free`) | 3 indicators x 30 places |
-| **Quad plot** | the IEA quad plot: each point is an indicator (a plot per place) or a place (a plot per indicator; one place or one indicator gives one plot) at its recent trend (x) and the departure of its recent mean from its long-term mean (y), in SD units of its own record (`quadPoint()` in `@oceanmetrics/status`); dashed guides at ±1 SD, corner captions worded statistically, a status glyph per point, points without coordinates listed with why, hover tooltip, and the plot as a table | 30 panels |
-| **Map sheet** | one indicator as a choropleth over the chosen places with a period slider, a colour-by choice, the legend and the table (the Map view's model and canvas; Marine Regions places are drawn by their own WMS) | 1 indicator |
-| **Dossier** | for each place (a page in print) and indicator: the chart, the status sentence as the figure's caption, the method, the citation, and Reproduce (configuration hash, the Place view, the values file, at the diver level the DuckDB query) | paged, none |
+| **Scorecard** | glyphs and the last value; metrics in rows and places in columns by default (`axes`), one card per row at 390 px | 60 places, 20 metrics |
+| **Small multiples** | per metric a row of small charts, one per place (the Place view's chart geometry), each with the place, the status and trend glyphs and the last value; the row shares one y axis (the `Shared y axis` / `Free y axis` toggle, spec key `ys=free`) | 3 metrics x 30 places |
+| **Quad plot** | the IEA quad plot: each point is a metric (a plot per place) or a place (a plot per metric; one place or one metric gives one plot) at its recent trend (x) and the departure of its recent mean from its long-term mean (y), in SD units of its own record (`quadPoint()` in `@oceanmetrics/status`); dashed guides at ±1 SD, corner captions worded statistically, a status glyph per point, points without coordinates listed with why, hover tooltip, and the plot as a table | 30 panels |
+| **Map sheet** | one metric as a choropleth over the chosen places with a period slider, a colour-by choice, the legend and the table (the Map view's model and canvas; Marine Regions places are drawn by their own WMS) | 1 metric |
+| **Dossier** | for each place (a page in print) and metric: the chart, the status sentence as the figure's caption, the method, the citation, and Reproduce (configuration hash, the Place view, the values file, at the diver level the DuckDB query) | paged, none |
 
 Every layout but the Map sheet has a collapsible **locator map** on top: the chosen places outlined and, when the
 gazetteer's tiles hold their geometry, the map framed to them (a Marine Regions EEZ is drawn by the publisher's WMS and has
 no geometry of ours to frame, so the map keeps its group's extent); the place names show on hover and are listed under it.
 The report's maps (and the Map view) frame places the short way round the globe (`unionBoxes()` in `viewer/src/lib/map/bounds.ts`: the Pacific sanctuaries are one box of about 134 degrees centred on the Pacific, not the world), never draw the world twice side by side (MapLibre's world copies are off while the world is narrower than the frame, and a view over the antimeridian keeps them but may not zoom out past one world across the frame), and on the globe a world-scale frame opens on the whole sphere (`globeZoom()` in `viewer/src/lib/map/frame.ts`, from MapLibre's camera model). In the Quad plot, labels are placed by `placeLabels()` so that none overlaps a point's glyph or another label: the nearest free spot among 16 directions at growing distances, a leader line from the point when the label stands off, and a note under the plot when there is no room (the table carries every label). Maps are printed as a picture of themselves, drawn in the light theme when the job starts from Download, PDF (Ctrl-P without
-it prints the last picture, in the theme on screen). The MapLibre chunk loads when a map is first shown. The Report shows the places and indicators of the selection
+it prints the last picture, in the theme on screen). The MapLibre chunk loads when a map is first shown. The Report shows the places and metrics of the selection
 that have a value; cells with no value are listed under the report with a prefilled
 GitHub issue. Print (Download, PDF) hides the app chrome, prints the title, permalink and report id with the QR code of the permalink beside them, and uses the light theme.
 
 **Download** (beside Export) makes the report a file, each with the report's title, the date made, the QR code of the permalink
 in the header with the link printed beside it, the caption "Statuses are relative to each place's own record, not better or
-worse.", an overview table of the report's places and indicators in its own order (indicators in rows by category, or places
-in rows, as the Matrix's orientation), the figures by section (per place for Cards and Dossier, per indicator for the other
+worse.", an overview table of the report's places and metrics in its own order (metrics in rows by category, or places
+in rows, as the Matrix's orientation), the figures by section (per place for Cards and Dossier, per metric for the other
 layouts, per section of a split), each with its alt text, its status and trend sentence and its citation from the card model
-(`@oceanmetrics/status`, `placeCitation`), per indicator the provider, licence, citation and method words, a "How to cite this
+(`@oceanmetrics/status`, `placeCitation`), per metric the provider, licence, citation and method words, a "How to cite this
 report" line with the permalink, and what the file leaves out (the maps, the glyphs, a categorical record's chart):
 - **HTML**: one self-contained file (inline CSS, figures as `data:` images, the QR drawn inline, no script, nothing fetched), light, printable.
 - **Word (.docx)**: built in the browser with `docx` (coded styles, as the Atlas's report), the overview in tables of at most 6
@@ -260,7 +264,7 @@ one place id and nothing else is `?place=<id>`, as the Place view's link always 
 keys, so a live report and its subscription pick up what is published later.
 
 **Export, SanctuaryWatch bundle** builds `sanctuarywatch_<place or report id>.zip` in the browser (a store-only ZIP writer,
-`src/report/zip.ts`, loaded with the export): for every place x indicator whose status is iea-sd or names-pct at the year
+`src/report/zip.ts`, loaded with the export): for every place x metric whose status is iea-sd or names-pct at the year
 grain, a folder `<place>__<indicator>/` with `data.json`, `settings.json`, `settings.md`, `captions.md`, `alt.txt`,
 `figure.svg` (the report's chart with its colours resolved from the light theme's tokens) and `figure.png` (that SVG at
 2x), plus one `figures.csv`. The text files are built by `src/report/swBundle.ts`, the same functions
@@ -297,7 +301,7 @@ back to the Place view; `?theme=` and `?brand=` work as in the app, and `main.em
   `src/coverage/changes.ts`) diffs the built `coverage.parquet` against the **published** one (read straight from
   the store before the publish replaces it, `python -m om_indicators.store get indicators/coverage.parquet <file>` then
   `--prev <file>`: the build wipes `catalog/`, and the diff needs what the store holds now) with `@oceanmetrics/catalog/changes` `diffCoverage`: one row per
-  place × indicator at the card's row whose status word changed (`status`), whose latest period advanced (`period`) or
+  place × metric at the card's row whose status word changed (`status`), whose latest period advanced (`period`) or
   that gained its first value (`new`). It writes `catalog/changes/<YYYY-MM-DD>.json` and `.parquet` (only on a day with
   changes; merged with the day's published file, so a re-run adds only what is new), `catalog/changes/latest.json` (every
   build: `checked_at`, the last non-empty day, the last 30 files) and the Atom feeds `catalog/feeds/all.xml`,
@@ -319,15 +323,15 @@ back to the Place view; `?theme=` and `?brand=` work as in the app, and `main.em
   the later table's names; a day's re-run does not repeat a row published under the old names (`mergeRenamed`); and the feeds file the last 30 days' rows under the
   names the catalog holds now (`inFeedNames`), so `feeds/place=ONMS:<CODE>.xml` and `feeds/coll=noaa_sanctuaries.xml` carry the history and
   `feeds/place=NMS:<CODE>.xml` and `feeds/coll=places.xml` are no longer written (an entry keeps the id and link it was first published with).
-- **Viewer:** `.github/workflows/pages.yml` tests, builds (`VITE_BASE=/indicators/`) and checks the size budget on
-  every push touching the viewer, then deploys to https://oceanmetrics.io/indicators/.
+- **Viewer:** `.github/workflows/pages.yml` tests, builds (`VITE_BASE=/dashboards/`) and checks the size budget on
+  every push touching the viewer, then deploys to https://oceanmetrics.io/dashboards/.
 
 ## Map view
 
-`#view=map` colours one indicator over **the places of the selection** (the Select section above the tabs): by its
+`#view=map` colours one metric over **the places of the selection** (the Select section above the tabs): by its
 value (five quantile classes), its departure from the place's own mean (in SD), its status or trend (iea-sd or names-pct, computed by
-`@oceanmetrics/status` as of the period shown), the length of its record, or, for a categorical indicator, its largest class or the share of
-one class. The Period scrubber walks the periods. Hash keys: `ind` (the indicator: the hash's when it is in the selection, else the first selected one with
+`@oceanmetrics/status` as of the period shown), the length of its record, or, for a categorical metric, its largest class or the share of
+one class. The Period scrubber walks the periods. Hash keys: `ind` (the metric: the hash's when it is in the selection, else the first selected one with
 values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` (the place selected), `color` (`value|departure|status|trend|record|class|share`), `t`
 (shared by every view: `2024` or `2024-07`; none = each place's latest), `t2` (the second period of the compare mode, shared like `t`, or a year range `2003-2012`; absent = off),
 `anom` (`1`: the compare mode draws `t2 - t`), `swipe` (the compare handle, 0..1), `cls` (the class `share` maps), `grain`, `proj` (`globe`; absent = the flat map), `bm` (`carto`: CARTO's own basemap without the GEBCO tiers), `layer`
@@ -364,7 +368,7 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
 - **Finding the map's features** (Ben 2026-10-23: he could not find the layer under the map or Then vs Now without asking). With no layer, the
   "Layer under the map" select stands out in a tinted box that says "Add a layer under the map: sea surface temperature, chlorophyll, …", with one
   click to MUR SST at the latest period (`viewer/src/lib/map/startLayer.ts`: `DEFAULT_LAYER` `grid:jplMURSST41mday:sst`, named in the select by
-  `withDefaultLayer` since no manifest indicator lists it) and the hint that Compare then opens Then vs Now. The Map tab reads "Map" with a small
+  `withDefaultLayer` since no manifest metric lists it) and the hint that Compare then opens Then vs Now. The Map tab reads "Map" with a small
   "layers · then vs now" at 1280 (left out under 600 px). Help ▾ → **Try these** lists five views in the shoot script's grammar
   (`viewer/src/lib/tryThese.ts` `TRY_THESE`, tested: the layer, Then vs Now, the difference, a ten-year mean as Then, one place); the same five
   are on oceanmetrics.io `/docs/` "Maps" (oceanmetrics.github.io `data/examples.json`): change both together. Shots `map_start_*`,
@@ -387,8 +391,8 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   (Papahānaumokuākea at MUR's 0.01°). Over the slot the sliced places lose their fill (the slice is masked to them) and keep their class on
   the outline, in the legend and in the table. The legend shows the ramp and a line with the layer's title, its step, how it is drawn
   ("grid slice in the browser (DuckDB-WASM) from ERDDAP at <host>"), its range, and "loading the slice…" until it is in; the credit line
-  names the layer, its producers and its server. The select lists the ERDDAP datasets of the manifest's indicators, one entry per variable,
-  the shown indicator's dataset first.
+  names the layer, its producers and its server. The select lists the ERDDAP datasets of the manifest's metrics, one entry per variable,
+  the shown metric's dataset first.
 - **The engine chunk.** `gridSource.ts` is loaded with `import()` the first time a grid slot asks for a slice: `@oceanmetrics/engine`,
   Apache Arrow, the mask (turf), hyparquet's codecs for the gazetteer's ZSTD GeoParquet, and DuckDB-WASM 1.32.0 (pinned exactly, as obis-hex
   and atlas: 1.33 dev builds broke OPFS), whose mvp and eh wasm and worker files are self-hosted through `?url` imports and booted once a page
@@ -485,7 +489,7 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   at zoom 1 on a phone, as one whose ring runs from 177 to -162). **A period outside the layer's record draws its last (or first) step**
   (`gridLayer.ts` `clampStep`, in the shared slices of `gridKind.ts`; `GridLayerSlot.stepOf`), and the legend says so: "2026-08 is
   past the record of this layer: its last step, 2025-09-01, is drawn" (`clampLine`; IMERG's final run ends months before the
-  indicators). **Turning compare on or off is a history entry** (`hash.ts` `historyStep`; every other change rewrites the entry), so
+  metrics). **Turning compare on or off is a history entry** (`hash.ts` `historyStep`; every other change rewrites the entry), so
   Back returns to the view before it and Forward again, the Map following in place (`keys.mjs`: "Back after compare off", "Forward").
   The cosmetic fixes: the "Compare with" select is 13 rem, so "mean of 2003–2012" reads whole; the difference legend names a year
   range's Then in full once and then "Then" (`compareLegendLine` `secondShort`); the Palette select is hidden under the difference
@@ -493,14 +497,14 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
 - **Every group of the selection is a layered part** of the map, as a place set is (see below): `viewer/src/lib/map/selection.ts` turns the rules into groups; a group chosen in part
   (places picked by id, or some taken away) is drawn restricted to its chosen places (a vector filter; for a Marine Regions group an SLD filter on the
   MRGIDs, up to 120 of them: past that the whole group is drawn). Excluded places are not drawn and not in the legend or the table.
-- **The indicator chooser** lists the indicators of the selection that have values here, with how many of the places; "Another indicator" opens the
-  indicator picker of the Select section.
+- **The metric chooser** lists the metrics of the selection that have values here, with how many of the places; "Another metric" opens the
+  metric picker of the Select section.
 - **Globe and full screen** (the buttons on the map frame, `MapFrameControls.svelte`; rules in `frame.ts`): Flat / Globe sets MapLibre's `globe` projection (`proj=globe` in the hash, honoured by the embed too); every layer kind draws on it: the gazetteer PMTiles, the derived FAO layer, the Marine Regions WMS tiles and the hollow circles. A `--map-sea` colour (the themes) fills what the basemap tiles do not cover (the Arctic cap). **Full screen** uses the Fullscreen API on the wrapper that holds the map, its credit line and the side column (legend, selected place), not MapLibre's control, which takes the canvas alone: the side column floats over the map on the raised `--overlay-*` surface (under the map on a phone). Where the element API is missing (iPhone Safari), the wrapper is expanded to a fixed full-viewport box instead. The button says what it does (Full screen / Exit full screen); Esc and the button leave, and focus stays on the button.
 - **Place sets** (`config/place_sets.yml`, the manifest's `place_sets`; `viewer/src/lib/sets.ts`): a named list of place groups offered as one choice above the groups, with a line of what it combines, in the place picker (a tick: the rule `set:<id>`) and in a link as `pi=set:political` (the old `coll=set:political` on the Map and `colls=set:political` in the Matrix read as the same). `political` is **Ocean by jurisdiction**: the EEZs (`mr_eez`) and the high seas by FAO major fishing area (`fao_high_seas`), which together cover the ocean. A record on a shared boundary counts in each place, so place totals are never summed. An `ecological` set (MEOW and PPOW) waits on UNEP-WCMC's permission and has no data here. The Map draws a set by layering its groups, the vector and derived groups first and the reference (WMS) groups on top (`viewer/src/lib/map/parts.ts`), with one legend, one table and one colour scale across all their places; a click answers from the top group down, so an EEZ over a high-seas piece is the EEZ, and open sea is the piece.
 - **Derived groups:** a gazetteer layer with `kind: "derived"` (layers.json `display: {via, id_from}`) is drawn as the features of its `via` layer (`fao_major_areas`, PMTiles) whose `place_id` is a place's `display_id`; only those features are drawn, each coloured by the value of its place, and a click selects the place, not the FAO area. An FAO polygon covers its EEZs too: it is drawn under the EEZ WMS, and under a set the WMS fills every EEZ opaque (the places with no class in the no-data tint), so only each area's high-seas part shows. We host no geometry of the Marine Regions layers; the FAO major areas are the gazetteer's own PMTiles.
 - **Geometry** is the group's gazetteer collection: vector collections (`noaa_sanctuaries`, `noaa_nerrs`) from the gazetteer's PMTiles, reference
   collections (`mr_eez`) by Marine Regions' own WMS (one request per tile, an SLD plus `ENV`; no Marine Regions geometry is hosted by
-  us). Values are read from every values file of the indicator that holds places of the group.
+  us). Values are read from every values file of the metric that holds places of the group.
 - **Members that are not computed** are drawn as faint outlines (`--map-member`) in a vector group (the other 29 reserves beside Wells),
   and below zoom 7, where an outline is too small to see, also as a small hollow circle at the member's label point in the same faint colour;
   clicking one, or opening a link to it, frames it and offers the same ways forward as an empty Matrix cell. A reference group draws
@@ -515,13 +519,13 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
 - one map: `embed/#view=map&…` with the Map view's keys, for example the live CoastWatch OBIS for the MBON tools page:
 
 ```html
-<iframe src="https://oceanmetrics.io/indicators/embed/?brand=mbon#view=map&ind=obis:species&pi=set:political&grain=decade"
-  title="OBIS species richness by EEZ and high-seas area (Ocean Metrics Reports)" width="100%" height="900" style="border:0"></iframe>
+<iframe src="https://oceanmetrics.io/dashboards/embed/?brand=mbon#view=map&ind=obis:species&pi=set:political&grain=decade"
+  title="OBIS species richness by EEZ and high-seas area (Ocean Metrics Dashboards)" width="100%" height="900" style="border:0"></iframe>
 ```
 
 ## Requests
 
-Anyone with a GitHub account can ask for an indicator the catalog does not hold yet for a place:
+Anyone with a GitHub account can ask for a metric the catalog does not hold yet for a place:
 
 1. **In the viewer:** a place picker row under "Not computed yet" asks for a whole collection (the form with the collection only). A cell that reads "not computed yet" is a dataset erddap-places can compute for that place.
    Opening it offers "Compute it now in erddap-places" (the values in your browser only: nothing is saved and the cell
@@ -529,7 +533,7 @@ Anyone with a GitHub account can ask for an indicator the catalog does not hold 
    opens the issue form `.github/ISSUE_TEMPLATE/indicator-request.yml` filled in with the place, its collection and the
    indicator. The requester adds a purpose and submits.
 2. **Triage, within a minute** (`requests.yml`, `om_indicators/requests.py`): a bot labels the issue and comments why.
-   - `auto`: the indicator is in the manifest, comes from erddap-places, the place's polygon is published by the
+   - `auto`: the metric is in the manifest, comes from erddap-places, the place's polygon is published by the
      gazetteer or served one place at a time by its publisher (the Marine Regions EEZs, `raster.feature_url`), and the
      job is under 50 million grid values;
    - `already`: the values exist (a maintainer's `run` label turns it into a refresh, below);
@@ -580,7 +584,7 @@ Anyone with a GitHub account can ask for an indicator the catalog does not hold 
    are recomputed through `requests.yml`.
 
    **Running it without an issue.** `workflow_dispatch` on `requests.yml` runs the same job from inputs `place`, `coll`,
-   `dataset`, `variable` (the indicator is `erddap:<dataset>:<variable>:mean`, checked like any job) and `publish`
+   `dataset`, `variable` (the metric is `erddap:<dataset>:<variable>:mean`, checked like any job) and `publish`
    (default false). It skips the triage and the comment-and-close steps and writes a summary on the run page. `publish`
    true is the dispatch's `OM_STATS_PUBLISH=publish` (upload, requested-items list, catalog rebuild); false is a dry run
    whatever the repository variable says; publishing still needs the gate's PASS. `reference_version` (an S3 version id of
@@ -588,21 +592,21 @@ Anyone with a GitHub account can ask for an indicator the catalog does not hold 
    the sanctuary ONMS:CINMS, sea surface temperature, published:
 
    ```sh
-   gh workflow run requests.yml -R oceanmetrics/indicators -f place=ONMS:CINMS -f coll=noaa_sanctuaries -f dataset=dhw_5km -f variable=CRW_SST -f publish=true
+   gh workflow run requests.yml -R oceanmetrics/metrics -f place=ONMS:CINMS -f coll=noaa_sanctuaries -f dataset=dhw_5km -f variable=CRW_SST -f publish=true
    ```
 
 Requesters are answered on the issue only; no email is sent.
 
 ### Accepting a request that needs review
 
-A request for a **Copernicus Marine** indicator (`cmems:…`, for example nitrate) at a place outside the sanctuaries is
+A request for a **Copernicus Marine** metric (`cmems:…`, for example nitrate) at a place outside the sanctuaries is
 never run by itself, because the run uses a maintainer's personal Copernicus Marine login. When the place's polygon can be
 fetched (a collection published as vector data, or a Marine Regions one such as the EEZs, served one place at a time) and
 the job is under 10 million grid values (a 40° × 40° box of the ¼° products), the bot labels it `needs-review` and its
 comment says "A maintainer can accept it by adding the `run` label; it runs on Copernicus Marine with the maintainer's
 account". Adding the `run` label (people with triage access only) starts the run job on the Mac mini:
 
-1. the check job runs again and the producer is chosen from the checked indicator id, never from the issue text;
+1. the check job runs again and the producer is chosen from the checked metric id, never from the issue text;
 2. the **Copernicus Marine place producer** (`om_indicators/producers/cmems_place.py`, a thin call into om-extract's
    Copernicus Marine reader, the engine `om-extract run --reader copernicus` runs) fetches the polygon, asks the
    Copernicus Marine Toolbox for the surface layer over the polygon's box (one grid cell of margin; a place across ±180°
@@ -611,7 +615,7 @@ account". Adding the `run` label (people with triage access only) starts the run
    contract. It publishes the place's Parquet, its `provenance.json` and the merged `index.json` under
    `indicators/producers/cmems/` of the bucket through `om-publish.sh` (not behind `OM_STATS_PUBLISH`: this folder is the
    producer's own, not `gazetteer/stats/`). The windows, the subset, the mean, the rows and the provenance are the
-   reader's (`extract_place()`, `build_provenance()`); the producer keeps the request around them (the indicator check,
+   reader's (`extract_place()`, `build_provenance()`); the producer keeps the request around them (the metric check,
    the polygon, the folder, the index, the upload), and `tests/test_cmems_place_golden.py` holds it to the files it wrote
    before the move, byte for byte (`tests/fixtures/cmems_place/`);
 3. the catalog is rebuilt (the `cmems-places` adapter reads that folder into `values/indicator=<id>/coll=<place's
@@ -633,7 +637,7 @@ scripts/build_catalog.sh && scripts/publish_catalog.sh                        # 
 ## The paper
 
 `node scripts/paper_matrix.mjs` turns the manifest and coverage into the figure and table of what is computed where
-(`docs/paper/computed_where.{svg,png,csv}`): one row per indicator series, one column per place collection, the places
+(`docs/paper/computed_where.{svg,png,csv}`): one row per metric series, one column per place collection, the places
 with values, the years and whether a status is given. It was first made for "Coding Ocean Indicators: Patterns and
 People" (PPG-26-197).
 
@@ -651,7 +655,7 @@ line of its own, **cmems JS** ≤ 6 kB, as the engine has: it loads only when a 
 curated list and the wiring (+0.9 kB, 326.6 of 330), the entry the viewer's own key codec in `layerSlot.ts` (103.1 of 110), the rest 210.3 of 212.
 Nothing else was raised.
 
-Raised on 2026-12-20: **all JS except the map chunk, 212 to 214 kB.** The report's Download menu, the Reports definition and the `cmems`
+Raised on 2026-12-20: **all JS except the map chunk, 212 to 214 kB.** The report's Download menu, the Dashboards definition and the `cmems`
 kind, merged the same day, read 211.7 kB together on a laptop and 212.2 kB in CI, and the deploy stopped. Of the growth, 0.7 kB is the map
 package's key codec (`slot-*`), which the `cmems` kind's lazy chunk now shares with the entry, so the bundler gave it a chunk of its own; it is
 counted here because the entry loads it. CI reads up to 1.6 kB more than a laptop on these lines: leave at least that much room before a merge.
@@ -725,7 +729,7 @@ page or of the Report view.
 Off unless the repository variable **`VITE_GA_ID`** (Settings -> Secrets and variables -> Actions -> Variables) holds a
 GA4 measurement id. `pages.yml` passes it to `vite build`; `viewer/src/lib/ga.ts` `gaId()` keeps it only when it matches
 `^G-[A-Z0-9]{4,16}$`, and `navAttrs()` (`viewer/src/lib/brand/brand.ts`) sets it on the bar as
-`<om-nav data-ga data-ga-keep="view" data-ga-title="Ocean Metrics Reports">`. The bar (`@oceanmetrics/nav` >= 0.2.0,
+`<om-nav data-ga data-ga-keep="view" data-ga-title="Ocean Metrics Dashboards">`. The bar (`@oceanmetrics/nav` >= 0.2.0,
 its README "Analytics") loads gtag.js once, with `anonymize_ip`, no Google signals and no ad personalization, and sends a
 page_view on load and on each step (pushState, hashchange) with a rebuilt `page_location`: origin + path + the hash's
 `view` and nothing else (no place, selection, period or report title). The page_title is fixed because a report's
@@ -737,7 +741,7 @@ of 210 kB on 2026-10-23).
   cases in `brand.test.ts`.
 - `npm run check:ga` (after a build; `pages.yml` runs it with `--id "$VITE_GA_ID"`): no page carries a gtag.js script
   tag, and a measurement id is in the bundle exactly when one was given.
-- In a browser: places' `web/scripts/ga-e2e.mjs --url <preview>/indicators/ --id G-TEST000000 --keep view` (this repo has
+- In a browser: places' `web/scripts/ga-e2e.mjs --url <preview>/dashboards/ --id G-TEST000000 --keep view` (this repo has
   no Playwright) checked both builds on 2026-10-23.
 
 The GA4 stream's enhanced measurement "Page changes based on browser history events" must be off (the nav README says why).
