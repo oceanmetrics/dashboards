@@ -42,13 +42,18 @@ export interface IndicatorTreeOpts {
 }
 
 const ofPlaces = (n: number, of: number) => `${n} of ${of} places`
+/** the key of the node that folds the series no place of the selection can have a value for */
+export const UNAVAILABLE = 'unavailable'
+/** its label: one place (the Place view) or several */
+export const unavailableLabel = (nPlaces: number) => `Not available for ${nPlaces === 1 ? 'this place' : 'these places'}`
 const check = (on: number, of: number): Check => (on === 0 ? 'unchecked' : on === of ? 'checked' : 'mixed')
 
 /**
  * the tree of indicators the picker lists: categories in the order given (the vocabulary's by default; "Other" last), each series under its lead's
  * category with its lead as the series' own box and the other members under "more". an indicator is listed when some
  * place of the selection has a value for it, when `showEmpty` is on or when it is chosen already; a search keeps the
- * leaves it matches.
+ * leaves it matches. a series no place of the selection has a value for (a chosen one, or one `showEmpty` lists) is not
+ * offered beside the others: it folds into a last node, "Not available for these places" (`UNAVAILABLE`), closed (audit IND-12).
  */
 export function buildIndicatorPickTree(o: IndicatorTreeOpts): TreeNode[] {
   const { indicators, vocab, terms, chosen, withValues, nPlaces } = o
@@ -84,16 +89,20 @@ export function buildIndicatorPickTree(o: IndicatorTreeOpts): TreeNode[] {
   const leads = [...seriesOf.values()].map(x => x.lead)
   const groups = orderIndicators(leads, { ...(o.order ?? { sort: 'vocab', custom: [] }), group: true }, vocab, terms)
   const labelOf = new Map<string, string>([...terms.map(t => [t.id, t.label] as [string, string]), [CAT_OTHER, 'Other']])
+  const members = (kids: TreeNode[]) => kids.flatMap(k => [...k.children, ...k.more]).map(n => byId.get(n.key)!)
+  const node = (key: string, label: string, kids: TreeNode[]): TreeNode => ({
+    kind: 'category', key, label, state: check(kids.filter(k => k.children[0].state === 'checked').length, kids.length),
+    hint: hint(union(members(kids))), children: kids, more: [],
+  })
+  const none: TreeNode[] = []
   for (const g of groups) {
-    const term = { id: g.id, label: labelOf.get(g.id) ?? g.id }
     const kids = g.items.map(lead => seriesOf.get(lead.series)!.node)
-    if (!kids.length) continue
-    const on = kids.filter(k => k.children[0].state === 'checked').length
-    out.push({
-      kind: 'category', key: term.id, label: term.label, state: check(on, kids.length),
-      hint: hint(union(kids.flatMap(k => [...k.children, ...k.more]).map(n => byId.get(n.key)!))), children: kids, more: [],
-    })
+    // with places to count, a series none of them has a value for goes to the fold
+    const have = nPlaces ? kids.filter(k => union(members([k])) > 0) : kids
+    none.push(...kids.filter(k => !have.includes(k)))
+    if (have.length) out.push(node(g.id, labelOf.get(g.id) ?? g.id, have))
   }
+  if (none.length) out.push({ ...node(UNAVAILABLE, unavailableLabel(nPlaces), none), closed: true })
   return out
 }
 
@@ -101,11 +110,14 @@ export function buildIndicatorPickTree(o: IndicatorTreeOpts): TreeNode[] {
 
 /**
  * a tick on a node as the selection's rules: a leaf is its id, a series its lead (`series:<id>`; the others are opened by hand),
- * a category `cat:<term>`. off takes them out and, when another rule still holds them, excludes them (`ix`).
+ * a category `cat:<term>`, the fold of the unavailable ones each of its series. off takes them out and, when another rule still holds
+ * them, excludes them (`ix`).
  */
 export function toggleSelectedIndicators(
-  sel: IndSel, indicators: Indicator[], vocab: VocabId, known: string[], node: Pick<TreeNode, 'kind' | 'key'>, on: boolean,
+  sel: IndSel, indicators: Indicator[], vocab: VocabId, known: string[], node: Pick<TreeNode, 'kind' | 'key'> & { children?: TreeNode[] }, on: boolean,
 ): IndSel {
+  // the fold of the series not available here: a tick on it is a tick on each of its series
+  if (node.key === UNAVAILABLE && node.kind === 'category') return (node.children ?? []).reduce((s, k) => toggleSeries(s, indicators, k.key, on), sel)
   if (node.kind === 'category') return toggleCategory(sel, indicators, vocab, known, node.key, on)
   if (node.kind === 'series') return toggleSeries(sel, indicators, node.key, on)
   return toggleIndicator(sel, indicators, node.key, on)

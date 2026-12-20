@@ -58,6 +58,13 @@ export function loadGazetteerPlaces(read: () => Promise<Record<string, unknown>[
 }
 export const clearGazetteerPlaces = () => { cache = null }
 
+/** a place of the gazetteer by its id, under either of its ids (`NMS:CINMS` is `ONMS:CINMS`); null when the gazetteer does not hold it */
+export function findPlace(gaz: GazetteerPlaces, placeId: string): Place | null {
+  const id = canonicalPlaceId(placeId)
+  for (const list of gaz.values()) for (const p of list) if (canonicalPlaceId(p.id) === id) return p
+  return null
+}
+
 /** is this a collection of areas (a polygon layer)? lines and points have no extent to compute over */
 export const isPolygonLayer = (geom: string | null | undefined) => !!geom && /polygon/i.test(geom)
 

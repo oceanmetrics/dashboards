@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CoverageRow } from '../../../src/coverage/build.ts'
-import { clearGazetteerPlaces, INDEX_COLUMNS, isPolygonLayer, loadGazetteerPlaces, placesByCollection, placeUniverse, selectionNeedsGazetteer } from './gazetteerPlaces.ts'
+import { clearGazetteerPlaces, findPlace, INDEX_COLUMNS, isPolygonLayer, loadGazetteerPlaces, placesByCollection, placeUniverse, selectionNeedsGazetteer } from './gazetteerPlaces.ts'
 import { indexCoverage } from './matrix.ts'
 import type { Layers } from './data.ts'
 
@@ -54,6 +54,18 @@ describe('the gazetteer index as places', () => {
     clearGazetteerPlaces()
     await expect(loadGazetteerPlaces(async () => { throw new Error('offline') })).rejects.toThrow('offline')
     await expect(loadGazetteerPlaces(async () => ROWS)).resolves.toBeInstanceOf(Map)
+  })
+})
+
+describe('a place link checked against the gazetteer (IND-15)', () => {
+  const g = placesByCollection([...ROWS, { place_id: 'ONMS:CINMS', name: 'Channel Islands', collection: 'noaa_sanctuaries' }])
+  it('finds a place of any collection, a point layer too, and under its other id', () => {
+    expect(findPlace(g, 'NERRS:WEL')?.name).toBe('Wells')
+    expect(findPlace(g, 'CALCOFI:1')?.coll).toBe('calcofi_stations')
+    expect(findPlace(g, 'NMS:CINMS')?.id).toBe('ONMS:CINMS')
+  })
+  it('a place the gazetteer does not hold is null', () => {
+    expect(findPlace(g, 'ONMS:NOPE')).toBeNull()
   })
 })
 

@@ -118,13 +118,17 @@ but the Place view's body; the Place view carries it in its hash and its links).
 - shared by every view: `vocab`, `depth`, `axes=p` (places as rows; the old `axes=t` reads as the default), `empty=1` (show the metrics without values),
   `t` (the period, `2024` or `2024-07`; none = the latest). One `t` drives the Map, the layer under it and, with the period scrubber of build week 3
   (2026-11-13 to 11-19), the Matrix; until then the Matrix, the Report and the Place view carry it untouched, so it survives a switch of views.
-- Matrix only: `q` (a place search that narrows the selection; the toolbar shows it as a chip), `cell` (an open drawer: `place|indicator`), `page` (the page of
+- Matrix only: `q` (a place search that narrows the selection; the Matrix's bar shows it as a chip), `cell` (an open drawer: `place|indicator`), `page` (the page of
   the grid, 60 places a page; 1 is left out) and `unfold` (the OBIS series shown open: series ids, `unfold=obis-fish`).
 - **Old links still open on the same places and metrics** (read when the hash is parsed, dropped on the next write): `colls=a,b` is `pi=coll:a,coll:b`
   (`set:` stays), `xp` is `px`, `xi` is `ix`, `ai` joins `ii` beside `*`, `leads=0` is `ii=all`, and a Map link's `coll=<slug>` is `pi=coll:<slug>`
   with its `ind` joined to `ii`. A Report link's `pi=*` keeps meaning every place.
+- `tour=<id>:<n>` (2026-12-20): a step of a **tour for meetings** (`viewer/src/lib/tour.ts`): a short list of views, each a hash, stepped through
+  with Back and Next in a bar above the page (`TourBar.svelte`), always written last so a step's own keys read as they are. Help ▾ → "A tour for
+  meetings" starts the one tour, `meeting` (six views: the Matrix, a cell, a place's rows, the Map by status, a layer under a place, the Report's
+  Scorecard); "End the tour" keeps the view and drops the key. A link with `#tour=meeting:3` opens a meeting on that step.
 
-**The Select section** (`SelectBar.svelte`) holds the two pickers and a line of what is chosen ("National Marine Sanctuaries · 18 places × 24 metrics").
+**The Select section** (`SelectBar.svelte`) holds the two pickers and, on the Map and the Report, a line of what is chosen ("National Marine Sanctuaries · 18 places × 24 metrics"; the Matrix says it in its own sentence).
 The pickers (`viewer/src/lib/pick/`, one component each for every view; their rules are in `places.ts` / `placesTree.ts` and
 `indicators.ts` / `indicatorsTree.ts`, tested; the panels load on the first open). Each is a button that says what is selected
 and opens a popover (a full-width sheet at 600 px and below; Esc closes it and focus returns to the button, Tab stays inside, arrow keys move through the list). A tick is a change of the rules (`report/tree.ts`).
@@ -135,8 +139,11 @@ and opens a popover (a full-width sheet at 600 px and below; Esc closes it and f
   `gazetteerPlaces.ts`), the first time such a group is opened, chosen or searched; the default selection never reads it. A place with no value is a
   row (or column) of "not computed yet" cells with the ways forward below. A group longer than 300 places lists the first 300.
 - **Metrics** (`multi` in the Select section, `single` in the Map and the Place view): a search, the vocabulary switch (ONMS, NaMES, GOOS EOVs),
-  the "Leads only" switch (`all` against `*`) and "show metrics without values here" switch, and the tree category -> series -> metric,
-  tri-state at each level, with how many of the places chosen have a value. A series ticks its lead; open it for the others.
+  "Group by" (Sanctuary report sections, Ecosystem status themes, Essential ocean variables; each says its source on hover), the
+  "Main metric of each series only" switch (`*` against `all`) and "show metrics without values here" switch, and the tree category -> series -> metric,
+  tri-state at each level, with how many of the places chosen have a value. A series ticks its lead; open it for the others. A series that none of the
+  chosen places has (0 of N places) is folded at the end under **Not available for these places** (closed; ticking it ticks each of its series), so the
+  tree leads with what can have data (`buildIndicatorPickTree`, `UNAVAILABLE`).
 
 **The order** of the rows and columns is part of the shared selection (`src/report/order.ts`, one tested implementation for the Matrix, the Report's
 layouts, the Map's table and the pickers; `ReportSpec.order`), chosen with the **Order** control of the Select section (a button that says
@@ -169,10 +176,14 @@ neighbours move it by a click or a tap, and are always shown on a touch screen, 
 the groups and every layout that lists them follow it; the Scorecard and the Cards keep their exceptions-first order only while the axis has the default order, so an order the reader chose is
 what they see (`style=values` is the way to a plain A-Z Scorecard). The Map's table is by class, then value, until an order is chosen for the places; then it follows it.
 
-**The summary, the sorts, the fold and the pages** (build week 3; `MatrixBar.svelte` wires the rules of `matrix.ts`). Above the grid one line says the
-selection on display, from `@oceanmetrics/catalog` `rollups` over the places (every page) by the metrics shown: "18 places × 19 metrics: 11 above, 94
-within, 12 below, 118 without a status · latest 2025", with the status glyphs (one cell per place × metric; "without a status" is a value with no status: no
-rule, a categorical metric, or too short a record). Every place and metric header says the same counts of its own cells (a metric's over every page) and its latest period (a sentence
+**The summary, the sorts, the fold and the pages** (build week 3; `MatrixBar.svelte` wires the rules of `matrix.ts`). Above the grid **one sentence** says the
+selection on display (`barHead`, `barText`; 2026-12-20, audit IND-08: it replaced the toolbar, the legend strip and the Select section's own count): "11 of 20
+metrics have values for these 18 places, latest 2025. Cells, relative to each metric's own record: 11 above, 94 within, 12 below, 19 without a status.", from
+`@oceanmetrics/catalog` `rollups` over the places (every page) by the metrics shown, with the status glyphs (one cell per place × metric; "without a status" is a
+value with no status: no rule, a categorical metric, or too short a record). Beside it "Show the 9 without values" (`empty=1`) and **How to read a cell**, a
+popover with the key (`MatrixLegend.svelte`) and short help on the status and its window ("the last 5 years for every metric shown": `windowSummary`), the
+trend, the rows and columns, the units (each metric's unit and time step, with `metricHelp` on hover) and the detail levels; Help ▾ → "How to read a cell"
+opens it too. Below it the sorts, **Detail** (Value only, With the recent record, With the source: `depth`) and "Places as rows" (`axes=p`). Every place and metric header says the same counts of its own cells (a metric's over every page) and its latest period (a sentence
 for a screen reader, glyphs and numbers for the eye), on hover and focus, always on a touch screen. Two native selects, **Sort places** (Name A to Z, Most above,
 Most below, Most recent period) and **Sort metrics** (A to Z, Series order leads first, Most above, Most below), write `ps` / `is`; a sort chosen in the Order
 control (north to south, custom) shows in them too. **The OBIS fold**: an OBIS series without a status rule (counts of records and species track sampling
@@ -182,8 +193,16 @@ together, each member marked at its header's edge. The open series are in the ha
 (`pageRows`, `PAGE_SIZE`), across their groups (a group cut by a page keeps its head), with Previous and Next links ("places 61 to 120 of 303 · page 2 of 6",
 `page=2` in the hash; a page out of range is the nearest). The pages are links, so each is a permalink with the selection and the sort; a new selection, order or
 search starts on page 1, a removal or a move keeps the page. The columns (the metrics with a value) are the same on every page. **A place's name** links to
-its record page on the places site, `https://oceanmetrics.io/places/p/<id>` (`placesPageHref`, a new tab), the front door of a place; every cell still opens the
+its record page on the places site, `https://oceanmetrics.io/places/p/<id>/` (`placesPageHref`, a new tab), the front door of a place; every cell still opens the
 drawer, whose "Open in place view" is the deep Place view.
+
+**The Place view's rows** (2026-12-20, audit IND-10): a place lists its metrics as one row each, grouped by the vocabulary's sections, each series' lead first and
+"N more in this series" folded (`MetricRow.svelte`): the title, the value with its unit and period, the spark of the recent record and the status and trend
+words of the card (`rowLabel` in `place.ts`, the label a screen reader hears). A row reads nothing: its card (below) opens under it on a click, and only then
+reads its values file. The view leads with **the one page of the place**, its page in Places (`placesPageHref`, map first, a new tab; audit IND-02), and the
+same place on the Dashboards Map. A place no metric covers is looked up in the gazetteer's index (`findPlace`): one the gazetteer holds links to its page in
+Places; one it does not hold says "`<id>` is not a place in the gazetteer" with a search of the places (`placesSearchHref`, audit IND-15). The status methods
+are named in words (Mean ± 1 SD, Percentiles, Values only: `METHOD_WORDS`), with the package's note on hover.
 
 **The cards** of the Place view (`IndicatorCard.svelte`) say what the places page's cards say, from the same rules (`@oceanmetrics/catalog` `cardsFor` through
 `place.ts` `placeCard`): the title, the status glyph and word, the sentence (coverage's until the browser has computed its own), the method label and note, the
@@ -206,7 +225,7 @@ erddap-places metric **Compute it now in erddap-places** (`<base>erddap-places/?
 it to the catalog** (the repo's `indicator-request.yml` issue form, pre-filled: `place`, `collection`, `indicator`); for a cell
 the metric is not offered for, the place groups it is computed for and the request link; for no data, the reason and the
 dataset's time range. **Place view** (`#view=place&place=<id>&ind=<indicator>`): the place picker (`place` mode) switches place, keeping the metric when the new place has it, and the metric picker (`single`) jumps to a card; the metric opened comes first under "You
-opened" (its card, or a "not computed yet" card with the same ways forward), the others follow, and a breadcrumb
+opened" (its card, or a "not computed yet" card with the same ways forward; a metric the catalog does not hold says so), the others follow as rows, and a breadcrumb
 `Matrix › <place> › <indicator>` leads back to the Matrix with the drawer open on that cell (`cell=<place>|<indicator>`).
 
 ## Report view
@@ -663,7 +682,7 @@ People" (PPG-26-197).
 
 ## Size budget
 
-`node scripts/size-budget.mjs` after `npm run build`, in gzip: entry JS ≤ 110 kB, all JS except the map chunk ≤ 214 kB (200 until 2026-10-23, 205 until the bar, 210 until Try these, 212 until the Download),
+`node scripts/size-budget.mjs` after `npm run build`, in gzip: entry JS ≤ 110 kB, all JS except the map chunk ≤ 218 kB (200 until 2026-10-23, 205 until the bar, 210 until Try these, 212 until the Download, 214 until the audit rows),
 the map chunk (MapLibre, pmtiles and the map components) ≤ 330 kB, the report's Download (export JS) ≤ 140 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
 At the first deploy (2026-10-20) the entry was 86.5 kB and the CSS 6.7 kB. The map chunk has its own budget because
 MapLibre is about 230 kB gzip and is loaded only when the Map view is opened. With the two pickers (2026-10-20) the entry is 107.0 kB and the CSS 14.98 kB (107.6 and 15.0 with the place sets: their code is the Map's or lives in the lazy panels, and their rules reuse `om-*` classes): the picker panels and their rules load on the first open, and rules that several components repeated live once in `viewer/src/app.css` as `om-*` classes (gzip is per file, so each copy cost bytes). Nothing was raised for the pickers. With the globe and full screen (2026-10-20) the entry is 108.1 kB (the hash key, three icons and the overlay tokens, which live in the inlined theme files) and the CSS 14.99 kB: the `--map-sea` and `--overlay-*` tokens and the Menu rule are in `brand/themes/*.css` (inlined in the JS), not in the entry CSS. Nothing was raised. With the shared selection and the Select section (2026-10-20) the entry was 109.7 kB and the CSS 14.9 kB before the merge with the globe and the report layouts (the toggling rules of `report/tree.ts` load with the first tick or removal, the gazetteer's index loader and the picker panels on first use; the Tree's look-alike CSS moved rather than grew).  After the three merges of 2026-10-20 (globe, report layouts, shared selection) the entry was 111.3 kB, over budget; the
@@ -679,6 +698,12 @@ Raised on 2026-12-20: **all JS except the map chunk, 212 to 214 kB.** The report
 kind, merged the same day, read 211.7 kB together on a laptop and 212.2 kB in CI, and the deploy stopped. Of the growth, 0.7 kB is the map
 package's key codec (`slot-*`), which the `cmems` kind's lazy chunk now shares with the entry, so the bundler gave it a chunk of its own; it is
 counted here because the entry loads it. CI reads up to 1.6 kB more than a laptop on these lines: leave at least that much room before a merge.
+
+Raised on 2026-12-20: **all JS except the map chunk, 214 to 218 kB**, for the audit rows of the viewer (0.2.0): the Place view's rows
+(a row per metric, its card on a click: `MetricRow.svelte`, +1.3 kB in the Place view's chunk), the Matrix's one sentence and its key in a
+popover (`MatrixBar.svelte`, which took in the old Toolbar), the plain help for units, time steps and the status window, the gazetteer
+lookup of a place no metric covers, and the tour for meetings (`tour.ts`, `TourBar.svelte`). Together they read 215.8 kB on a laptop (+4.0;
+the entry 105.5 of 110, the CSS 14.9 of 15); 218 keeps CI's 1.6 kB of room. Nothing in the map chunk changed.
 
 With the order (2026-10-20: the ordering rules, the Matrix's drag and drop and keys, the hash keys) the entry is 96.7 kB of 110 (+4.1), the CSS 14.5 kB of 15 (+1.5: the move buttons, the drop bars and the touch rules of the Matrix, the Order control reuses `om-*` classes), the other JS 195.9 kB of 200 (the Order panel, the picker orders and the table order; the map chunk 290.7 kB);
 the Order panel (`OrderPanel.svelte`) is a lazy chunk. Nothing was raised.

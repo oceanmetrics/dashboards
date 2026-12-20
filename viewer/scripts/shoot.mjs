@@ -1,4 +1,5 @@
-// screenshots with the real catalog: the Matrix (matrix_<brand>_<theme>[_390].png, places as rows matrix_*_placerows*,
+// screenshots with the real catalog (2026-12-20 adds the Matrix's key matrix_key_*, the Place view's rows place_rows_*, a wrong place link
+// place_notfound_*, the tour for meetings tour_* and the metric picker's fold matrix_indicators_picker_fold_*): the Matrix (matrix_<brand>_<theme>[_390].png, places as rows matrix_*_placerows*,
 // the place and indicator pickers open matrix_*_places_picker and matrix_*_indicators_picker, the Select section select_*, a group
 // nothing is computed for uncomputed_*, the drawer), the Place view (place_<place>_<brand>_<theme>[_390].png), the
 // Map view (map_<indicator>_<color>_<theme>[_390].png; the layer under it map_layer_*, the compare mode map_compare_*, build week 2's cell
@@ -198,6 +199,25 @@ const clickAt = (lon, lat) => async page => {
   await new Promise(r => setTimeout(r, 800))
 }
 
+// the Matrix's key ("How to read a cell", a popover since 2026-12-20): open it, the legend shots take its #legend
+const openKey = async page => {
+  await page.evaluate(() => [...document.querySelectorAll('.mbar button.trig')].find(b => /How to read a cell/.test(b.textContent ?? ''))?.click())
+  await page.waitForSelector('.pop #legend', { timeout: 5000 })
+  await new Promise(r => setTimeout(r, 300))
+}
+// the Place view's rows (2026-12-20): open the first two, their cards load
+const openRows = async page => {
+  await page.evaluate(() => [...document.querySelectorAll('.pv .mr > button.rh')].slice(0, 2).forEach(b => b.click()))
+  await page.waitForFunction(() => document.querySelectorAll('.mr.open article.card').length >= 2 && !document.querySelector('article.card[aria-busy="true"]'), { timeout: 30000 }).catch(() => {})
+  await new Promise(r => setTimeout(r, 400))
+}
+// the metric picker scrolled to its end: the series not available for these places, folded
+const toPickerEnd = async page => {
+  await openPicker('Metrics', '.select')(page)
+  await page.evaluate(() => { const b = document.querySelector('.pop .body'); if (b) b.scrollTop = b.scrollHeight })
+  await new Promise(r => setTimeout(r, 300))
+}
+
 // the order: the Order control's panel, a drag in progress (a drop bar after a column; a refused drop into another group), the move
 // buttons of a focused header
 const openOrder = async page => {
@@ -286,9 +306,21 @@ const SHOTS = [
   ['matrix_oceanmetrics_light_groups', 'oceanmetrics', 'light', DESKTOP, WELLS, scrollRight],
   ['matrix_oceanmetrics_dark_groups', 'oceanmetrics', 'dark', DESKTOP, WELLS],
   ['matrix_oceanmetrics_light_groups_390', 'oceanmetrics', 'light', PHONE, WELLS],
-  ['legend_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, ''],
-  ['legend_mbon_dark', 'mbon', 'dark', DESKTOP, ''],
-  ['legend_oceanmetrics_light_390', 'oceanmetrics', 'light', PHONE, ''],
+  ['legend_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, '', openKey],
+  ['legend_mbon_dark', 'mbon', 'dark', DESKTOP, '', openKey],
+  ['legend_oceanmetrics_light_390', 'oceanmetrics', 'light', PHONE, '', openKey],
+  // the audit rows of 2026-12-20: the key open over the grid, the Place view's rows (two opened), a wrong place link, the tour for
+  // meetings, and the metric picker's fold of what these places cannot have
+  ['matrix_key_oceanmetrics_dark', 'oceanmetrics', 'dark', DESKTOP, '', openKey],
+  ['place_rows_FKNMS_oceanmetrics_light', 'oceanmetrics', 'light', PLACE, FKNMS, openRows],
+  ['place_rows_FKNMS_oceanmetrics_dark', 'oceanmetrics', 'dark', PLACE, FKNMS, openRows],
+  ['place_rows_FKNMS_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PLACE_PHONE, FKNMS, openRows],
+  ['place_notfound_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, 'view=place&place=ONMS:NOPE'],
+  ['place_notfound_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, 'view=place&place=ONMS:NOPE'],
+  ['tour_place_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, FKNMS + '&tour=meeting:3'],
+  ['tour_map_oceanmetrics_dark_390', 'oceanmetrics', 'dark', MAP_PHONE, 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&color=status&tour=meeting:4'],
+  ['matrix_indicators_picker_fold_oceanmetrics_light', 'oceanmetrics', 'light', DESKTOP, '', toPickerEnd],
+  ['matrix_indicators_picker_fold_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, '', toPickerEnd],
   ['drawer_live_oceanmetrics_light', 'oceanmetrics', 'light', TALL, LIVE],
   ['drawer_live_oceanmetrics_dark', 'oceanmetrics', 'dark', TALL, LIVE],
   ['drawer_live_mbon_light', 'mbon', 'light', TALL, LIVE],
@@ -543,7 +575,6 @@ try {
       await page.waitForFunction(() => !document.querySelector('.rv [aria-busy="true"]') && ![...document.querySelectorAll('.rv .note')].some(n => /Recomputing/.test(n.textContent ?? ''))
         && !document.querySelector('.rv .qp [role=status], .rv .sm [role=status]') && [...document.querySelectorAll('.rv .map')].every(m => m.dataset.state === 'done'), { timeout: 60000 })
     }
-    // a Place view is ready when it has cards and none is still loading
     if (hash.includes('view=map')) await page.waitForSelector('.map[data-state=done]', { timeout: 60000 })
     // the layer under the map: its collection is read, then the engine boots, the polygons and axes arrive and the slice is
     // computed; the legend says "loading the slice" until it is drawn (or says why not), then the map is idle again
@@ -564,7 +595,8 @@ try {
       await new Promise(r => setTimeout(r, 500))
       await page.waitForSelector('.map[data-state=done]', { timeout: 90000 })
     }
-    if (hash.includes('view=place')) await page.waitForFunction(() => document.querySelector('article.card') && !document.querySelector('article.card[aria-busy="true"]'), { timeout: 30000 })
+    // a Place view is ready when it has its rows, a card or its notice, no card is still loading and no place is being looked up
+    if (hash.includes('view=place')) await page.waitForFunction(() => document.querySelector('.pv .mr, .pv article.card, .pv [role=alert], .pv .mbon-notice') && !document.querySelector('article.card[aria-busy="true"]') && !/Looking for/.test(document.querySelector('.pv')?.textContent ?? ''), { timeout: 30000 })
     await page.evaluate(() => document.fonts.ready)
     // the globe asks for more tiles after the map first says it is idle: give it a few seconds
     if (hash.includes('proj=globe')) await new Promise(r => setTimeout(r, 6000))

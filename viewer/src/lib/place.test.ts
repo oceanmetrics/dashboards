@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parquetReadObjects } from 'hyparquet'
 import { placeCitation } from '@oceanmetrics/catalog/cards'
-import { cardModel, contractColumns, coveredIndicators, defaultMethod, fileName, grainsOf, groupCards, indexCoverage, placeCard, placeCoverage, placeCsv, primaryGrain, seriesOf, toggleGrains } from './place.ts'
+import { cardModel, contractColumns, coveredIndicators, defaultMethod, fileName, grainsOf, groupCards, indexCoverage, METHOD_WORDS, placeCard, placeCoverage, placeCsv, primaryGrain, rowLabel, seriesOf, toggleGrains } from './place.ts'
 import { placeParquet } from './parquetOut.ts'
 import { groupByPlace, normalizeValueRow } from './valuesData.ts'
 import type { PlaceRow } from './valuesData.ts'
@@ -257,5 +257,20 @@ describe('the shared card (@oceanmetrics/catalog cardsFor, the places page’s w
     expect(placeCard({ version: 'v' }, ind({ status_method: 'values' }), 'NMS:A', cov({ status: null, trend: null }), 'b/')!.statusWord).toBe('no status rule')
     expect(placeCard({ version: 'v' }, i, 'NMS:A', null, 'b/')).toBeNull()
     expect(placeCard({ version: 'v' }, i, 'NMS:A', cov({ last_value: null }), 'b/')).toBeNull()
+  })
+})
+
+describe('a metric’s row in the Place view (IND-10)', () => {
+  const c = { title: 'Sea surface temperature (CRW)', value: '26.96', unit: '°C', period: '2025', statusWord: 'above its own record', trend: 'flat' as const }
+  it('says the card’s value, unit, period, status and trend in one line', () => {
+    expect(rowLabel(c, { title: 'x' })).toBe('Sea surface temperature (CRW): 26.96 °C in 2025, above its own record, trend flat')
+    expect(rowLabel({ ...c, title: 'Bleaching alert', value: 'No Stress 82%', unit: '', statusWord: 'no status rule', trend: null }, { title: 'x' }))
+      .toBe('Bleaching alert: No Stress 82% in 2025, no status rule')
+  })
+  it('without a card (no value) says so', () => {
+    expect(rowLabel(null, { title: 'Nitrate' })).toBe('Nitrate: no values here')
+  })
+  it('IND-16: the status methods have plain words on their buttons', () => {
+    expect(METHOD_WORDS).toEqual({ 'iea-sd': 'Mean ± 1 SD', 'names-pct': 'Percentiles', values: 'Values only' })
   })
 })
