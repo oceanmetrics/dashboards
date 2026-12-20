@@ -3,7 +3,8 @@
 // range, time and elevation), the tile url template for MapLibre, the GetLegend answer as a ramp, and a clicked value
 // (GetFeatureInfo, whose GeoJSON point comes back [lat, lon]). no MapLibre and no DOM: the capabilities are read with regular
 // expressions, so the tests run in node. measured 2026-12-20 (README "Copernicus Marine tiles").
-import { WMTS_HOST, WMTS_URL } from './cmemsLayer.ts'
+export const WMTS_URL = 'https://wmts.marine.copernicus.eu/teroWmts'
+export const WMTS_HOST = 'wmts.marine.copernicus.eu'
 
 /** one layer of the capabilities: `<product>/<dataset with version>/<variable>` */
 export interface WmtsLayer {

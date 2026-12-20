@@ -1,93 +1,9 @@
-// the `cmems` kind of the layer slot, its rules in plain functions: Copernicus Marine's own map tiles (its public WMTS, drawn
-// by its server for the whole ocean) under the places, for the monthly datasets of the two products the owner chose
-// (2026-12-20): the Global Ocean Physics Reanalysis (GLOBAL_MULTIYEAR_PHY_001_030) and the Global Ocean Biogeochemistry
-// Hindcast (GLOBAL_MULTIYEAR_BGC_001_029). here: the curated layers, the month a period draws, the dataset (multi-year `my`
-// or interim `myint`) that holds it, the legend line and the credit. the WMTS requests and their answers (capabilities, tile
-// and legend urls, a clicked value) are cmemsWmts.ts; the slot itself (a MapLibre raster source) is cmemsKind.ts, a lazy chunk
-// loaded when a cmems layer is first chosen. no MapLibre here.
-//
-// what server-drawn tiles cannot do: they are not cut to the places, their colour range is the server's (fixed per layer in
-// its capabilities; COLORSCALERANGE and VMIN/VMAX are ignored, measured 2026-12-20), and there is no slice in the browser, so
-// Compare, Difference and Palette are off for this kind (`SERVER_DRAWN_LINE`), said where those controls sit.
-import { latLonText } from './gridLayer.ts'
-import type { LayerChoice } from './gridLayer.ts'
-
-export const CMEMS_KIND = 'cmems'
-export const WMTS_URL = 'https://wmts.marine.copernicus.eu/teroWmts'
-export const WMTS_HOST = 'wmts.marine.copernicus.eu'
-
-export interface CmemsProduct {
-  id: string
-  title: string
-  doi: string
-  /** the multi-year monthly dataset, without its version suffix: the id of the hash key (`cmems:<dataset>:<variable>`) */
-  dataset: string
-  /** the grid step in degrees (both axes) */
-  step: number
-  group: string
-}
-
-/** the two products, as their STAC and capabilities name them (read 2026-12-20) */
-export const CMEMS_PRODUCTS: readonly CmemsProduct[] = [
-  { id: 'GLOBAL_MULTIYEAR_PHY_001_030', title: 'Global Ocean Physics Reanalysis', doi: '10.48670/moi-00021', dataset: 'cmems_mod_glo_phy_my_0.083deg_P1M-m', step: 1 / 12, group: 'Copernicus Marine physics reanalysis, monthly' },
-  { id: 'GLOBAL_MULTIYEAR_BGC_001_029', title: 'Global Ocean Biogeochemistry Hindcast', doi: '10.48670/moi-00019', dataset: 'cmems_mod_glo_bgc_my_0.25deg_P1M-m', step: 0.25, group: 'Copernicus Marine biogeochemistry hindcast, monthly' },
-]
-
-export interface CmemsVariable {
-  dataset: string
-  variable: string
-  /** plain words */
-  label: string
-  /** the unit as the legend says it */
-  units: string
-  /** where the tile draws it: the top level of a 3-D variable (the capabilities' default elevation), the sea floor, or a 2-D field */
-  level: 'surface' | 'floor' | 'field'
-}
-
-const PHY = CMEMS_PRODUCTS[0].dataset
-const BGC = CMEMS_PRODUCTS[1].dataset
-/** the curated layers, each one the capabilities of the monthly dataset offer (checked 2026-12-20; a 3-D one draws its top level) */
-export const CMEMS_VARIABLES: readonly CmemsVariable[] = [
-  { dataset: PHY, variable: 'thetao', label: 'Sea water temperature', units: '°C', level: 'surface' },
-  { dataset: PHY, variable: 'so', label: 'Salinity', units: 'PSU', level: 'surface' },
-  { dataset: PHY, variable: 'zos', label: 'Sea surface height', units: 'm', level: 'field' },
-  { dataset: PHY, variable: 'mlotst', label: 'Mixed layer depth', units: 'm', level: 'field' },
-  { dataset: PHY, variable: 'bottomT', label: 'Bottom temperature', units: '°C', level: 'floor' },
-  { dataset: BGC, variable: 'chl', label: 'Chlorophyll', units: 'mg/m³', level: 'surface' },
-  { dataset: BGC, variable: 'o2', label: 'Dissolved oxygen', units: 'mmol/m³', level: 'surface' },
-  { dataset: BGC, variable: 'no3', label: 'Nitrate', units: 'mmol/m³', level: 'surface' },
-  { dataset: BGC, variable: 'po4', label: 'Phosphate', units: 'mmol/m³', level: 'surface' },
-  { dataset: BGC, variable: 'ph', label: 'pH', units: '', level: 'surface' },
-  { dataset: BGC, variable: 'nppv', label: 'Net primary production', units: 'mg C/m³/day', level: 'surface' },
-]
-
-// ---- the key ----
-
-export const cmemsKey = (v: Pick<CmemsVariable, 'dataset' | 'variable'>) => `${CMEMS_KIND}:${v.dataset}:${v.variable}`
-
-/** whether a hash `layer` is a Copernicus Marine one (server-drawn tiles) */
-export const isCmemsLayer = (layer: string | null | undefined): boolean => !!layer && layer.startsWith(`${CMEMS_KIND}:`)
-
-/** the product and the curated variable a key names; null for anything not in the curated set */
-export function cmemsLayerOf(spec: { id: string; variable: string | null }): { product: CmemsProduct; variable: CmemsVariable } | null {
-  const product = CMEMS_PRODUCTS.find(p => p.dataset === spec.id)
-  const variable = CMEMS_VARIABLES.find(v => v.dataset === spec.id && v.variable === spec.variable)
-  return product && variable ? { product, variable } : null
-}
-
-// ---- the picker's choices ----
-
-/** one choice per curated layer, named in plain words with its unit, under its product */
-export function cmemsChoices(): LayerChoice[] {
-  return CMEMS_VARIABLES.map(v => ({ value: cmemsKey(v), label: `${v.label}${v.units ? ` (${v.units})` : ''}`, group: CMEMS_PRODUCTS.find(p => p.dataset === v.dataset)!.group }))
-}
-
-/** the select's choices with the curated Copernicus Marine layers after the others; a curated one is never also "From the link" */
-export function withCmemsChoices(choices: readonly LayerChoice[]): LayerChoice[] {
-  const ours = cmemsChoices()
-  const keys = new Set(ours.map(c => c.value))
-  return [...choices.filter(c => !(keys.has(c.value) && c.group === 'From the link')), ...ours]
-}
+// the `cmems` kind of the layer slot, its rules in plain functions (cmemsChoices.ts has the curated layers and the keys): the
+// month a period draws, the dataset (multi-year `my` or interim `myint`) that holds it, the tiles' zoom, the legend line and
+// the credit. the WMTS requests and their answers (capabilities, tile and legend urls, a clicked value) are cmemsWmts.ts; the
+// slot itself (a MapLibre raster source) is cmemsKind.ts. all three load together, the first time a cmems layer is chosen. no
+// MapLibre here.
+import type { CmemsProduct, CmemsVariable } from './cmemsChoices.ts'
 
 // ---- the month drawn ----
 
@@ -204,11 +120,9 @@ export function cmemsLegendLine(o: { title: string; month: string | null; level:
   return bits.join(' · ') + (o.problem ? ` · ${o.problem}` : o.month ? '' : ' · loading…')
 }
 
-/** the value under a click, as the legend's "Cell:" line says it: value and unit at the month, the cell centre, and its source */
-export function clickLine(v: { value: number; lat: number; lon: number }, units: string, month: string): string {
+/** the value under a click, as the legend's "Cell:" line says it: value and unit at the month, the cell centre (gridLayer.ts
+ * `latLonText`, given by the caller so this module stays apart from the grid kind's), and its source */
+export function clickLine(v: { value: number }, centre: string, units: string, month: string): string {
   const val = Math.abs(v.value) >= 1000 ? v.value.toFixed(0) : Math.abs(v.value) >= 100 ? v.value.toFixed(1) : Math.abs(v.value) >= 0.1 ? v.value.toFixed(2) : v.value.toPrecision(2)
-  return `Cell: ${val}${units ? ` ${units}` : ''} in ${monthWords(month)} · ${latLonText(v.lat, v.lon)} (Copernicus Marine GetFeatureInfo)`
+  return `Cell: ${val}${units ? ` ${units}` : ''} in ${monthWords(month)} · ${centre} (Copernicus Marine GetFeatureInfo)`
 }
-
-/** what the Map says where Compare, Difference and Palette sit when the layer is Copernicus Marine's */
-export const SERVER_DRAWN_LINE = 'Compare, Difference and Palette need a layer sliced in the browser; Copernicus Marine draws these tiles on its server, at its own colours.'

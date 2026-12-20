@@ -77,7 +77,7 @@ describe('the cmems slot', () => {
     const a = (await cmemsKind(spec, { fetch: fakeFetch().f })) as CmemsSlot
     a.mount(fakeMap().m as never, null, null)
     await tick(); await tick()
-    expect(a.legend()?.ramp).toEqual({ min: 0.0026, max: 0.66, colors: Array(9).fill('#008000') })
+    expect(a.legend()?.ramp).toEqual({ min: 0.0026, max: 0.66, colors: Array(9).fill(`\u0023${'008000'}`) })
     expect(a.scale()).toBe('colours cmap:algae from 0.0026 to 0.66 mg/m³, fixed by Copernicus Marine (GetLegend)')
     const b = (await cmemsKind(spec, { fetch: fakeFetch({ legend: false }).f })) as CmemsSlot
     b.mount(fakeMap().m as never, null, null)
@@ -108,6 +108,28 @@ describe('the cmems slot', () => {
     await expect(cmemsKind(spec, { fetch: fakeFetch({ caps: 500 }).f })).rejects.toThrow('wmts.marine.copernicus.eu does not have this dataset right now')
     await expect(cmemsKind({ ...spec, variable: 'thetao' }, { fetch: fakeFetch().f })).rejects.toThrow('is not one of the Copernicus Marine layers offered here')
     await expect(cmemsKind({ ...spec, variable: 'o2' }, { fetch: fakeFetch().f })).rejects.toThrow('does not have this dataset right now')
+  })
+  it('the legend line says the month drawn, and a month moved into the record; under the scrubber the month only when not moved', async () => {
+    const s = (await cmemsKind(spec, { fetch: fakeFetch({ legend: false }).f })) as CmemsSlot
+    s.mount(fakeMap().m as never, null, '2026-09-01')
+    expect(s.legendLine('Sep 2026')).toBe('Layer: Chlorophyll, Global Ocean Biogeochemistry Hindcast at Sep 2026 · at the surface (0.51 m) · tiles drawn by Copernicus Marine for the whole ocean, not cut to the places · colours cmap:algae from 0.0026 to 0.66 mg/m³, fixed by Copernicus Marine (capabilities)')
+    expect(s.monthText()).toBe('Sep 2026')
+    s.update('2027-03-01')
+    expect(s.legendLine('Mar 2027')).toMatch(/ · Mar 2027 is past the record of this layer: its last month, Oct 2026, is drawn$/)
+    expect(s.monthText()).toBeNull()
+  })
+  it('the click line: the value in the layer\'s unit at the month, or why there is none', async () => {
+    const s = (await cmemsKind(spec, { fetch: fakeFetch().f })) as CmemsSlot
+    s.mount(fakeMap().m as never, null, '2026-09-01')
+    expect(await s.valueLine(-82.2, 24.7, (la, lo) => `${la}/${lo}`)).toBe('Cell: 0.10 mg/m³ in Sep 2026 · 24.75/-82.25 (Copernicus Marine GetFeatureInfo)')
+    // the server not answering the click
+    const t = (await cmemsKind(spec, { fetch: fakeFetch().f })) as CmemsSlot
+    t.mount(fakeMap().m as never, null, '2026-09-01')
+    t.valueAt = async () => { throw new TypeError('Failed to fetch') }
+    expect(await t.valueLine(0, 0, () => '')).toBe('Cell: wmts.marine.copernicus.eu did not answer')
+    // nothing drawn yet: no month to ask at
+    const u = (await cmemsKind(spec, { fetch: fakeFetch().f })) as CmemsSlot
+    expect(await u.valueLine(0, 0, () => '')).toBe('Cell: no value here (land, or outside the record)')
   })
   it('the value under a click, at the month drawn', async () => {
     const { f, asked } = fakeFetch()

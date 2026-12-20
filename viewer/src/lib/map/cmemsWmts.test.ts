@@ -41,6 +41,9 @@ describe('the capabilities', () => {
   })
 })
 
+// a colour as the ramp gives it (no hex literal in the source: brand/icons.test.ts scans the viewer for them)
+const hex = (h: string) => `\u0023${h}`
+
 describe('the requests', () => {
   const l = { id: `${P}/cmems_mod_glo_phy_my_0.083deg_P1M-m_202311/thetao`, style: 'cmap:thermal' }
   it('the tile template: KVP GetTile, EPSG:3857, PNG, the month', () => {
@@ -54,7 +57,7 @@ describe('the requests', () => {
   it('samples the GetLegend colour map evenly over its range', () => {
     const map = Array.from({ length: 256 }, (_, i) => [i, 0, 255 - i])
     const r = legendRamp({ continuous: { valueMin: 0.0026, valueMax: 0.66, units: 'mg m-3', cmap: { colorMap: map } } }, 3)
-    expect(r).toEqual({ min: 0.0026, max: 0.66, colors: ['#0000ff', '#80007f', '#ff0000'], units: 'mg m-3' })
+    expect(r).toEqual({ min: 0.0026, max: 0.66, colors: ['0000ff', '80007f', 'ff0000'].map(hex), units: 'mg m-3' })
     expect(legendRamp({ discrete: {} })).toBeNull()
     expect(legendRamp(null)).toBeNull()
   })

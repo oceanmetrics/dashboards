@@ -6,13 +6,14 @@
 // cmemsWmts.ts; this file is a lazy chunk, loaded when a cmems layer is first chosen (MapView registers it by import()).
 import type { ErrorEvent, Map as MlMap } from 'maplibre-gl'
 import type { LayerSlot, SlotFactory, SlotKind } from './layerSlot.ts'
+import { CMEMS_KIND, cmemsLayerOf } from './cmemsChoices.ts'
 import {
-  CMEMS_KIND, CMEMS_VIA, cmemsCredit, cmemsLayerOf, cmemsTitle, interimOf, levelText, monthOf, pickDataset, scaleText, TILE_OPACITY, tileMaxZoom, wmtsTime,
+  clickLine, CMEMS_VIA, cmemsCredit, cmemsLegendLine, cmemsTitle, interimOf, levelText, monthOf, monthWords, moveLine, pickDataset, scaleText, TILE_OPACITY,
+  tileMaxZoom, wmtsTime,
 } from './cmemsLayer.ts'
 import type { MonthPick } from './cmemsLayer.ts'
-import { capabilitiesUrl, CMEMS_MISSING, cmemsProblem, exceptionText, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, tileTemplate } from './cmemsWmts.ts'
+import { capabilitiesUrl, CMEMS_MISSING, cmemsProblem, exceptionText, featureInfoUrl, featureValue, layersOf, legendRamp, legendUrl, tileTemplate, WMTS_HOST } from './cmemsWmts.ts'
 import type { WmtsLayer } from './cmemsWmts.ts'
-import { WMTS_HOST } from './cmemsLayer.ts'
 
 /** a cmems slot with what the Map adds to its legend */
 export interface CmemsSlot extends LayerSlot {
@@ -28,6 +29,12 @@ export interface CmemsSlot extends LayerSlot {
   retry(): void
   /** the value under a point at the month drawn (GetFeatureInfo); null off the data */
   valueAt(lng: number, lat: number): Promise<{ value: number; units: string | null; lat: number; lon: number } | null>
+  /** the legend's line (cmemsLayer.ts `cmemsLegendLine`), with what a month moved into the record says, `asked` being the period asked in words */
+  legendLine(asked: string | null): string
+  /** the month drawn in words, for under the Period scrubber; null when it was moved into the record, or nothing draws */
+  monthText(): string | null
+  /** the legend's "Cell:" line for a click, the cell centre in the caller's words (gridLayer.ts `latLonText`) */
+  valueLine(lng: number, lat: number, centre: (lat: number, lon: number) => string): Promise<string>
 }
 
 export const SOURCE_ID = 'slot:cmems'
@@ -163,6 +170,18 @@ export const cmemsKind: SlotFactory = async (spec, opts) => {
       if (!l || !pick) return null
       const r = await fetchFn(featureInfoUrl(l, wmtsTime(pick.month), lng, lat, maxzoom))
       return r.ok ? featureValue(await r.json()) : null
+    },
+    legendLine(asked) {
+      const line = cmemsLegendLine({ title, month: pick?.month ?? null, level: slot.level(), scale: slot.scale(), problem })
+      return pick?.clamped && asked ? `${line} · ${moveLine(asked, pick.month, pick.clamped)}` : line
+    },
+    monthText: () => (pick && !pick.clamped && !problem ? monthWords(pick.month) : null),
+    async valueLine(lng, lat, centre) {
+      const month = pick?.month
+      try {
+        const v = month ? await slot.valueAt(lng, lat) : null
+        return v && month ? clickLine(v, centre(v.lat, v.lon), variable.units, month) : 'Cell: no value here (land, or outside the record)'
+      } catch { return `Cell: ${WMTS_HOST} did not answer` }
     },
   }
   return slot

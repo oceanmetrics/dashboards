@@ -39,10 +39,12 @@
   import type { MapItem } from './classes.ts'
   import { dataCredit, partsCredit, slotCredit } from './credit.ts'
   import { parseLayerKey, registerSlotKind, slotFor } from './layerSlot.ts'
-  import type { LayerSlot } from './layerSlot.ts'
+  import type { LayerSlot, SlotKind } from './layerSlot.ts'
+  import { CMEMS_KIND, isCmemsLayer, SERVER_DRAWN_LINE, withCmemsChoices } from './cmemsChoices.ts'
+  import type { CmemsSlot } from './cmemsKind.ts'
   import { gridKind } from './gridKind.ts'
   import type { GridLayerSlot } from './gridKind.ts'
-  import { cellCountLine, cellReadout, cellRows, clampLine, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, rampChoices, readoutPlace, slicedIds, slicePlaces, slicePlacesKey, slotLegendLine, stepDate } from './gridLayer.ts'
+  import { cellCountLine, cellReadout, cellRows, clampLine, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, rampChoices, readoutPlace, slicedIds, slicePlaces, slicePlacesKey, slotLegendLine, stepDate } from './gridLayer.ts'
   import { defaultRampFor, RAMPS } from '@oceanmetrics/map'
   import type { CellProps, GridSlot } from '@oceanmetrics/map'
   import { compareToggle, shortcutFor } from '../keys.ts'
@@ -85,6 +87,8 @@
   const t0 = performance.now()
   // the grid kind slices the places the map draws now (read when a slot is made; a new set of places makes a new slot)
   registerSlotKind('grid', gridKind(() => untrack(() => sliceSel)))
+  // Copernicus Marine's own tiles (cmemsLayer.ts): the kind and its WMTS rules load with the first such layer
+  registerSlotKind(CMEMS_KIND as SlotKind, (spec, opts) => import('./cmemsKind.ts').then(k => k.cmemsKind(spec, opts)))
   const m = $derived(catalog.manifest)
 
   // ---- what is mapped: the groups of the selection and the indicator ----
@@ -232,20 +236,23 @@
     if (!spec || !haveParts) return
     let live = true
     try {
-      slotFor(spec, { onchange: () => { if (live) slotTick++ } }).then(
+      slotFor(spec as Parameters<typeof slotFor>[0], { onchange: () => { if (live) slotTick++ } }).then(
         sl => { if (live) slot = sl },
         e => { if (live) slotError = `The layer ${layerKey} did not load (${e instanceof Error ? e.message : String(e)}).` },
       )
     } catch (e) { slotError = `The layer ${layerKey} cannot be drawn here (${e instanceof Error ? e.message : String(e)}).` }
     return () => { live = false }
   })
-  const layerOptions = $derived(withDefaultLayer(layerChoices(m.indicators, ind, view.layer)))
+  const layerOptions = $derived(withCmemsChoices(withDefaultLayer(layerChoices(m.indicators, ind, view.layer))))
+  // Copernicus Marine's tiles are drawn by its server: no second period, no difference, no palette of ours (cmemsLayer.ts)
+  const serverDrawn = $derived(isCmemsLayer(view.layer))
+  const cm = $derived((slot as CmemsSlot | null)?.serverDrawn ? (slot as CmemsSlot) : null)
   const slotLegend = $derived.by(() => { void slotTick; return slot?.legend() ?? null })
   // the places the slice covers: their fills give way to it (MapCanvas), the ones it leaves out keep theirs
   const sliced = $derived.by(() => { void slotTick; return slicedIds(sliceSel.places, (slot as GridLayerSlot | null)?.leftOut?.() ?? [], slotLegend, !!slot) })
 
   // ---- compare: the same layer at a second period t2 (the hash's), left of the swipe; or t2 - t per cell (anom=1) ----
-  const compareOn = $derived(!!view.t2)
+  const compareOn = $derived(!!view.t2 && !serverDrawn)
   const anomOn = $derived(!!view.t2 && view.anom)
   // a year range stays as it is: the companion averages its periods at the month of t
   const slot2T = $derived(isYearRange(view.t2) ? view.t2 : stepDate(view.t2))
@@ -289,6 +296,8 @@
     void slotTick
     const l = slotLegend
     if (!l || !model) return slotError
+    // the month drawn, where it is drawn, the honest line on the tiles and the colour scale; a month moved into the record says so
+    if (cm) return cm.legendLine(slotT ? periodLabel(slotT, model.grain) : null)
     const g = slot as GridLayerSlot | null
     const left = g?.leftOut ? leftOutLine(g.leftOut(), g.without(), placeName) : ''
     void slot2Tick
@@ -306,6 +315,7 @@
   const layerDay = $derived.by(() => {
     const l = slotLegend
     const g = slot as GridLayerSlot | null
+    if (cm) return cm.monthText()
     if (!l || !model || l.problem || g?.stepOf?.(slotT)) return null
     const day = g?.dayOf?.(slotT) ?? null
     return day ? sliceAt(slotT, day, t => periodLabel(t, model.grain)) : null
@@ -368,6 +378,14 @@
   const tip = $derived(hover ? readoutPlace(hover.x, hover.y, frameW, frameH) : null)
   $effect(() => { void layerKey; void slotT; void slot2T; hover = null })
 
+  // ---- a click with Copernicus Marine's tiles: the value under it, from its GetFeatureInfo, in the legend's "Cell:" line ----
+  let clicked = $state('')
+  $effect(() => { void layerKey; void slotT; clicked = '' })
+  function askValue(s: CmemsSlot, lng: number, lat: number) {
+    clicked = 'Cell: asking Copernicus Marine…'
+    s.valueLine(lng, lat, latLonText).then(t => { if (cm === s) clicked = t })
+  }
+
   // ---- the keyboard: `l` turns the compare mode on and off (erddap-places' lens key) ----
   let layerBox = $state<HTMLElement>()
   let keyNote = $state('')
@@ -375,6 +393,7 @@
   function onkey(e: KeyboardEvent) {
     const el = e.target as HTMLElement | null
     if (!model || !shortcutFor({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, targetTag: el?.tagName, targetEditable: el?.isContentEditable })) return
+    if (serverDrawn) { e.preventDefault(); keyNote = SERVER_DRAWN_LINE; return }
     const r = compareToggle({ on: compareOn, layer: view.layer, t2Default: t2Default ? periodToT(t2Default, model.grain) : null })
     if (r === 'no-layer') {
       e.preventDefault()
@@ -403,6 +422,7 @@
     return cm.kind === 'value' || cm.kind === 'class' ? null : { place, kind: cm.kind === 'na' ? 'na' as const : isLiveProducer(ind) ? 'live' as const : 'nodata' as const }
   })
   function onpick(p: { placeId: string | null; lng: number; lat: number; name?: string | null; group?: string | null }) {
+    if (cm) askValue(cm, p.lng, p.lat)
     marker = p.placeId ? { lng: p.lng, lat: p.lat } : null
     if (p.placeId) pickedName = { id: p.placeId, name: p.name ?? '', group: p.group ?? null }
     onpatch({ place: p.placeId })
@@ -506,14 +526,15 @@
       {#if keyNote}<span class="hint" role="status">{keyNote}</span>{/if}
     </div>
     <!-- the difference keeps its own diverging ramp: no palette to choose then -->
-    {#if paletteShown(view.layer, anomOn)}
+    {#if paletteShown(view.layer, anomOn) && !serverDrawn}
       <div class="group layer">
         <Select label="Palette" value={pal ?? ''} options={palOptions} onchange={(v: string) => onpatch({ pal: v || null })} />
       </div>
     {/if}
     <div class="group compare" role="group" aria-label="Compare two periods">
-      <Toggle label="Compare" hint={view.layer ? 'the layer at a second period, with a swipe' : 'choose a layer under the map first'} checked={compareOn}
-        disabled={!view.layer || periods.length < 2} onchange={(on: boolean) => onpatch(on ? { t2: t2Default ? periodToT(t2Default, model.grain) : null } : { t2: null, anom: false, swipe: null })} />
+      <Toggle label="Compare" hint={serverDrawn ? 'not for Copernicus Marine’s tiles' : view.layer ? 'the layer at a second period, with a swipe' : 'choose a layer under the map first'} checked={compareOn}
+        disabled={!view.layer || serverDrawn || periods.length < 2} onchange={(on: boolean) => onpatch(on ? { t2: t2Default ? periodToT(t2Default, model.grain) : null } : { t2: null, anom: false, swipe: null })} />
+      {#if serverDrawn}<span class="hint" role="status">{SERVER_DRAWN_LINE}</span>{/if}
       {#if compareOn}
         <div class="with"><Select label="Compare with" value={view.t2 ?? ''} options={t2Options} onchange={(v: string) => onpatch({ t2: v || null })} /></div>
         <Toggle label="Difference" hint={`${leftLabel} minus ${rightLabel}, per cell`} checked={anomOn} onchange={(a: boolean) => onpatch({ anom: a })} />
@@ -554,7 +575,7 @@
 
     <aside class="side">
       <MapLegend {model} unit={ind.unit_label ?? ''} layer={slotLine} ramp={(anomOn ? slot2Legend?.ramp : slotLegend?.ramp) ?? null} rampUnit={slotLegend?.units ?? ''}
-        counts={countLine} rows={countRows} cell={readout ? `Cell: ${readout.join(' · ')}` : ''} onretry={canRetry ? retry : null} alt={altLayer} />
+        counts={countLine} rows={countRows} cell={readout ? `Cell: ${readout.join(' · ')}` : clicked} onretry={canRetry ? retry : null} alt={altLayer} />
       <section class="pick" aria-labelledby="pick-h" aria-live="polite">
         <h2 id="pick-h" class="mbon-label">Selected place</h2>
         {#if selectedId}
