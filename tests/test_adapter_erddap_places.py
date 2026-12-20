@@ -1,4 +1,4 @@
-# the erddap-places adapter: daily stats -> month and year rows. one test per rule, exact expected rows.
+# the erddap-places adapter: daily stats -> day, month and year rows. one test per rule, exact expected rows.
 import datetime as dt
 import json
 import os
@@ -21,6 +21,11 @@ DAYS_2020 = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 def daily_series(nulls=()):
   """2019-12-15 .. 2021-01-10, value = month + day/100 (closed form), None on `nulls`."""
   return [(d, None if d in nulls else d.month + d.day / 100) for d in daterange(D(2019, 12, 15), D(2021, 1, 10))]
+
+
+# the day rows of daily_series(): its last 365 days, 2020-01-12 .. 2021-01-10; with 12 months and a year, 378 rows
+DAY_ROWS = 365
+DAILY_ROWS = DAY_ROWS + 13
 
 
 def month_value(m):
@@ -123,9 +128,61 @@ def test_nan_counts_as_null():
   assert ep.month_rows(series) == [{"time": D(2020, 1, 1), "value": 2.0, "n": 30.0, "sd": None}]
 
 
+# day rows: a daily record's last DAY_WINDOW days, as they are ----
+def test_day_rows_are_the_last_365_days_of_a_daily_record_as_they_are():
+  days = ep.day_rows(daily_series())
+  assert ep.DAY_WINDOW == 365 and len(days) == 365
+  assert days[0] == {"time": D(2020, 1, 12), "value": pytest.approx(1.12), "n": 1.0, "sd": None}
+  assert days[-1] == {"time": D(2021, 1, 10), "value": pytest.approx(1.10), "n": 1.0, "sd": None}
+  assert [d["time"] for d in days] == daterange(D(2020, 1, 12), D(2021, 1, 10))
+
+
+def test_day_rows_skip_a_null_day_and_the_window_still_ends_on_the_records_last_date():
+  days = ep.day_rows(daily_series(nulls={D(2021, 1, 10), D(2020, 6, 1)}), window=10)
+  assert [d["time"] for d in days] == daterange(D(2021, 1, 1), D(2021, 1, 9))
+  assert D(2020, 6, 1) not in [d["time"] for d in ep.day_rows(daily_series(nulls={D(2020, 6, 1)}))]
+
+
+def test_day_rows_keep_each_days_cell_sd_and_drop_a_negative_one():
+  series = [(D(2020, 1, 1), 1.0, 0.25), (D(2020, 1, 2), 2.0, -1.0), (D(2020, 1, 3), 3.0, None)]
+  assert [d["sd"] for d in ep.day_rows(series)] == [0.25, None, None]
+
+
+def test_an_eight_day_or_monthly_record_has_no_day_rows():
+  assert ep.day_rows([(d, 1.0) for d in daterange(D(2020, 1, 1), D(2020, 12, 31), 8)]) == []
+  assert ep.day_rows([(D(2020, m, 15), 1.0) for m in range(1, 13)]) == []
+  assert ep.day_window([]) is None and ep.day_window([D(2020, 1, 1)]) == (D(2019, 1, 2), D(2020, 1, 1))
+
+
+def test_class_day_rows_are_each_days_shares_as_they_are_without_a_zero_share():
+  rows = [(D(2020, 1, 1), "0", 0.5), (D(2020, 1, 1), "1", 0.5), (D(2020, 1, 2), "0", 1.0), (D(2020, 1, 2), "1", 0.0),
+          (D(2020, 1, 3), "1", None)]
+  assert ep.class_day_rows(rows) == [{"time": D(2020, 1, 1), "class": "0", "value": 0.5, "n": 1.0},
+                                     {"time": D(2020, 1, 1), "class": "1", "value": 0.5, "n": 1.0},
+                                     {"time": D(2020, 1, 2), "class": "0", "value": 1.0, "n": 1.0}]
+  assert ep.class_day_rows(rows, window=2) == [r for r in ep.class_day_rows(rows) if r["time"] >= D(2020, 1, 2)]
+  assert ep.class_day_rows([(d, "0", 1.0) for d in daterange(D(2020, 1, 1), D(2020, 3, 1), 8)]) == []
+
+
+def test_regression_a_daily_metric_is_one_day_behind_its_source_not_a_month(tmp_path):
+  # the source's last day is 2026-12-18: the month rows stop at November (December is running), the day rows do not
+  series = [(d, 20.0 + d.day / 100) for d in daterange(D(2025, 1, 1), D(2026, 12, 18))]
+  base = make_tree(tmp_path / "pub", [entry("dhw_5km", "CRW_SST", "ONMS:CINMS", continuous_table(series))])
+  ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
+  t, prov = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "noaa_sanctuaries"))
+  last = {g: max(r["time"] for r in t.to_pylist() if r["time_grain"] == g) for g in ("day", "month", "year")}
+  assert last == {"day": D(2026, 12, 18), "month": D(2026, 11, 1), "year": D(2025, 1, 1)}
+  assert f"the last {ep.DAY_WINDOW} days" in prov["method"]
+
+
 def test_continuous_rows_are_contract_rows():
   rows = ep.continuous_rows("ONMS:T", "erddap:dhw_5km:CRW_SST:mean", "Celsius", daily_series())
-  assert len(rows) == 13 and c.validate_rows(rows) == []
+  assert len(rows) == DAILY_ROWS and c.validate_rows(rows) == []
+  assert [r["time_grain"] for r in rows] == ["day"] * DAY_ROWS + ["month"] * 12 + ["year"]
+  assert rows[DAY_ROWS - 1] == {"place_id": "ONMS:T", "coll": "noaa_sanctuaries", "indicator": "erddap:dhw_5km:CRW_SST:mean",
+                                "time_grain": "day", "time": D(2021, 1, 10), "class": None, "value": pytest.approx(1.1),
+                                "n": 1.0, "sd": None, "unit": "Celsius"}
+  rows = rows[DAY_ROWS:]
   assert rows[0] == {"place_id": "ONMS:T", "coll": "noaa_sanctuaries", "indicator": "erddap:dhw_5km:CRW_SST:mean",
                      "time_grain": "month", "time": D(2020, 1, 1), "class": None,
                      "value": pytest.approx(month_value(1)), "n": 31.0, "sd": None, "unit": "Celsius"}
@@ -176,13 +233,14 @@ def test_categorical_rows_are_contract_rows():
   rows = ep.categorical_rows("ONMS:T", "erddap:dhw_5km:CRW_BAA:share", two_class_year())
   assert c.validate_rows(rows) == []
   assert {r["unit"] for r in rows} == {"1"} and {r["class"] for r in rows} == {"0", "1"}
-  assert len(rows) == 13 + 2
+  # 2020 is 366 days: the window is Jan 2 .. Dec 31, of which Jan 2-10 have two classes
+  assert len(rows) == (365 + 9) + 13 + 2
 
 
 # parquet tables ----
 def test_table_rows_read_the_published_columns():
   rows = ep.table_rows(continuous_table(daily_series()), "ONMS:T", "erddap:dhw_5km:CRW_SST:mean", "Celsius", False)
-  assert len(rows) == 13
+  assert len(rows) == DAILY_ROWS
   cat = ep.table_rows(categorical_table([(d, int(k), s) for d, k, s in two_class_year()]), "ONMS:T",
                       "erddap:dhw_5km:CRW_BAA:share", "1", True)
   assert {r["class"] for r in cat} == {"0", "1"}
@@ -205,8 +263,8 @@ def test_run_writes_valid_files_whose_provenance_lists_the_items_read(tmp_path):
   path = c.values_path(tmp_path / "cat", ind, "noaa_sanctuaries")
   assert c.validate_file(path) == [] and c.validate_tree(tmp_path / "cat") == {}
   table, prov = c.read_values(path)
-  assert table.num_rows == 26
-  assert summary["files"] == [{"indicator": ind, "coll": "noaa_sanctuaries", "path": str(path), "rows": 26, "places": 2}]
+  assert table.num_rows == 2 * DAILY_ROWS
+  assert summary["files"] == [{"indicator": ind, "coll": "noaa_sanctuaries", "path": str(path), "rows": 2 * DAILY_ROWS, "places": 2}]
   assert summary["empty"] == [] and summary["partial"] == [] and summary["places"] == ["ONMS:CINMS", "ONMS:FKNMS"]
   years = [r for r in table.to_pylist() if r["time_grain"] == "year"]
   assert [(r["place_id"], r["time"], r["unit"], r["n"]) for r in years] == [
@@ -228,7 +286,7 @@ def test_run_writes_categorical_shares_with_class(tmp_path):
   path = c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_BAA:share", "noaa_sanctuaries")
   assert c.validate_file(path) == []
   table, _ = c.read_values(path)
-  assert table.num_rows == 15 and set(table.column("unit").to_pylist()) == {"1"}
+  assert table.num_rows == (365 + 9) + 15 and set(table.column("unit").to_pylist()) == {"1"}
   assert summary["unknown_classes"] == []
 
 
@@ -288,7 +346,9 @@ def test_run_carries_the_stats_sd_of_a_monthly_dataset_and_writes_null_for_daily
   by_grain = {g: [r["sd"] for r in t.to_pylist() if r["time_grain"] == g] for g in ("month", "year")}
   assert by_grain["month"] == [pytest.approx(m / 10) for m in range(1, 13)] and by_grain["year"] == [None]
   t, _ = c.read_values(c.values_path(tmp_path / "cat", "erddap:dhw_5km:CRW_SST:mean", "noaa_sanctuaries"))
-  assert set(t.column("sd").to_pylist()) == {None}
+  # a day row is one time step: it keeps that day's cell SD; a month of days and a year have none
+  by_grain = {g: {r["sd"] for r in t.to_pylist() if r["time_grain"] == g} for g in ("day", "month", "year")}
+  assert by_grain == {"day": {0.5}, "month": {None}, "year": {None}}
 
 
 def test_run_writes_null_sd_for_a_stats_file_without_the_column(tmp_path):
@@ -532,7 +592,7 @@ def test_a_legacy_item_without_a_twin_is_carried_as_the_canonical_place(tmp_path
   base = make_tree(tmp_path / "pub", [temp("NMS:CINMS")], index=index)
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
   assert summary["carried"] == ["cmems_phy/thetao/NMS:CINMS"] and summary["superseded"] == [] and summary["retired"] == []
-  assert summary["files"] == [{"indicator": TEMP, "coll": "noaa_sanctuaries", "rows": 13, "places": 1,
+  assert summary["files"] == [{"indicator": TEMP, "coll": "noaa_sanctuaries", "rows": DAILY_ROWS, "places": 1,
                                "path": str(c.values_path(tmp_path / "cat", TEMP, "noaa_sanctuaries"))}]
   assert summary["places"] == ["ONMS:CINMS"] and not c.values_path(tmp_path / "cat", TEMP, "places").exists()
   table, prov = values(tmp_path, TEMP, "noaa_sanctuaries")
@@ -755,13 +815,13 @@ def test_published_items_point_one_level_too_high_and_the_documented_path_is_use
   # regression: the published item hrefs are ../../<dataset>/<variable>/<place>.parquet, which leaves stats/
   base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")], href="../../{dataset}/{variable}/{place}.parquet")
   summary = ep.run(tmp_path / "cat", base=base, cache=tmp_path / "cache")
-  assert summary["files"][0]["rows"] == 13
+  assert summary["files"][0]["rows"] == DAILY_ROWS
 
 
 def test_a_file_url_base_works(tmp_path):
   base = make_tree(tmp_path / "pub", [sst("ONMS:CINMS")])
   summary = ep.run(tmp_path / "cat", base="file://" + base, cache=tmp_path / "cache")
-  assert summary["files"][0]["rows"] == 13
+  assert summary["files"][0]["rows"] == DAILY_ROWS
 
 
 def test_only_limits_the_run_to_dataset_variable(tmp_path):

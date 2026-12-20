@@ -1,6 +1,6 @@
 """scripts/publish_catalog.sh and publish_changes.sh run against a fake om-publish (platform scripts/om-publish.sh, the
 one publisher of the bucket since 2026-10-24) that records each call: the upload order (values, coverage, the change
-files and feeds with latest.json last, the manifest last of all), the prefixes, the headers, --keep-history on the two
+files and feeds with latest.json last, the manifest last of all), the prefixes, the coverage parts (the group files before their index), the headers, --keep-history on the two
 files the change backfill reads, dry run by default only with --dry-run, and no --delete anywhere. fake uv and npx stand
 in for the validators."""
 import json
@@ -28,7 +28,8 @@ def fake_bin(d: Path) -> Path:
 
 
 def catalog(d: Path, change_day: bool = True) -> Path:
-  for rel in ("indicators.json", "coverage.parquet", "values/erddap/coll=x/data.parquet", "changes/latest.json",
+  for rel in ("indicators.json", "coverage.parquet", "coverage/index.json", "coverage/coll=x/slim.parquet", "coverage/coll=x/full.parquet",
+              "values/erddap/coll=x/data.parquet", "changes/latest.json",
               "feeds/index.json", "feeds/all.xml", "feeds/coll=x.xml"):
     (d / rel).parent.mkdir(parents=True, exist_ok=True)
     (d / rel).write_text("x")
@@ -68,6 +69,8 @@ def test_the_catalog_goes_values_first_then_coverage_then_changes_and_feeds_and_
     ("values", "indicators/values"),
     ("scripts/bucket_README.md", "indicators"),
     ("coverage.parquet", "indicators"),
+    ("coverage", "indicators/coverage"),        # the group files
+    ("coverage/index.json", "indicators/coverage"),
     ("changes", "indicators/changes"),          # the day's parquet
     ("changes", "indicators/changes"),          # the day's json, latest.json left out
     ("feeds", "indicators/feeds"),
@@ -93,6 +96,9 @@ def test_headers_match_what_the_aws_cli_wrote(tmp_path):
   assert feeds[feeds.index("--type") + 1] == "xml=application/atom+xml; charset=utf-8" and "*.xml" in feeds
   values = calls[("values", "indicators/values")]
   assert values[values.index("--include") + 1] == "*.parquet"
+  parts = calls[("coverage", "indicators/coverage")]
+  assert parts[parts.index("--include") + 1] == "*.parquet"
+  assert calls[("coverage/index.json", "indicators/coverage")][-4:-2] == ["--type", JSON]
 
 
 def test_the_change_json_upload_leaves_latest_json_for_last(tmp_path):
@@ -108,7 +114,17 @@ def test_a_day_without_a_change_file_uploads_only_latest_json_and_the_feeds(tmp_
 
 def test_dry_run_is_passed_to_every_call(tmp_path):
   calls = run(tmp_path, "--dry-run")
-  assert len(calls) == 9 and all(c[0] == "--dry-run" for c in calls)
+  assert len(calls) == 11 and all(c[0] == "--dry-run" for c in calls)
+
+
+def test_a_catalog_without_coverage_parts_publishes_none(tmp_path):
+  bin_ = fake_bin(tmp_path / "bin")
+  out = catalog(tmp_path / "catalog")
+  (out / "coverage" / "index.json").unlink()
+  log = tmp_path / "calls.jsonl"
+  env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "OM_PUBLISH": str(bin_ / "om-publish"), "OM_PUBLISH_LOG": str(log)}
+  subprocess.run(["bash", str(ROOT / "scripts" / "publish_catalog.sh"), str(out)], env=env, check=True, capture_output=True, text=True)
+  assert not any(target(json.loads(l))[1] == "indicators/coverage" for l in log.read_text().splitlines())
 
 
 def test_a_missing_publisher_stops_before_any_upload(tmp_path):

@@ -1,4 +1,4 @@
-"""erddap-places adapter: published daily place statistics -> month and year contract rows.
+"""erddap-places adapter: published daily place statistics -> day, month and year contract rows.
 
 reads the STAC collection `gazetteer/stats` (one item per dataset x variable x place, each pointing at a parquet of
 daily rows) and writes one values file per (dataset, variable) through `contract.write_values()`. indicators:
@@ -23,10 +23,17 @@ period rules (each one a named function below, each tested):
                  null: an SD of step means is not the SD across cells. categorical indicators have none.
   year rows      `year_rows()`: only for years with all 12 month rows; value = mean of the 12 monthly values (each month
                  weighs the same), n = sum of the monthly n.
+  day rows       `day_rows()`: only for a DAILY record (`is_daily()`: a native step of one day; an 8-day composite or a
+                 monthly value is not a day), the days of the last `DAY_WINDOW` (365) days of the record, the window
+                 ending on the file's last date: each day with a value as it is, n = 1, sd = that day's cell SD. so the
+                 last row of a daily metric is its source's last day, while the month rows wait for the month to end;
+                 the whole record stays in the month and year rows (a full daily record would make a values file of
+                 15,000 days per place, which the viewer reads whole).
   categorical    `class_month_rows()` / `class_year_rows()`: the same rules per class; a class absent on a step counts 0
                  that step (month) or that month (year), and a (period, class) whose share is 0 over the whole period
-                 gets no row. the shares of a period sum to 1.
-  time           the first day of the period (`contract.period_start`), time_grain 'month' / 'year'.
+                 gets no row. the shares of a period sum to 1. `class_day_rows()`: the day rule per class, each day's
+                 shares as they are (a class with no share that day gets no row).
+  time           the first day of the period (`contract.period_start`), time_grain 'day' / 'month' / 'year'.
   collection     an Item names its place by its own `gazetteer:collection` and place id (`item_coll()`); the
                  sanctuaries are `noaa_sanctuaries`, ids `ONMS:<CODE>` (`COLL`).
   names          `unit_names()`: the one sanctuary collection replaced `places` / `NMS:<CODE>` on 2026-12-19, and the
@@ -96,12 +103,17 @@ LIMIT_WAIT_MAX = 90.0
 # of the row functions below
 COLL = SANCTUARIES_COLLECTION
 MONTHLY_STEP = 28.0
+# a record whose native step is one day is daily: its last DAY_WINDOW days are written as day rows as well
+DAILY_STEP = 1.0
+DAY_WINDOW = 365
 PRODUCER = {"name": "erddap-places", "url": "https://github.com/oceanmetrics/erddap-places", "version": None}
 LICENSE = "CC-BY-4.0"
 ADAPTER = "om_indicators.adapters.erddap_places"
 METHOD = ("month = mean of the non-null daily (or native-step) area-weighted values in a calendar month, written only when "
           "the record covers the whole month; year = mean of the 12 monthly values, written only for years with all 12 "
-          "months. categorical indicators apply the same rules to the area share of each class.")
+          f"months; day (daily datasets only) = each day's area-weighted value as published, for the last {DAY_WINDOW} days of "
+          "the record, so the last row is the source's last day. categorical indicators apply the same rules to the area "
+          "share of each class.")
 
 
 # periods (pure) ----
@@ -115,6 +127,20 @@ def native_step(dates: Iterable[dt.date]) -> float:
 
 def is_monthly_or_coarser(step: float) -> bool:
   return step >= MONTHLY_STEP
+
+
+def is_daily(step: float) -> bool:
+  """a record whose native step is one day (a 2-day gap here and there does not move the median)."""
+  return step <= DAILY_STEP
+
+
+def day_window(dates: Iterable[dt.date], window: int = DAY_WINDOW) -> tuple[dt.date, dt.date] | None:
+  """(first, last) day of the day rows of a record with these dates: the last `window` days ending on its last date;
+  None when the record is not daily (or has no dates)."""
+  ds = sorted(set(dates))
+  if not ds or not is_daily(native_step(ds)) or window < 1:
+    return None
+  return ds[-1] - dt.timedelta(days=window - 1), ds[-1]
 
 
 def month_end(month: dt.date) -> dt.date:
@@ -156,6 +182,22 @@ def month_rows(series: Iterable[tuple]) -> list[dict]:
           for m, vs in sorted(by_month.items()) if month_is_complete(m, first, last, step)]
 
 
+def day_rows(series: Iterable[tuple], window: int = DAY_WINDOW) -> list[dict]:
+  """the day rows of a continuous series [(date, value|None) or (date, value|None, sd|None)] -> [{time, value, n, sd}]
+  sorted by time: for a daily record (`day_window()`), each day of the window with a finite value as it is, n = 1 and
+  sd = the day's cell SD (a missing or negative one is None). a record that is not daily gives none."""
+  series = [(t[0], t[1], t[2] if len(t) > 2 else None) for t in series]
+  span = day_window((d for d, _, _ in series), window)
+  if span is None:
+    return []
+  out = {}
+  for d, v, sd in series:
+    v, sd = _finite(v), _finite(sd)
+    if v is not None and span[0] <= d <= span[1]:
+      out[d] = {"time": d, "value": v, "n": 1.0, "sd": sd if sd is not None and sd >= 0 else None}
+  return [out[d] for d in sorted(out)]
+
+
 def year_rows(months: Iterable[dict]) -> list[dict]:
   """years with all 12 month rows -> [{time, value, n, sd}]; value = mean of the monthly values, n = sum of monthly n,
   sd None (an SD of monthly means is not the cell SD)."""
@@ -193,6 +235,24 @@ def class_month_rows(rows: Iterable[tuple[dt.date, str, float | None]],
   return out
 
 
+def class_day_rows(rows: Iterable[tuple[dt.date, str, float | None]], steps: Iterable[dt.date] | None = None,
+                   window: int = DAY_WINDOW) -> list[dict]:
+  """the day rows of a categorical series [(date, class, share)] -> [{time, class, value, n}] sorted by (time, class):
+  for a daily record (its steps are `steps`, default the dates of `rows`; `day_window()`), each class's share of each day
+  of the window as it is, n = 1; a (day, class) whose share is 0 or null gets no row. a record that is not daily gives
+  none."""
+  rows = list(rows)
+  span = day_window(steps if steps is not None else (d for d, _, _ in rows), window)
+  if span is None:
+    return []
+  total: dict[tuple[dt.date, str], float] = defaultdict(float)
+  for d, cls, share in rows:
+    share = _finite(share)
+    if share is not None and span[0] <= d <= span[1]:
+      total[(d, str(cls))] += share
+  return [{"time": d, "class": cls, "value": s, "n": 1.0} for (d, cls), s in sorted(total.items()) if s != 0]
+
+
 def class_year_rows(months: Iterable[dict]) -> list[dict]:
   """years with all 12 months -> [{time, class, value, n}]: per class the mean of the 12 monthly shares (a class missing
   from a month counts 0), omitted when 0 over the year; n = sum of the monthly n."""
@@ -211,22 +271,25 @@ def class_year_rows(months: Iterable[dict]) -> list[dict]:
 
 # contract rows (pure) ----
 def continuous_rows(place_id: str, indicator: str, unit: str, series: Iterable[tuple],
-                    coll: str = COLL) -> list[dict]:
-  """month and year contract rows of one place's continuous series."""
+                    coll: str = COLL, window: int = DAY_WINDOW) -> list[dict]:
+  """day (a daily record's last `window` days), month and year contract rows of one place's continuous series."""
+  series = list(series)
   months = month_rows(series)
   out = []
-  for grain, rs in (("month", months), ("year", year_rows(months))):
+  for grain, rs in (("day", day_rows(series, window)), ("month", months), ("year", year_rows(months))):
     out += [{"place_id": place_id, "coll": coll, "indicator": indicator, "time_grain": grain, "time": r["time"],
              "class": None, "value": r["value"], "n": r["n"], "sd": r["sd"], "unit": unit} for r in rs]
   return out
 
 
 def categorical_rows(place_id: str, indicator: str, rows: Iterable[tuple[dt.date, str, float | None]],
-                     steps: Iterable[dt.date] | None = None, coll: str = COLL) -> list[dict]:
-  """month and year contract rows of one place's categorical series (unit '1')."""
+                     steps: Iterable[dt.date] | None = None, coll: str = COLL, window: int = DAY_WINDOW) -> list[dict]:
+  """day (a daily record's last `window` days), month and year contract rows of one place's categorical series (unit '1')."""
+  rows = list(rows)
+  steps = list(steps) if steps is not None else None
   months = class_month_rows(rows, steps)
   out = []
-  for grain, rs in (("month", months), ("year", class_year_rows(months))):
+  for grain, rs in (("day", class_day_rows(rows, steps, window)), ("month", months), ("year", class_year_rows(months))):
     out += [{"place_id": place_id, "coll": coll, "indicator": indicator, "time_grain": grain, "time": r["time"],
              "class": r["class"], "value": r["value"], "n": r["n"], "sd": None, "unit": "1"} for r in rs]
   return out

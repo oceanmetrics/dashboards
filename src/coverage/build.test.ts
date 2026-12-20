@@ -1,9 +1,10 @@
 // the coverage builder: exact rows from small synthetic values, one test per rule.
 import { describe, expect, it } from 'vitest'
-import { coverageOf, displayIds, encodeSpark, homeColl, placeCentres, placeHomes, SPARK_PERIODS } from './build.ts'
+import { coverageOf, displayIds, encodeSpark, ENDED_AFTER, hasEnded, homeColl, markSeries, periodsBetween, placeCentres, placeHomes, seriesThrough, SPARK_PERIODS } from './build.ts'
 import { bboxCentre } from './centre.ts'
-import type { ManifestIndicator, ValueRow } from './build.ts'
-import { coverageParquet, derivedLayers, layerOrder } from './cli.ts'
+import type { CoverageRow, ManifestIndicator, ValueRow } from './build.ts'
+import { coverageFiles, coverageParquet, derivedLayers, layerOrder } from './cli.ts'
+import { groupOf, partMetrics, partPath, partPlaces, partsIndex, SLIM_COLUMNS } from './parts.ts'
 import { parquetReadObjects } from 'hyparquet'
 
 const SST: ManifestIndicator = {
@@ -223,5 +224,113 @@ describe('parquet', () => {
     const buf = coverageParquet(rows, { 'om:manifest_version': '2026.10.20' })
     const back = await parquetReadObjects({ file: buf })
     expect(back).toEqual(rows)
+  })
+})
+
+// ---- how far a series goes, and the ended rule ----
+
+const cov = (o: Partial<CoverageRow>): CoverageRow => ({ ...coverageOf(years(2020, [1]), SST, names)[0], ...o })
+
+describe('through: how far a series goes', () => {
+  it('is the latest last period with a value over the grains, at the finest grain that has it', () => {
+    expect(seriesThrough([
+      { time_grain: 'year', last_time: '2025-01-01', last_value: 1 },
+      { time_grain: 'month', last_time: '2026-11-01', last_value: 1 },
+      { time_grain: 'day', last_time: '2026-12-18', last_value: 1 },
+      { time_grain: 'decade', last_time: '2020-01-01', last_value: 1 },
+    ])).toEqual({ through: '2026-12-18', grain: 'day' })
+  })
+  it('a tie of period starts goes to the finer grain; a row without a value, or of the all grain, says nothing', () => {
+    expect(seriesThrough([
+      { time_grain: 'year', last_time: '2026-01-01', last_value: 1 }, { time_grain: 'month', last_time: '2026-01-01', last_value: 1 },
+      { time_grain: 'day', last_time: '2026-12-01', last_value: null }, { time_grain: 'all', last_time: null, last_value: 4 },
+    ])).toEqual({ through: '2026-01-01', grain: 'month' })
+    expect(seriesThrough([{ time_grain: 'all', last_time: null, last_value: 4 }])).toBeNull()
+  })
+})
+
+describe('ended: a series whose last period is too far before the build date', () => {
+  it('counts the periods of a grain between the periods that hold two dates', () => {
+    expect(periodsBetween('2026-12-18', '2026-12-20', 'day')).toBe(2)
+    expect(periodsBetween('2025-12-01', '2026-12-20', 'month')).toBe(12)
+    expect(periodsBetween('2023-01-01', '2026-12-20', 'year')).toBe(3)
+    expect(periodsBetween('2010-01-01', '2026-12-20', 'decade')).toBe(1)
+    expect(periodsBetween('2026-01-01', '2025-06-01', 'month')).toBe(-7)
+  })
+  it('a year for a daily or monthly series, three for a yearly one, a decade for a decade one: more than that has ended', () => {
+    expect(ENDED_AFTER).toEqual({ day: 365, month: 12, year: 3, decade: 1, all: Number.POSITIVE_INFINITY })
+    const asOf = '2026-12-20'
+    expect([hasEnded('2025-12-20', 'day', asOf), hasEnded('2025-12-19', 'day', asOf)]).toEqual([false, true])
+    expect([hasEnded('2025-12-01', 'month', asOf), hasEnded('2025-11-01', 'month', asOf)]).toEqual([false, true])
+    expect([hasEnded('2023-01-01', 'year', asOf), hasEnded('2022-01-01', 'year', asOf)]).toEqual([false, true])
+    expect([hasEnded('2010-01-01', 'decade', asOf), hasEnded('2000-01-01', 'decade', asOf)]).toEqual([false, true])
+  })
+  it('markSeries writes through, its grain and ended on every grain row of a series, from all of them', () => {
+    const rows = markSeries([
+      cov({ place_id: 'NMS:A', time_grain: 'year', last_time: '2023-01-01' }), cov({ place_id: 'NMS:A', time_grain: 'month', last_time: '2023-12-01' }),
+      cov({ place_id: 'NMS:B', time_grain: 'year', last_time: '2025-01-01' }), cov({ place_id: 'NMS:B', time_grain: 'month', last_time: '2026-11-01' }),
+      cov({ place_id: 'NMS:C', time_grain: 'all', last_time: null }),
+    ], '2026-12-20')
+    expect(rows.map(r => [r.place_id, r.time_grain, r.through, r.through_grain, r.ended])).toEqual([
+      ['NMS:A', 'year', '2023-12-01', 'month', true], ['NMS:A', 'month', '2023-12-01', 'month', true],
+      ['NMS:B', 'year', '2026-11-01', 'month', false], ['NMS:B', 'month', '2026-11-01', 'month', false],
+      ['NMS:C', 'all', null, null, false],
+    ])
+  })
+  it('regression: a yearly series reported two years late has not ended, one stopped four years ago has (SDG, OBIS)', () => {
+    const rows = markSeries([cov({ place_id: 'MRGID:1', last_time: '2024-01-01' }), cov({ place_id: 'MRGID:2', last_time: '2022-01-01' })], '2026-12-20')
+    expect(rows.map(r => r.ended)).toEqual([false, true])
+  })
+  it('a coverage row before markSeries has none of the three', () => {
+    expect(coverageOf(years(2020, [1]), SST, names)[0]).toMatchObject({ through: null, through_grain: null, ended: null })
+  })
+})
+
+// ---- the parts: an index and a slim and a full file per group ----
+
+describe('coverage parts', () => {
+  const rows = markSeries([
+    cov({ place_id: 'ONMS:A', place_name: 'Alpha', coll: 'noaa_sanctuaries', place_coll: 'noaa_sanctuaries', last_time: '2025-01-01' }),
+    cov({ place_id: 'MRGID:1', place_name: 'One EEZ', coll: 'mr_eez', place_coll: 'mr_eez', last_time: '2020-01-01' }),
+    cov({ place_id: 'MRGID:1', place_name: 'One EEZ', coll: 'places', place_coll: 'mr_eez', indicator: 'obis:records', last_time: '2025-01-01' }),
+    cov({ place_id: 'X:9', place_name: '', coll: 'protectedseas_mpa', place_coll: null, display_id: 'Y:1', lat: 1, lon: 2, last_time: '2025-01-01' }),
+  ], '2026-12-20')
+  it('a row belongs to its place\'s home collection, else its values collection', () => {
+    expect(rows.map(groupOf)).toEqual(['noaa_sanctuaries', 'mr_eez', 'mr_eez', 'protectedseas_mpa'])
+  })
+  it('a group is a collection slug, or it is refused', () => {
+    expect(partPath('mr_eez', 'slim')).toBe('coverage/coll=mr_eez/slim.parquet')
+    expect(() => partPath('../x', 'full')).toThrow(/not a collection slug/)
+  })
+  it('lists each group\'s places as the viewer builds them from the rows: name (else id), values collections, display id, centre', () => {
+    expect(partPlaces(rows.filter(r => groupOf(r) !== 'noaa_sanctuaries'))).toEqual([
+      { id: 'MRGID:1', name: 'One EEZ', colls: ['mr_eez', 'places'], display_id: null, lat: null, lon: null },
+      { id: 'X:9', name: 'X:9', colls: ['protectedseas_mpa'], display_id: 'Y:1', lat: 1, lon: 2 },
+    ])
+  })
+  it('says per metric how far it goes and how many of its series have ended', () => {
+    expect(partMetrics(rows)).toEqual([
+      { id: SST.id, through: '2025-01-01', through_grain: 'year', places: 3, ended: 1 },
+      { id: 'obis:records', through: '2025-01-01', through_grain: 'year', places: 1, ended: 0 },
+    ].sort((a, b) => a.id.localeCompare(b.id)))
+  })
+  it('the index names every group sorted, its files, rows and places, and the slim columns', () => {
+    const ix = partsIndex(rows, { manifest_version: '2026.12.20', created: '2026-12-20T09:00:00Z', as_of: '2026-12-20' })
+    expect(ix.groups.map(g => [g.coll, g.slim, g.full, g.rows, g.places.length])).toEqual([
+      ['mr_eez', 'coverage/coll=mr_eez/slim.parquet', 'coverage/coll=mr_eez/full.parquet', 2, 1],
+      ['noaa_sanctuaries', 'coverage/coll=noaa_sanctuaries/slim.parquet', 'coverage/coll=noaa_sanctuaries/full.parquet', 1, 1],
+      ['protectedseas_mpa', 'coverage/coll=protectedseas_mpa/slim.parquet', 'coverage/coll=protectedseas_mpa/full.parquet', 1, 1],
+    ])
+    expect([ix.format, ix.as_of, ix.columns, ix.ended_after]).toEqual([1, '2026-12-20', [...SLIM_COLUMNS], { day: 365, month: 12, year: 3, decade: 1 }])
+  })
+  it('a slim file holds the group\'s rows with the slim columns only, a full file every column; together they are the table', async () => {
+    const { index, files } = coverageFiles(rows, { manifest_version: 'v', created: 'c', as_of: '2026-12-20' })
+    const read = async (path: string) => parquetReadObjects({ file: files.get(path)! })
+    const slim = await read(index.groups[0].slim)
+    expect(slim).toHaveLength(2)
+    expect(Object.keys(slim[0]).sort()).toEqual([...SLIM_COLUMNS].sort())
+    expect(slim.map(r => [r.place_id, r.indicator, r.ended])).toEqual([['MRGID:1', SST.id, true], ['MRGID:1', 'obis:records', false]])
+    const full = (await Promise.all(index.groups.map(g => read(g.full)))).flat()
+    expect(full).toEqual(rows.filter(r => groupOf(r) === 'mr_eez').concat(rows.filter(r => groupOf(r) === 'noaa_sanctuaries'), rows.filter(r => groupOf(r) === 'protectedseas_mpa')))
   })
 })

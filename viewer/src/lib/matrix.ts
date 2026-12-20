@@ -7,6 +7,7 @@ import { fmt, periodLabel, STATUS_WORDS, TREND_WORDS } from '@oceanmetrics/statu
 import type { Grain, Status, Trend } from '@oceanmetrics/status'
 import { shownGrainOrder } from '../../../src/coverage/build.ts'
 import type { CoverageRow } from '../../../src/coverage/build.ts'
+import type { CoverageParts } from '../../../src/coverage/parts.ts'
 import { groupRank } from './data.ts'
 import type { Indicator, Term, VocabId, Vocab } from './data.ts'
 import { DEFAULT_ORDER, orderIndicators, orderPlaces } from '../../../src/report/order.ts'
@@ -46,10 +47,14 @@ export function orderGroups(colls: Iterable<string>): string[] {
   return [...new Set(colls)].sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b))
 }
 
-/** one place per place_id however many values collections hold it; its group is the first row's `place_coll ?? coll` */
-export function indexCoverage(rows: CoverageRow[]): CoverageIndex {
+/**
+ * one place per place_id however many values collections hold it; its group is the first row's `place_coll ?? coll`.
+ * `known` are places listed before their rows are read (coverage/index.json: every computed place, whatever groups the
+ * catalog has read so far, `knownPlaces`): they come first, as listed, and rows add what they lack.
+ */
+export function indexCoverage(rows: CoverageRow[], known: readonly Place[] = []): CoverageIndex {
   const byKey = new Map<string, Map<Grain, CoverageRow>>()
-  const places = new Map<string, Place>()
+  const places = new Map<string, Place>(known.map(p => [p.id, { ...p, valuesColls: [...(p.valuesColls ?? [p.coll])] }]))
   for (const r of rows) {
     const k = key(r.place_id, r.indicator)
     if (!byKey.has(k)) byKey.set(k, new Map())
@@ -65,6 +70,14 @@ export function indexCoverage(rows: CoverageRow[]): CoverageIndex {
   const list = [...places.values()]
   for (const p of list) p.valuesColls!.sort()
   return { rows: byKey, places: list, colls: orderGroups(list.map(p => p.coll)) }
+}
+
+/** the places coverage/index.json lists (every computed place, by group), as the Matrix's index builds them from rows */
+export function knownPlaces(index: Pick<CoverageParts, 'groups'> | null | undefined): Place[] {
+  return (index?.groups ?? []).flatMap(g => g.places.map(p => ({
+    id: p.id, name: p.name || p.id, coll: g.coll, valuesColls: [...p.colls],
+    ...(p.display_id ? { displayId: p.display_id } : {}), ...(p.lat != null && p.lon != null ? { lat: p.lat, lon: p.lon } : {}),
+  })))
 }
 
 /** "19 of 20" (computed of the gazetteer's total), or just "19" while layers.json has not loaded */
@@ -179,8 +192,25 @@ export function periodText(row: CoverageRow): string {
   return row.last_time ? periodLabel(row.last_time, row.time_grain) : ''
 }
 
+// ---- how far the data go, and an ended series (coverage `through`, `ended`: src/coverage/build.ts markSeries) ----
+
+/** how far a cell's series goes, as a reader says it ("2026-12-18", "2026-11", "2025"); '' when coverage does not say (built before 2026-12-20) */
+export const throughLabel = (row: Pick<CoverageRow, 'through' | 'through_grain'> | null | undefined): string =>
+  row?.through && row.through_grain ? periodLabel(row.through, row.through_grain) : ''
+
+/**
+ * "data through 2026-12-18", and "data through 2023-12, ended" for a series that has ended ("Data through 2026-12-18." as a
+ * `sentence`, the drawer's); '' when coverage does not say
+ */
+export function throughText(row: Pick<CoverageRow, 'through' | 'through_grain' | 'ended'> | null | undefined, sentence = false): string {
+  const t = throughLabel(row)
+  return t ? `${sentence ? 'D' : 'd'}ata through ${t}${row?.ended ? ', ended' : ''}${sentence ? '.' : ''}` : ''
+}
+
 /** what an empty cell says: it is not computed yet (but can be), has no data here, or is not offered for this kind of place */
 export const STATE_WORDS = { live: 'not computed yet', nodata: 'no data here', na: '\u2014' } as const
+
+const through = (r: CoverageRow | null) => (throughText(r) ? `; ${throughText(r)}` : '')
 
 /**
  * the button's accessible name: place, indicator, value and status in words, so nothing depends on colour.
@@ -193,9 +223,9 @@ export function cellAria(ind: Indicator, place: Place, m: CellModel, groupTitle 
     case 'value': {
       const status = m.statusIcon ? STATUS_WORDS[m.statusIcon.slice(3) as Status | 'none'] : 'no status at this grain'
       const trend = r?.trend ? `trend ${TREND_WORDS[r.trend]}` : 'no trend'
-      return `${head}: ${valueText(ind, r!)} in ${periodText(r!)}; ${status}; ${trend}.`
+      return `${head}: ${valueText(ind, r!)} in ${periodText(r!)}; ${status}; ${trend}${through(r)}.`
     }
-    case 'class': return `${head}: ${classText(ind, r!)} of the area in ${periodText(r!)}; categorical, no status.`
+    case 'class': return `${head}: ${classText(ind, r!)} of the area in ${periodText(r!)}; categorical, no status${through(r)}.`
     case 'nodata': return `${head}: ${STATE_WORDS.nodata}${m.reason ? ` (${m.reason})` : ''}.`
     case 'live': return `${head}: ${STATE_WORDS.live}; open it to compute it or ask for it.`
     default: return `${place.name}: ${ind.short} is not offered for ${groupTitle}.`
@@ -238,6 +268,38 @@ export function withValues(cols: ColumnGroup[], rows: RowGroup[], idx: CoverageI
   const has = (ind: Indicator) => kept.has(ind.id) || places.some(p => pickRow(idx, p.id, ind)?.last_value != null)
   const out = cols.map(g => ({ term: g.term, indicators: g.indicators.filter(has) })).filter(g => g.indicators.length > 0)
   return out.length || !places.length ? out : cols
+}
+
+/**
+ * the ended metrics are left out of the display: a metric whose series have all ended at the places on display that have a
+ * value for it (coverage `ended`, the rule of src/coverage/build.ts ENDED_AFTER). ids in `keep` stay (what the reader named by
+ * hand), and so does a metric no place on display has a value for (that is `withValues`' call). groups left empty are dropped.
+ * `ended` lists the metrics left out.
+ */
+export function withoutEnded(cols: ColumnGroup[], rows: RowGroup[], idx: CoverageIndex, keep: Iterable<string> = []): { cols: ColumnGroup[]; ended: Indicator[] } {
+  const kept = new Set(keep)
+  const places = rows.flatMap(g => g.places)
+  const ended: Indicator[] = []
+  const live = (ind: Indicator) => {
+    if (kept.has(ind.id)) return true
+    const valued = places.map(p => pickRow(idx, p.id, ind)).filter(r => r?.last_value != null)
+    if (!valued.length || valued.some(r => !r!.ended)) return true
+    ended.push(ind)
+    return false
+  }
+  const out = cols.map(g => ({ term: g.term, indicators: g.indicators.filter(live) })).filter(g => g.indicators.length > 0)
+  return { cols: out, ended }
+}
+
+/**
+ * the line under the summary when metrics are hidden: those with no value for the places on display (`withValues`) and the
+ * ended ones (`withoutEnded`, named: three, then "and n more"); '' when none is
+ */
+export function hiddenText(noValue: number, ended: readonly Pick<Indicator, 'short'>[]): string {
+  const n = noValue + ended.length, e = ended.length
+  const names = ended.slice(0, e > 4 ? 3 : 4).map(i => i.short).join(', ') + (e > 4 ? ` and ${e - 3} more` : '')
+  const why = [noValue ? (e ? `${noValue} with no value for these places` : 'no value for these places') : '', e ? `${noValue ? e + ' ' : ''}ended (${names})` : '']
+  return n ? `${n} ${n === 1 ? 'metric' : 'metrics'} hidden: ${why.filter(Boolean).join(', ')} (turn on "Show metrics without values here")` : ''
 }
 
 export interface RowGroup {

@@ -17,7 +17,7 @@
   import { GOOS_CREDIT } from './credits.ts'
   import { downloadBlob } from './download.ts'
   import type { Depth } from './hash.ts'
-  import { valuesCollOf } from './matrix.ts'
+  import { throughText, valuesCollOf } from './matrix.ts'
   import { breakParts } from './wrap.ts'
   import type { Place } from './matrix.ts'
   import { cardModel, defaultMethod, fileName, METHOD_IDS, placeCard, placeCsv } from './place.ts'
@@ -126,7 +126,7 @@
     {/if}
     <div class="titles">
       <h4 id="t-{uid}{ind.id}" tabindex="-1">{card?.title ?? ind.title}</h4>
-      <p class="sub">{unit || 'unitless'} · status by {ind.status_grain}{model?.grain && model.grain !== ind.status_grain ? ` · shown by ${model.grain}` : ''}</p>
+      <p class="sub">{unit || 'unitless'} · status by {ind.status_grain}{model?.grain && model.grain !== ind.status_grain ? ` · shown by ${model.grain}` : ''}{throughText(cov) ? ` · ${throughText(cov)}` : ''}</p>
     </div>
   </header>
 

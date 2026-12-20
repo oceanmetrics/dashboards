@@ -79,6 +79,19 @@ export interface CoverageRow {
   why: string | null
   sentence: string | null
   spark: string
+  /**
+   * how far the series goes (the place x indicator, over all its grains): the latest period start with a value, at the
+   * finest grain that has it (`seriesThrough`), the same on every grain row of the series. null for a series with no dated
+   * value; absent in a coverage table built before 2026-12-20.
+   */
+  through?: string | null
+  /** the grain of `through` (`day` for a daily metric, `month`, `year`) */
+  through_grain?: Grain | null
+  /**
+   * the series has ended: `through` is more than ENDED_AFTER[through_grain] periods before the period of the build date
+   * (`hasEnded`). false for a series with no dated value; absent in a coverage table built before 2026-12-20.
+   */
+  ended?: boolean | null
 }
 
 export const SPARK_PERIODS = 40
@@ -160,7 +173,7 @@ const empty = (r: ValueRow, placeName = r.place_id, placeColl = r.coll): Coverag
   place_id: r.place_id, place_name: placeName, coll: r.coll, place_coll: placeColl, display_id: null, lat: null, lon: null, indicator: r.indicator, time_grain: r.time_grain,
   t0: null, t1: null, n_periods: 0, last_time: null, last_value: null, last_class: null,
   status_method: null, status: null, trend: null, recent_mean: null, recent_from: null, recent_to: null,
-  lt_mean: null, lt_sd: null, why: null, sentence: null, spark: '[]',
+  lt_mean: null, lt_sd: null, why: null, sentence: null, spark: '[]', through: null, through_grain: null, ended: null,
 })
 
 /** one coverage row for a continuous (place, grain) group */
@@ -216,7 +229,74 @@ export function categoricalRow(rows: ValueRow[], ind: ManifestIndicator, placeNa
   return out
 }
 
-/** every coverage row for one values file */
+// ---- how far a series goes, and whether it has ended ----
+
+/** the grains finest first: of two rows whose last periods start on the same day, the finer one says how far the series goes */
+const FINEST_FIRST: Grain[] = ['day', 'month', 'year', 'decade', 'all']
+
+/**
+ * how far a series goes (one place x indicator, its rows of every grain): the latest last period start among the rows with
+ * a value, at the finest grain that has it (a month row of 2026-12 is later than the year row of 2026, and a day row of
+ * 2026-12-01 says more than the month row of the same start). null when no row has a dated value (only the `all` grain).
+ */
+export function seriesThrough(rows: readonly Pick<CoverageRow, 'time_grain' | 'last_time' | 'last_value'>[]): { through: string; grain: Grain } | null {
+  let best: { through: string; grain: Grain } | null = null
+  for (const r of rows) {
+    if (r.last_value == null || !r.last_time || r.time_grain === 'all') continue
+    const t = r.last_time.slice(0, 10)
+    if (!best || t > best.through || (t === best.through && FINEST_FIRST.indexOf(r.time_grain) < FINEST_FIRST.indexOf(best.grain))) best = { through: t, grain: r.time_grain }
+  }
+  return best
+}
+
+/** the number of `grain` periods from the period holding ISO date `from` to the period holding `to` (negative when `to` is earlier) */
+export function periodsBetween(from: string, to: string, grain: Grain): number {
+  const y = (s: string) => Number(s.slice(0, 4))
+  const m = (s: string) => Number(s.slice(5, 7))
+  switch (grain) {
+    case 'day': return Math.round((Date.parse(to.slice(0, 10) + 'T00:00:00Z') - Date.parse(from.slice(0, 10) + 'T00:00:00Z')) / 86_400_000)
+    case 'month': return (y(to) - y(from)) * 12 + (m(to) - m(from))
+    case 'year': return y(to) - y(from)
+    case 'decade': return Math.floor(y(to) / 10) - Math.floor(y(from) / 10)
+    default: return 0
+  }
+}
+
+/**
+ * the rule for an ended series: it has ended when its last period (`through`) is more than this many periods of its grain
+ * before the period that holds the build date. a year for a daily or monthly series (an outage of weeks is not an end; the
+ * month rows of a daily record lag by a month at most), three years for a yearly one (annual statistics are reported a year
+ * or two late: the SDG series, OBIS), one decade for a decade series. a series of the `all` grain never ends.
+ */
+export const ENDED_AFTER: Readonly<Record<Grain, number>> = { day: 365, month: 12, year: 3, decade: 1, all: Number.POSITIVE_INFINITY }
+
+/** has a series whose last period starts on `through` (at `grain`) ended, as of the ISO date `asOf`? (ENDED_AFTER) */
+export const hasEnded = (through: string, grain: Grain, asOf: string): boolean => periodsBetween(through, asOf, grain) > ENDED_AFTER[grain]
+
+/**
+ * writes `through`, `through_grain` and `ended` on every row: the same values on all the grain rows of one place x
+ * indicator (its series), from `seriesThrough` over them and `hasEnded` as of the build date `asOf` (ISO date). rows are
+ * changed in place and returned.
+ */
+export function markSeries(rows: CoverageRow[], asOf: string): CoverageRow[] {
+  const series = new Map<string, CoverageRow[]>()
+  for (const r of rows) {
+    const k = `${r.place_id}\u0000${r.indicator}`
+    const list = series.get(k)
+    if (list) list.push(r)
+    else series.set(k, [r])
+  }
+  for (const rs of series.values()) {
+    const t = seriesThrough(rs)
+    for (const r of rs) {
+      r.through = t?.through ?? null
+      r.through_grain = t?.grain ?? null
+      r.ended = t ? hasEnded(t.through, t.grain, asOf) : false
+    }
+  }
+  return rows
+}
+
 /**
  * the grains a viewer tries for a (place, indicator) cell, in order: the status grain, then year, month, decade, day
  * and all. the first row with a value fills the cell (viewer/src/lib/matrix.ts pickRow), so only that row needs a

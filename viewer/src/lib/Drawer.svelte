@@ -12,7 +12,7 @@
   import { EOV_GLYPH_CREDIT, GOOS_CREDIT } from './credits.ts'
   import { mapHref, placeHref } from './hash.ts'
   import type { Carry, Depth } from './hash.ts'
-  import { classText, periodText, valueText, valuesCollOf } from './matrix.ts'
+  import { classText, periodText, throughText, valueText, valuesCollOf } from './matrix.ts'
   import type { CellModel, Place } from './matrix.ts'
   import type { GroupCount } from './nextSteps.ts'
   import NextSteps from './NextSteps.svelte'
@@ -111,12 +111,12 @@
         {#if row.trend}<li><Icon name={model.trendIcon!} size={22} /><span>trend {TREND_WORDS[row.trend]}</span></li>{/if}
       </ul>
       <div class="chart"><Spark spark={row.spark} width={320} height={64} fluid /></div>
-      <p class="cap om-note">{row.n_periods} {row.time_grain === 'year' ? 'years' : 'periods'} of record, {row.t0 ? spanLabel(row.t0, row.t1 ?? row.t0, row.time_grain) : ''}; the line shows the last 40 periods. {STATUS_NOTE}</p>
+      <p class="cap om-note">{row.n_periods} {row.time_grain === 'year' ? 'years' : 'periods'} of record, {row.t0 ? spanLabel(row.t0, row.t1 ?? row.t0, row.time_grain) : ''}; the line shows the last 40 periods.{#if throughText(row)}{' ' + throughText(row, true)}{/if} {STATUS_NOTE}</p>
     </div>
   {:else if model.kind === 'class' && row}
     <div class="read om-read">
       <div class="big"><span class="num">{classText(ind, row)}</span><span class="per">of the area in {periodText(row)}</span></div>
-      <p class="cap om-note">The largest class of {ind.short}. Categorical metrics show class shares and have no status.</p>
+      <p class="cap om-note">The largest class of {ind.short}. Categorical metrics show class shares and have no status.{#if throughText(row)}{' ' + throughText(row, true)}{/if}</p>
     </div>
   {/if}
 

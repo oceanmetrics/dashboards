@@ -2,7 +2,7 @@
 // category -> series -> indicators over the places of the selection, with how many of those places have a value, and a tick as
 // the rules that are the selection (`ii`, `ix`; report/tree.ts does the toggling).
 import type { Indicator, Term, VocabId } from '../data.ts'
-import { pickRow } from '../matrix.ts'
+import { pickRow, throughLabel } from '../matrix.ts'
 import type { CoverageIndex, Place } from '../matrix.ts'
 import type { Check, TreeNode } from '../report/tree.ts'
 import { CAT_OTHER, toggleCategory, toggleIndicator, toggleSeries } from '../report/tree.ts'
@@ -17,6 +17,21 @@ export function placesWithValue(idx: CoverageIndex, places: Pick<Place, 'id'>[],
     const have = new Set<string>()
     for (const p of places) if (pickRow(idx, p.id, ind)?.last_value != null) have.add(p.id)
     out.set(ind.id, have)
+  }
+  return out
+}
+
+/**
+ * the indicators whose series have all ended at the given places that have a value for it (coverage `ended`), each with how far
+ * the latest of them goes ("2023-12"): the picker tags them "ended"
+ */
+export function endedAt(idx: CoverageIndex, places: Pick<Place, 'id'>[], indicators: Indicator[]): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const ind of indicators) {
+    const rows = places.map(p => pickRow(idx, p.id, ind)).filter(r => r?.last_value != null)
+    if (!rows.length || rows.some(r => !r!.ended)) continue
+    const last = rows.reduce((a, b) => ((b!.through ?? '') > (a!.through ?? '') ? b : a))
+    out.set(ind.id, throughLabel(last))
   }
   return out
 }
@@ -39,6 +54,8 @@ export interface IndicatorTreeOpts {
   hintOf?: (ind: Indicator) => string
   /** the order of the categories and of the series in them (the Select section's); absent = the vocabulary's order */
   order?: AxisOrder<IndicatorSort>
+  /** indicator id -> how far its data go, for the indicators whose series have all ended at these places (`endedAt`): tagged "ended" */
+  ended?: ReadonlyMap<string, string>
 }
 
 const ofPlaces = (n: number, of: number) => `${n} of ${of} places`
@@ -62,9 +79,10 @@ export function buildIndicatorPickTree(o: IndicatorTreeOpts): TreeNode[] {
   for (const i of listed) bySeries.set(i.series, [...(bySeries.get(i.series) ?? []), i])
   const hint = (n: number) => (o.hintOf ? '' : ofPlaces(n, nPlaces))
   const union = (members: Indicator[]) => new Set(members.flatMap(m => [...(withValues.get(m.id) ?? [])])).size
+  const endedTag = (i: Indicator) => (o.ended?.has(i.id) ? ` · ended${o.ended.get(i.id) ? ` ${o.ended.get(i.id)}` : ''}` : '')
   const leaf = (i: Indicator): TreeNode => ({
     kind: 'indicator', key: i.id, label: i.short, title: i.title, state: chosen.has(i.id) ? 'checked' : 'unchecked',
-    hint: o.hintOf ? o.hintOf(i) : ofPlaces(has(i), nPlaces), children: [], more: [],
+    hint: (o.hintOf ? o.hintOf(i) : ofPlaces(has(i), nPlaces)) + endedTag(i), children: [], more: [],
   })
   const seriesOf = new Map<string, { node: TreeNode; lead: Indicator }>()
   for (const [series, members] of bySeries) {

@@ -11,7 +11,7 @@
   import { arrowNav } from './nav.ts'
   import type { CoverageIndex, Place } from '../matrix.ts'
   import type { AxisOrder, IndicatorSort } from '../../../../src/report/order.ts'
-  import { buildIndicatorPickTree, placesWithValue } from './indicatorsTree.ts'
+  import { buildIndicatorPickTree, endedAt, placesWithValue } from './indicatorsTree.ts'
   import { VOCAB_LABELS } from './indicators.ts'
 
   interface Props {
@@ -47,8 +47,10 @@
   const empties = $derived(mode === 'multi' ? showEmpty : localEmpty)
   const withValues = $derived(counted ?? placesWithValue(idx!, places ?? [], indicators))
   const nPlaces = $derived(counts ?? places?.length ?? 0)
+  // the metrics whose series have all ended at the places chosen are tagged "ended" (when the panel has the coverage to tell)
+  const ended = $derived(idx && places ? endedAt(idx, places, indicators) : undefined)
   const tree = $derived(buildIndicatorPickTree({
-    indicators, vocab, terms: vocabs[vocab].terms, chosen, withValues, nPlaces, showEmpty: empties, query, hintOf, order,
+    indicators, vocab, terms: vocabs[vocab].terms, chosen, withValues, nPlaces, showEmpty: empties, query, hintOf, order, ended,
   }))
   const pick = (n: TreeNode, on: boolean) => {
     if (mode === 'multi') ontoggle?.(n, on)

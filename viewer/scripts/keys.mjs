@@ -360,14 +360,17 @@ check(await page.evaluate(f => document.activeElement?.matches('a.pn') && docume
 await page.keyboard.down('Alt'); await page.keyboard.press('ArrowLeft'); await page.keyboard.up('Alt')
 check(/already first/.test(await said()), `order: the first place cannot go earlier, and it says so ("${await said()}")`)
 
-// an indicator row (up and down)
+// an indicator row (up and down): the first row with another after it in its group (a group may hold one metric, as Drivers does
+// once the ended ones are left out)
 await fresh('')
 const rows0 = await heads('tbody th[data-ax=indicators][data-kind=item]')
-check(await moveBtn('indicators', 'item', rows0[0]), 'order: the first indicator row has a Move button')
+const at = await page.evaluate(() => [...document.querySelectorAll('tbody th[data-ax=indicators][data-kind=item]')]
+  .findIndex(th => th.closest('tr')?.nextElementSibling?.querySelector('th[data-ax=indicators][data-kind=item]')))
+check(at >= 0 && await moveBtn('indicators', 'item', rows0[at]), `order: an indicator row with another after it in its group has a Move button (row ${at + 1})`)
 await page.keyboard.press('ArrowDown')
 check(await waitHash(/is=custom/), `order: ArrowDown on an indicator's Move button moves it down: is=custom (${await page.evaluate(() => location.hash)})`)
 const rows1 = await heads('tbody th[data-ax=indicators][data-kind=item]')
-check(rows1[1] === rows0[0] && rows1[0] === rows0[1], 'order: the row moved one place down')
+check(rows1[at + 1] === rows0[at] && rows1[at] === rows0[at + 1], 'order: the row moved one place down')
 // the last indicator of a group cannot move into the next group: ArrowDown stays put and says why
 const groupOf = id => page.evaluate(i => { const th = [...document.querySelectorAll('tbody th[data-ax=indicators][data-kind=item]')].find(e => e.dataset.id === i); let r = th?.closest('tr'); while (r && !r.classList.contains('band')) r = r.previousElementSibling; return r?.querySelector('th')?.dataset.id }, id)
 const lastOfFirst = await page.evaluate(() => { const bands = [...document.querySelectorAll('tbody tr.band')]; const r = bands[1]?.previousElementSibling; return r?.querySelector('th[data-ax]')?.dataset.id })

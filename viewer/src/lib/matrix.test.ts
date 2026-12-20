@@ -4,7 +4,7 @@ import type { Indicator, Vocab, VocabId } from './data.ts'
 import {
   cellAria, computedOf, cellModel, classText, countsText, foldColumns, foldsInMatrix, foldWords, groupColumns, headerCounts, indexCoverage, latestOf,
   orderGroups, pageRows, pageText, pickRow, ROW_CAP, selectionRollups, selectionRows, shortPlaceName, statusRank, summaryText, valueText, valuesCollOf,
-  withValues,
+  withValues, hiddenText, knownPlaces, throughLabel, throughText, withoutEnded,
 } from './matrix.ts'
 import type { RowGroup } from './matrix.ts'
 
@@ -457,5 +457,79 @@ describe('the fold: the OBIS series without a status rule, one row each', () => 
     const { folds } = foldColumns(cols)
     expect(foldWords(folds.get('obis:fish-n')!)).toBe('Show 2 more of OBIS (fish)')
     expect(foldWords({ ...folds.get('obis:fish-n')!, open: true })).toBe('Hide 2 more of OBIS (fish)')
+  })
+})
+
+describe('data through, and an ended series (coverage through, through_grain, ended)', () => {
+  it('says how far a series goes at its own grain, and that it ended', () => {
+    expect(throughLabel(row({ through: '2026-12-18', through_grain: 'day' }))).toBe('2026-12-18')
+    expect(throughText(row({ through: '2026-11-01', through_grain: 'month', ended: false }))).toBe('data through 2026-11')
+    expect(throughText(row({ through: '2023-12-01', through_grain: 'month', ended: true }))).toBe('data through 2023-12, ended')
+    expect(throughText(row({ through: '2026-12-18', through_grain: 'day', ended: false }), true)).toBe('Data through 2026-12-18.')
+  })
+  it('a coverage table built before 2026-12-20 says nothing', () => {
+    expect([throughText(row({})), throughText(null), throughLabel(undefined)]).toEqual(['', '', ''])
+  })
+  it("a cell's accessible name ends with how far its data go", () => {
+    const sst = ind({ id: 'sst' })
+    const place = { id: 'NMS:A', name: 'Alpha', coll: 'places' }
+    const r = row({ through: '2026-12-18', through_grain: 'day', ended: false })
+    expect(cellAria(sst, place, cellModel(sst, place, r))).toBe('Alpha, sst: 26.0 °C in 2020; above its own record; trend flat; data through 2026-12-18.')
+    const old = row({ through: '2023-12-01', through_grain: 'month', ended: true })
+    expect(cellAria(sst, place, cellModel(sst, place, old))).toMatch(/; data through 2023-12, ended\.$/)
+  })
+})
+
+describe('withoutEnded: the default display leaves out a metric whose series have all ended at the places on display', () => {
+  const a = ind({ id: 'a' }), b = ind({ id: 'b' }), c = ind({ id: 'c' })
+  const idx = indexCoverage([
+    row({ place_id: 'NMS:A', indicator: 'a', ended: true }), row({ place_id: 'NMS:B', place_name: 'B', indicator: 'a', ended: false }),
+    row({ place_id: 'NMS:A', indicator: 'b', ended: true }), row({ place_id: 'NMS:B', place_name: 'B', indicator: 'b', ended: true }),
+    row({ place_id: 'NMS:A', indicator: 'c', ended: true }), row({ place_id: 'NMS:B', place_name: 'B', indicator: 'c', last_value: null, ended: false }),
+  ])
+  const cols = groupColumns([a, b, c], vocabs(), 'onms')
+  const rows = selectionRows(idx.places, idx, '')
+  const ids = (r: ReturnType<typeof withoutEnded>) => [r.cols.flatMap(g => g.indicators.map(i => i.id)), r.ended.map(i => i.id)]
+  it('one place still live keeps a metric; ended at every place with a value, it goes (an empty row is not a live one)', () => {
+    expect(ids(withoutEnded(cols, rows, idx))).toEqual([['a'], ['b', 'c']])
+  })
+  it('ended at the places shown is what counts: alone, place B keeps c (it has no value there: withValues decides)', () => {
+    expect(ids(withoutEnded(cols, selectionRows(idx.places.filter(p => p.id === 'NMS:B'), idx, ''), idx))).toEqual([['a', 'c'], ['b']])
+  })
+  it('a metric named by hand stays', () => {
+    expect(ids(withoutEnded(cols, rows, idx, ['b']))).toEqual([['a', 'b'], ['c']])
+  })
+})
+
+describe('the places coverage/index.json lists, before their rows are read', () => {
+  const index = { groups: [
+    { coll: 'mr_eez', slim: '', full: '', rows: 2, places: [{ id: 'MRGID:1', name: 'One', colls: ['mr_eez', 'places'], display_id: null, lat: 1, lon: 2 }] },
+    { coll: 'fao_high_seas', slim: '', full: '', rows: 1, places: [{ id: 'FAO:21', name: '', colls: ['fao_high_seas'], display_id: 'FAO:21', lat: null, lon: null }] },
+  ] }
+  it('are places of their group, as the index builds them from rows', () => {
+    expect(knownPlaces(index)).toEqual([
+      { id: 'MRGID:1', name: 'One', coll: 'mr_eez', valuesColls: ['mr_eez', 'places'], lat: 1, lon: 2 },
+      { id: 'FAO:21', name: 'FAO:21', coll: 'fao_high_seas', valuesColls: ['fao_high_seas'], displayId: 'FAO:21' },
+    ])
+    expect(knownPlaces(null)).toEqual([])
+  })
+  it('come first in the index; the rows read add the cells and the places the index lacks', () => {
+    const idx = indexCoverage([row({ place_id: 'NMS:A' })], knownPlaces(index))
+    expect(idx.places.map(p => p.id)).toEqual(['MRGID:1', 'FAO:21', 'NMS:A'])
+    expect(idx.colls).toEqual(orderGroups(['mr_eez', 'fao_high_seas', 'places']))
+    expect(pickRow(idx, 'MRGID:1', ind({ id: 'sst' }))).toBeNull()
+    expect(pickRow(idx, 'NMS:A', ind({ id: 'sst' }))?.last_value).toBe(26.04)
+  })
+})
+
+describe('the line of hidden metrics', () => {
+  const e = (short: string) => ({ short })
+  it('says how many and why: no value, ended (named), or both; nothing when none is hidden', () => {
+    expect(hiddenText(9, [])).toBe('9 metrics hidden: no value for these places (turn on "Show metrics without values here")')
+    expect(hiddenText(0, [e('NPP')])).toBe('1 metric hidden: ended (NPP) (turn on "Show metrics without values here")')
+    expect(hiddenText(9, [e('Precipitation'), e('NPP')])).toBe('11 metrics hidden: 9 with no value for these places, 2 ended (Precipitation, NPP) (turn on "Show metrics without values here")')
+    expect(hiddenText(0, ['a', 'b', 'c', 'd'].map(e))).toBe('4 metrics hidden: ended (a, b, c, d) (turn on "Show metrics without values here")')
+    expect(hiddenText(0, ['a', 'b', 'c', 'd', 'e'].map(e))).toBe('5 metrics hidden: ended (a, b, c and 2 more) (turn on "Show metrics without values here")')
+    expect(hiddenText(0, [])).toBe('')
   })
 })

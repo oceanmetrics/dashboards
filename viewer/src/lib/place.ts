@@ -83,11 +83,14 @@ export function primaryGrain(ind: Pick<Indicator, 'status_grain'>, present: Grai
   return present.find(g => g !== 'all') ?? null
 }
 
-/** the grains a card can switch between: its primary grain and, when there is one, the months */
+/**
+ * the grains a card can switch between: its primary grain and, when there are some, the months and the days (a daily
+ * record's last 365 days, erddap-places adapter: the days up to the source's last one)
+ */
 export function toggleGrains(ind: Pick<Indicator, 'status_grain'>, present: Grain[]): Grain[] {
   const p = primaryGrain(ind, present)
   if (!p) return []
-  return p !== 'month' && present.includes('month') ? [p, 'month'] : [p]
+  return [p, ...(['month', 'day'] as const).filter(g => g !== p && present.includes(g))]
 }
 
 /** a continuous series at a grain: the periods with a value, in time order */
