@@ -16,7 +16,7 @@ export interface TryThis {
 const SST = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean'
 // Coral Reef Watch SST, daily (PacIOOS): MUR monthly's mirror drops it for hours (audit 2026-12-19, IND-01; map/startLayer.ts)
 const CRW = 'layer=grid:dhw_5km:CRW_SST'
-const ONE = `${SST}&pi=${SANCTUARIES_RULE}&grain=month&t=2024-07&${CRW}&place=ONMS:CINMS`
+const ONE = `${SST}&pi=${SANCTUARIES_RULE}&grain=month&t=2024-07&${CRW}&place=ONMS:FKNMS`
 
 export const TRY_THESE: readonly TryThis[] = [
   { id: 'layer', label: 'SST under the sanctuaries',
@@ -26,7 +26,7 @@ export const TRY_THESE: readonly TryThis[] = [
   { id: 'anomaly', label: 'The difference per cell',
     hash: `${ONE}&t2=2016-07&anom=1` },
   { id: 'range', label: 'Against a ten-year mean',
-    hash: `${SST}&pi=ONMS:CINMS&place=ONMS:CINMS&grain=month&t=2024-07&${CRW}&t2=2003-2012` },
+    hash: `${SST}&pi=ONMS:FKNMS&place=ONMS:FKNMS&grain=month&t=2024-07&${CRW}&t2=2003-2012` },
   { id: 'place', label: 'One place: Florida Keys',
     hash: 'view=place&place=ONMS:FKNMS' },
 ]
