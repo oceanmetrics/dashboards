@@ -8,21 +8,21 @@
   import { indicatorsCustom, placesCustom, usesRank } from '../../src/report/order.ts'
   import type { OrderSpec, Shown } from '../../src/report/order.ts'
   import { expandIndicators, expandPlaces } from '@oceanmetrics/catalog/report'
-  import { cellModel, foldColumns, groupColumns, indexCoverage, pageRows, pickRow, ROW_CAP, selectionRollups, selectionRows, statusRank, withValues } from './lib/matrix.ts'
+  import { cellModel, foldColumns, groupColumns, indexCoverage, pageRows, pickRow, ROW_CAP, selectionRollups, selectionRows, statusRank, windowSummary, withValues } from './lib/matrix.ts'
   import { producerCredits } from './lib/delivery.ts'
   import { APP_NAME, TAGLINE, navAttrs, pageTitle } from './lib/brand/brand.ts'
   import type { Brand } from './lib/brand/brand.ts'
   import AppFooter from './lib/AppFooter.svelte'
   import SelectBar from './lib/SelectBar.svelte'
-  import Toolbar from './lib/Toolbar.svelte'
   import Matrix from './lib/Matrix.svelte'
-  import MatrixLegend from './lib/MatrixLegend.svelte'
   import MatrixBar from './lib/MatrixBar.svelte'
   import Drawer from './lib/Drawer.svelte'
   import ViewNav from './lib/ViewNav.svelte'
+  import TourBar from './lib/TourBar.svelte'
+  import { stepHref, tourAt } from './lib/tour.ts'
   import { placeCoverage } from './lib/place.ts'
   import { computedGroups } from './lib/nextSteps.ts'
-  import { loadGazetteerPlaces, placeUniverse, selectionNeedsGazetteer } from './lib/gazetteerPlaces.ts'
+  import { findPlace, loadGazetteerPlaces, placeUniverse, selectionNeedsGazetteer } from './lib/gazetteerPlaces.ts'
   import type { GazetteerPlaces } from './lib/gazetteerPlaces.ts'
   import { groupSelection, includeIndicator, includePlace, namedIndicators, selectionOf, withSelection } from './lib/selection.ts'
   import { catalogNames, renameState } from './lib/names.ts'
@@ -39,6 +39,7 @@
   const nav = $derived(navAttrs(brand, theme))
 
   let selectBar = $state<{ showIndicators: () => void } | undefined>()
+  let matrixBar = $state<{ showKey: () => void } | undefined>()
   // Help ▾ → Keyboard: the shortcuts (lib/keys.ts), a dismissible notice above the view
   let keysOpen = $state(false)
   // the definition of the app at the top of every view (Ocean Metrics instance): a dismissible notice, remembered in this browser, back through Help ▾ → About Dashboards
@@ -115,7 +116,7 @@
   // time the selection or the picker needs them, never for the default selection
   let gaz = $state.raw<GazetteerPlaces | null>(null)
   let gazLoading = $state(false)
-  let gazFailed = false
+  let gazFailed = $state(false)
   async function readGazetteer() {
     if (gaz || gazLoading || gazFailed) return
     gazLoading = true
@@ -123,6 +124,12 @@
   }
   $effect(() => { if (idx && view.view !== 'place' && selectionNeedsGazetteer(view.spec.places, idx, layers, sets)) void readGazetteer() })
   const universe = $derived(idx ? placeUniverse(idx, gaz, layers) : [])
+  // the Place view of a place no metric covers: is it in the gazetteer at all? (audit IND-15: a wrong link says so)
+  const lookup = $derived.by(() => {
+    if (view.view !== 'place' || !view.place || !idx || idx.places.some(p => p.id === view.place)) return null
+    return gaz ? (findPlace(gaz, view.place) ?? 'missing') : gazFailed ? null : 'looking'
+  })
+  $effect(() => { if (lookup === 'looking') void readGazetteer() })
   const chosen = $derived(expandPlaces(view.spec.places, universe, sets))
   const selected = $derived(catalog ? expandIndicators(view.spec.indicators, catalog.manifest.indicators) : [])
   // the order the selection is shown in (the Select section's Order, or a drag): places grouped by collection and indicators by the
@@ -133,9 +140,12 @@
   const rows = $derived(idx ? selectionRows(chosen, idx, view.q, order.places, title, ROW_CAP, ranked ? statusRank(ranked.places) : undefined) : [])
   const allCols = $derived(catalog ? groupColumns(selected, catalog.manifest.vocabularies, view.vocab, order.indicators, ranked ? statusRank(ranked.indicators) : undefined) : [])
   // an indicator with no value for any place on display is hidden, unless the reader asks for it or named it by hand
-  const cols = $derived(idx && !view.showEmpty ? withValues(allCols, rows, idx, namedIndicators(view.spec.indicators)) : allCols)
-  const nHidden = $derived(allCols.reduce((n, g) => n + g.indicators.length, 0) - cols.reduce((n, g) => n + g.indicators.length, 0))
+  const withVals = $derived(idx ? withValues(allCols, rows, idx, namedIndicators(view.spec.indicators)) : allCols)
+  const cols = $derived(view.showEmpty ? allCols : withVals)
+  const nOf = (gs: typeof allCols) => gs.reduce((n, g) => n + g.indicators.length, 0)
   const displayed = $derived(rows.flatMap(g => g.places))
+  // the Matrix's one count: the metrics chosen, and how many of them have no value for any place on display (matrix.ts barHead)
+  const barCounts = $derived({ places: displayed.length, chosen: nOf(allCols), empty: nOf(allCols) - nOf(withVals), showEmpty: view.showEmpty })
   const shownInds = $derived(cols.flatMap(g => g.indicators))
   // the summary above the grid and the counts of each header: the rollups of the places and indicators on display (every page)
   const summary = $derived(catalog ? selectionRollups(catalog.coverage, displayed, shownInds) : null)
@@ -186,6 +196,9 @@
       window.scrollTo(0, 0)
     }
   }
+
+  // ---- the tour for meetings (lib/tour.ts): its bar while the hash names a step ----
+  const tourNow = $derived(tourAt(view.tour))
 
   // ---- the page title: "<view> · Ocean Metrics Dashboards" (or "· MBON") ----
   const placeName = $derived(catalog && view.view === 'place' ? placeCoverage(catalog.coverage, view.place ?? '').place?.name ?? universe.find(p => p.id === view.place)?.name ?? view.place : null)
@@ -254,7 +267,7 @@
 {#snippet lensWord()}{view.view}{/snippet}
 {#snippet helpItems(close: () => void)}
   {#if brand !== 'mbon'}<button type="button" onclick={() => { aboutOpen = true; setAboutDismissed(false); close() }}>About {ABOUT_TITLE}</button>{/if}
-  <button type="button" onclick={() => { document.getElementById('legend')?.scrollIntoView({ block: 'start' }); close() }}>How to read a cell</button>
+  {#if view.view === 'matrix'}<button type="button" onclick={() => { close(); matrixBar?.showKey() }}>How to read a cell</button>{/if}
   <button type="button" onclick={() => { keysOpen = true; close() }}>Keyboard shortcuts</button>
   <a href={SOURCE_HREF} target="_blank" rel="noopener">Source on GitHub</a>
   <a href={issueHref} target="_blank" rel="noopener">Feedback (GitHub issue)</a>
@@ -262,6 +275,7 @@
   <hr />
   <span class="mbon-label">Try these</span>
   {#each TRY_THESE as t (t.id)}<a href={tryHref(t)} onclick={() => close()}>{t.label}</a>{/each}
+  <a href={stepHref('meeting', 1)} onclick={() => close()}>A tour for meetings (Next, Back)</a>
 {/snippet}
 {#snippet feedback()}<span class="fb"><Button variant="quiet" size="sm" href={issueHref} target="_blank">Feedback</Button></span>{/snippet}
 
@@ -282,6 +296,7 @@
 
 <main class="lens" data-state={phase} data-brand={brand}>
   <div class="wrap">
+    {#if tourNow}<TourBar at={tourNow} endHref={'#' + serializeHash({ ...view, tour: null })} />{/if}
     <h1 class="mbon-sr-only">{APP_NAME}: {view.view === 'place' ? `${placeName} (place view)` : view.view === 'map' ? 'map of one metric' : view.view === 'report' ? 'report' : 'places by metrics'}</h1>
     {#if aboutOpen && brand !== 'mbon'}
       <Notice kind="info" ondismiss={() => { aboutOpen = false; setAboutDismissed(true) }}><span id="about"><strong>{ABOUT_TITLE}.</strong> {ABOUT_LINE} {ABOUT_PLACES_LEAD} <a href={PLACES_HREF}>{ABOUT_PLACES_LINK}</a>.</span></Notice>
@@ -291,16 +306,16 @@
     {/if}
     {#if catalog && idx && view.view !== 'place'}
       <SelectBar bind:this={selectBar} {view} {catalog} {idx} {layers} {universe} places={chosen} indicators={selected} gazetteer={gaz != null} loading={gazLoading}
-        ongazetteer={readGazetteer} onchange={patch} />
+        ongazetteer={readGazetteer} onchange={patch} line={view.view !== 'matrix'} />
     {/if}
     {#if catalog}<ViewNav current={view.view} matrixHref={navMatrix} mapHref={navMap} reportHref={navReport} {placeName} />{/if}
     {#if phase === 'loading'}
-      <p class="status" role="status">Loading the manifest and the coverage table…</p>
+      <p class="status" role="status">Loading the catalog of metrics…</p>
     {:else if phase === 'error'}
       <Notice kind="error">Could not load the catalog: {error}. Use <code>?data=&lt;base URL&gt;</code> to point at another one.</Notice>
     {:else if catalog && view.view === 'place'}
       {#if PlaceView}
-        {#key view.place}<PlaceView {catalog} {view} titles={title} idxAll={idx!} {layers} {backHref} onpatch={patch} onready={ms => (placeMs = ms)} t0={placeT0} />{/key}
+        {#key view.place}<PlaceView {catalog} {view} titles={title} idxAll={idx!} {layers} {backHref} mapHref={navMap} {lookup} onpatch={patch} onready={ms => (placeMs = ms)} t0={placeT0} />{/key}
       {:else}
         <p class="status" role="status">Loading the place view…</p>
       {/if}
@@ -317,13 +332,10 @@
         <p class="status" role="status">Loading the report…</p>
       {/if}
     {:else if catalog && idx}
-      <Toolbar {view} onchange={patch} />
       {#if summary}
-        <MatrixBar places={displayed.length} indicators={shownInds.length} {summary} {paged} {order} onorder={setOrder} {pageHref} />
+        <MatrixBar bind:this={matrixBar} counts={barCounts} {summary} {paged} {order} {view} statusWindow={windowSummary(shownInds)} onchange={patch} onorder={setOrder} {pageHref} />
       {/if}
-      {#if nHidden}<p class="summary">{nHidden} {nHidden === 1 ? 'metric' : 'metrics'} hidden: no value for these places (turn on "Show metrics without values here")</p>{/if}
       {#if nFolded}<p class="summary">{nFolded} OBIS {nFolded === 1 ? 'metric is' : 'metrics are'} folded into the row of their series (counts of records and species have no status rule): “Show more” opens one</p>{/if}
-      <MatrixLegend vocab={view.vocab} />
       <Matrix {catalog} {idx} cols={folded.cols} rows={paged.rows} folds={folded.folds} ontogglefold={toggleFold} {counts} vocab={view.vocab} depth={view.depth} axes={view.axes} {order}
         titles={title} totals={total} open={view.cell} onopen={open} onhide={hide} onmove={move} />
     {/if}

@@ -3,7 +3,7 @@ import type { CoverageRow } from '../../../src/coverage/build.ts'
 import type { Indicator, Vocab, VocabId } from './data.ts'
 import {
   cellAria, computedOf, cellModel, classText, countsText, foldColumns, foldsInMatrix, foldWords, groupColumns, headerCounts, indexCoverage, latestOf,
-  orderGroups, pageRows, pageText, pickRow, ROW_CAP, selectionRollups, selectionRows, shortPlaceName, statusRank, summaryText, valueText, valuesCollOf,
+  orderGroups, pageRows, pageText, pickRow, ROW_CAP, selectionRollups, selectionRows, shortPlaceName, statusRank, barHead, barText, metricHelp, windowSummary, valueText, valuesCollOf,
   withValues,
 } from './matrix.ts'
 import type { RowGroup } from './matrix.ts'
@@ -363,8 +363,21 @@ describe('the summary: the rollups of the selection (@oceanmetrics/catalog rollu
     expect(r.places.map(p => [p.id, p.above, p.below])).toEqual([['NMS:A', 1, 1], ['NMS:B', 0, 0]])
   })
   it('the summary line: places by indicators, the counts, the latest period', () => {
-    expect(summaryText(2, 2, r)).toBe('2 places × 2 metrics: 1 above, 1 within, 1 below, 1 without a status; latest 2025')
-    expect(summaryText(1, 1, selectionRollups([], [], []))).toBe('1 place × 1 metric: 0 above, 0 within, 0 below, 0 without a status')
+    expect(barText({ places: 2, chosen: 2, empty: 0, showEmpty: false }, r)).toBe('2 metrics for 2 places, latest 2025. Cells, relative to each metric’s own record: 1 above, 1 within, 1 below, 1 without a status.')
+    expect(barText({ places: 1, chosen: 1, empty: 0, showEmpty: false }, selectionRollups([], [], []))).toBe('1 metric for 1 place. Cells, relative to each metric’s own record: 0 above, 0 within, 0 below, 0 without a status.')
+  })
+  it('IND-08: one count of the metrics: those with values of those chosen, or all of them with how many have none', () => {
+    expect(barHead({ places: 18, chosen: 20, empty: 9, showEmpty: false })).toBe('11 of 20 metrics have values for these 18 places')
+    expect(barHead({ places: 18, chosen: 20, empty: 9, showEmpty: true })).toBe('20 metrics for 18 places, 9 of them with no values here')
+    expect(barHead({ places: 1, chosen: 2, empty: 1, showEmpty: false })).toBe('1 of 2 metrics has values for this place')
+    expect(barHead({ places: 1200, chosen: 20, empty: 0, showEmpty: false })).toBe('20 metrics for 1,200 places')
+  })
+  it('IND-16: a metric header\'s help says its unit, its time step and the window its status compares', () => {
+    const m = (o: Partial<Indicator>) => ({ unit_label: 'mm', status_grain: 'year', status_method: 'iea-sd', recent: 5, ...o }) as Indicator
+    expect(metricHelp(m({}))).toBe('Values in mm, one a year. Its status compares the mean of the last 5 years with the series’ own record.')
+    expect(metricHelp(m({ unit_label: '', status_grain: 'month', status_method: 'values', recent: 12 }))).toBe('Values without a unit, one a month. No status rule: the values as they are.')
+    expect(windowSummary([m({}), m({ status_method: 'values', recent: 3 })])).toBe('the last 5 years for every metric shown')
+    expect(windowSummary([m({}), m({ recent: 3 })])).toBe('each metric’s own, said on its header')
   })
   it('a header says its counts and its latest period; one with no cells says so', () => {
     expect(headerCounts(r.places[0])).toBe('1 above, 0 within, 1 below, 0 without a status; latest 2025')

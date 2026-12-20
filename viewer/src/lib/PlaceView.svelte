@@ -1,30 +1,35 @@
 <script lang="ts">
-  // the Place view: every indicator that has coverage for one place, one card each, grouped by the chosen vocabulary
-  // (leads first, "more in this series" collapsed). each card reads only its own values file and computes its status
-  // in the browser with @oceanmetrics/status. the view is a permalink: #view=place&place=<id>[&coll=][&vocab=][&method=][&ind=].
-  // with `ind=` the indicator the reader opened comes first ("You opened"): its card, or, when the place has no values
+  // the Place view: every metric that has coverage for one place, one row each (audit IND-10), grouped by the chosen vocabulary
+  // (leads first, "more in this series" collapsed). a row says the shared card's words (value, period, status, trend) and opens the
+  // whole card under it on a click; each card reads only its own values file, when it is opened, and computes its status in the
+  // browser with @oceanmetrics/status. the view is a permalink: #view=place&place=<id>[&coll=][&vocab=][&method=][&ind=].
+  // with `ind=` the metric the reader opened comes first ("You opened"): its card, or, when the place has no values
   // for it, a "not computed yet" card with the ways forward. a breadcrumb leads back to the Matrix cell it came from.
+  // the one page of a place is the Places app's (map first): the view leads with a link to it and to the Dashboards Map of the
+  // place (IND-02), so the two do not compete. a place no metric covers is looked up in the gazetteer (App, `lookup`): a place
+  // the gazetteer does not hold says so, with a search of the places (IND-15).
   import { onMount, tick, untrack } from 'svelte'
   import { METHOD_NOTES } from '@oceanmetrics/status'
   import { Button, Notice } from '@marinebon/ui'
   import { Icon } from '../../../src/icons/index.ts'
-  import { gazetteerPlaceHref } from './data.ts'
-  import type { Catalog, Layers } from './data.ts'
+  import { placesPageHref, placesSearchHref } from './data.ts'
+  import type { Catalog, Indicator, Layers } from './data.ts'
   import { badgeUrl } from './delivery.ts'
   import { groupHref, METHOD_IDS, placeHref } from './hash.ts'
   import type { ViewState } from './hash.ts'
   import { cellModel, indexCoverage, pickRow, shortPlaceName, STATE_WORDS } from './matrix.ts'
   import { computedGroups } from './nextSteps.ts'
   import NextSteps from './NextSteps.svelte'
-  import { coveredIndicators, groupCards, placeCoverage } from './place.ts'
+  import { coveredIndicators, groupCards, METHOD_WORDS, placeCoverage } from './place.ts'
   import { asIcon } from './icons.ts'
   import IndicatorCard from './IndicatorCard.svelte'
+  import MetricRow from './MetricRow.svelte'
   import PlacePicker from './pick/PlacePicker.svelte'
   import IndicatorPicker from './pick/IndicatorPicker.svelte'
   import { placesWithValue } from './pick/indicatorsTree.ts'
   import { placeLabel } from './pick/places.ts'
   import { watchPlaceHref } from '../../../src/report/watch.ts'
-  import type { CoverageIndex } from './matrix.ts'
+  import type { CoverageIndex, Place } from './matrix.ts'
 
   interface Props {
     catalog: Catalog
@@ -35,13 +40,17 @@
     layers?: Layers
     /** href of "Back to the matrix" (the Matrix state the reader came from, with the cell it opened this place from) */
     backHref: string
+    /** href of the Dashboards Map with this place selected (and the metric opened) */
+    mapHref: string
+    /** a place no metric covers, looked up in the gazetteer: being read, not there, the gazetteer's place, or null (unread: it failed) */
+    lookup?: 'looking' | 'missing' | Place | null
     onpatch: (p: Partial<ViewState>) => void
     /** ms from the start of the view until the lead cards have loaded (or failed) */
     onready?: (ms: number) => void
     /** performance.now() when the view was entered; 0 for a cold page */
     t0?: number
   }
-  let { catalog, view, titles, idxAll, layers = {}, backHref, onpatch, onready, t0 = 0 }: Props = $props()
+  let { catalog, view, titles, idxAll, layers = {}, backHref, mapHref, lookup = null, onpatch, onready, t0 = 0 }: Props = $props()
 
   const base = import.meta.env.BASE_URL
 
@@ -59,7 +68,8 @@
   // every place's rows, only when a not-offered indicator asks which groups it is computed for
   const allIdx = $derived(openedModel?.kind === 'na' ? indexCoverage(catalog.coverage) : null)
   const openedGroup = $derived(openedModel?.kind === 'na' && opened && allIdx ? computedGroups(allIdx, opened) : [])
-  const leadCount = $derived(groups.reduce((n, g) => n + g.series.length, 0) + (openedHere ? 1 : 0))
+  // the rows read nothing: only the card the URL opened loads its values before the view is ready
+  const leadCount = $derived(openedHere ? 1 : 0)
   const withStatus = $derived(place ? covered.filter(i => pickRow(idx, place.id, i)?.status).length : 0)
   const covRow = (indId: string) => {
     const ind = covered.find(i => i.id === indId)
@@ -108,6 +118,7 @@
   let title: HTMLElement | undefined = $state()
   onMount(async () => {
     await tick()
+    if (!leadCount) { reported = true; onready?.(Math.round(performance.now() - t0)) }
     if (view.ind) focusCard()
     else {
       window.scrollTo(0, 0)
@@ -117,12 +128,20 @@
 
   const nCards = (g: { series: { more: unknown[] }[] }) => g.series.reduce((n, s) => n + 1 + s.more.length, 0)
   let badgeMissing = $state<Record<string, boolean>>({})
+  // the rows opened by a click (not in the URL: the opened metric is `ind=`, at the top)
+  const openRows = $state<Record<string, boolean>>({})
 </script>
 
 <div class="pv">
   {#if !place}
     <p class="crumb"><a class="back" href={backHref}><Icon name="ui-prev" size={16} />Back to the matrix</a></p>
-    <Notice kind="warn">No metric is computed yet for <code>{view.place}</code> in this catalog. <a href={backHref}>Back to the matrix</a>: each empty cell of this place can be computed in erddap-places or asked for.</Notice>
+    {#if lookup === 'looking'}
+      <p class="om-note" role="status">Looking for <code>{view.place}</code> in the gazetteer…</p>
+    {:else if lookup === 'missing'}
+      <Notice kind="error"><code>{view.place}</code> is not a place in the gazetteer: the link may be mistyped or out of date. <a href={placesSearchHref(view.place ?? '')}>Search the places</a> or go <a href={backHref}>back to the matrix</a>.</Notice>
+    {:else}
+      <Notice kind="warn">No metric is computed yet for {lookup ? lookup.name : ''} <code>{view.place}</code> in this catalog. {#if lookup}<a href={placesPageHref(lookup.id)}>Its page in Places</a> shows it on the map.{/if} <a href={backHref}>Back to the matrix</a>: each empty cell of this place can be computed in ERDDAP Places or asked for.</Notice>
+    {/if}
   {:else}
     <nav class="crumb" aria-label="Breadcrumb">
       <ol>
@@ -138,8 +157,13 @@
     <header class="top">
       <span class="mbon-label">Place · {titles(place.coll)}</span>
       <h2 class="om-h2" id="pv-title" tabindex="-1" bind:this={title}>{place.name}</h2>
-      <p class="meta om-meta"><code>{place.id}</code> <span aria-hidden="true">·</span> <a href={gazetteerPlaceHref(place.coll, place.id)} target="_blank" rel="noopener">in the gazetteer<Icon name="ui-external" size={14} /><span class="mbon-sr-only"> (opens in a new tab)</span></a> <span aria-hidden="true">·</span> <a href={watchPlaceHref(place.id, place.name)} target="_blank" rel="noopener">Watch this place<span class="mbon-sr-only"> by email (opens in a new tab)</span></a> <span aria-hidden="true">·</span> {covered.length} metrics, {withStatus} with a status relative to their own record</p>
+      <p class="go om-row">
+        <a class="lead first" href={placesPageHref(place.id)} target="_blank" rel="noopener"><Icon name="view-place" size={18} />Its page in Places: the map and everything known there<Icon name="ui-external" size={14} /><span class="mbon-sr-only"> (opens in a new tab)</span></a>
+        <a class="lead" href={mapHref}><Icon name="view-map" size={18} />On the Dashboards Map</a>
+      </p>
+      <p class="meta om-meta">id <code>{place.id}</code> <span aria-hidden="true">·</span> <a href={watchPlaceHref(place.id, place.name)} target="_blank" rel="noopener">Watch this place (email alerts)<span class="mbon-sr-only"> (opens in a new tab)</span></a> <span aria-hidden="true">·</span> {covered.length} {covered.length === 1 ? 'metric' : 'metrics'}, {withStatus} with a status relative to {covered.length === 1 ? 'its' : 'their'} own record. Open a row for its chart, sources and downloads.</p>
     </header>
+    {#if view.ind && !opened}<Notice kind="warn">The metric <code>{view.ind}</code> is not in this catalog: it may have been renamed or retired. Choose one with “Jump to a metric”.</Notice>{/if}
 
     <section class="controls om-controls" aria-label="Place view controls">
       <PlacePicker mode="place" idx={idxAll} universe={idxAll.places} {layers} label={placeLabel(place)} current={place.id} onchoose={choosePlace} />
@@ -151,11 +175,11 @@
         <div class="row om-row">
           <Button variant="quiet" size="sm" pressed={view.method == null} onclick={() => onpatch({ method: null })}>Each metric’s own</Button>
           {#each METHOD_IDS as m (m)}
-            <Button variant="quiet" size="sm" pressed={view.method === m} onclick={() => onpatch({ method: m })}>{m}</Button>
+            <Button variant="quiet" size="sm" pressed={view.method === m} title={METHOD_NOTES[m]} onclick={() => onpatch({ method: m })}>{METHOD_WORDS[m]}</Button>
           {/each}
         </div>
       </div>
-      <p class="note om-note-w">{view.method ? `${METHOD_NOTES[view.method]} Applies to every continuous metric at its status grain.` : 'Each card uses the status method the manifest names for its metric; change one card or all of them.'}</p>
+      <p class="note om-note-w">{view.method ? `${METHOD_NOTES[view.method]} Applies to every continuous metric at its status time step.` : 'Each metric uses its own status method; change one card or all of them.'}</p>
     </section>
 
     {#if opened}
@@ -188,25 +212,23 @@
           <span class="mbon-label">{g.term.label}</span>
           <span class="count om-count">{nCards(g)}</span>
         </h3>
-        <div class="cards om-cards">
+        <ul class="rows">
           {#each g.series as s (s.series)}
-            <IndicatorCard catalog={catalog} ind={s.lead} {place} collTitle={titles(place.coll)} term={g.term} vocab={view.vocab} depth={view.depth}
-              method={view.method} cov={covRow(s.lead.id)} focused={view.ind === s.lead.id} {onsettled} />
+            {#snippet row(ind: Indicator)}
+              <MetricRow {catalog} {ind} {place} collTitle={titles(place.coll)} term={g.term} vocab={view.vocab} depth={view.depth} method={view.method}
+                cov={covRow(ind.id)} open={!!openRows[ind.id]} ontoggle={() => (openRows[ind.id] = !openRows[ind.id])} />
+            {/snippet}
+            {@render row(s.lead)}
             {#if s.more.length}
-              <details class="more" bind:open={openSeries[`${g.term.id}|${s.series}`]}>
-                <summary><span class="mbon-label">More in this series: {s.title}</span> <span class="count om-count">{s.more.length}</span></summary>
-                {#if openSeries[`${g.term.id}|${s.series}`]}
-                  <div class="cards inner om-cards">
-                    {#each s.more as ind (ind.id)}
-                      <IndicatorCard catalog={catalog} {ind} {place} collTitle={titles(place.coll)} term={g.term} vocab={view.vocab} depth={view.depth}
-                        method={view.method} cov={covRow(ind.id)} focused={view.ind === ind.id} />
-                    {/each}
-                  </div>
-                {/if}
-              </details>
+              <li>
+                <details class="more" bind:open={openSeries[`${g.term.id}|${s.series}`]}>
+                  <summary>{s.more.length} more in this series: {s.title}</summary>
+                  {#if openSeries[`${g.term.id}|${s.series}`]}<ul class="rows">{#each s.more as ind (ind.id)}{@render row(ind)}{/each}</ul>{/if}
+                </details>
+              </li>
             {/if}
           {/each}
-        </div>
+        </ul>
       </section>
     {/each}
     {#if groups.length === 0}<p class="note om-note-w">No metric has coverage for this place.</p>{/if}
@@ -228,13 +250,15 @@
   .gh { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; color: var(--label-color); font-size: inherit; }
   .gh :global(svg) { color: var(--label-color); }
   .badge { width: 32px; height: 32px; border-radius: 50%; flex: none; }
-  .more { grid-column: 1 / -1; background: var(--bg-tint); border-radius: var(--radius-md); padding: var(--space-2) var(--space-4); }
+  .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--divider); max-width: 66rem; }
+  .rows .rows { border: 0; }
+  .go { gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
+  .lead { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); text-decoration: none; font: var(--fw-semibold) var(--text-sm) / 1.3 var(--font-sans); color: var(--text-strong); }
+  .first { background: var(--action); border-color: transparent; color: var(--on-action); }
+  .more { margin: var(--space-1) 0 var(--space-1) var(--space-5); background: var(--bg-tint); border-radius: var(--radius-md); padding: 0 var(--space-3); font: var(--type-small); color: var(--text-body); }
   .more > summary { cursor: pointer; padding: var(--space-2) 0; list-style: none; display: flex; align-items: center; gap: var(--space-2); }
   .more > summary::-webkit-details-marker { display: none; }
   .more > summary::before { content: '+'; font: var(--fw-bold) 1rem / 1 var(--font-mono); color: var(--label-color); width: 1rem; }
   .more[open] > summary::before { content: '–'; }
-  .inner { margin: var(--space-2) 0 var(--space-3); }
-  @media (max-width: 640px) {
-    .cards { grid-template-columns: minmax(0, 1fr); }
-  }
+  @media (max-width: 640px) { .more { margin-left: 0; } }
 </style>

@@ -124,7 +124,7 @@
 
   <section class="config" aria-label="Configuration">
     <h3 class="k om-k"><Icon name="el-config" size={18} />Configuration <code>{hash}</code></h3>
-    <p class="small om-small">The place, metric, status method and manifest <code>{m.version}</code> that pin this number.</p>
+    <p class="small om-small">The place, metric, status method and catalog version <code>{m.version}</code> that pin this number.</p>
     {#if depth === 'dive'}<pre class="code om-code">{lines.join('\n')}</pre>{/if}
   </section>
 

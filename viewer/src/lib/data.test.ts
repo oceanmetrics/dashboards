@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { absoluteBase, collTitle, GROUP_ORDER, GROUP_TITLES, groupRank, groupTitle, gazetteerHref, gazetteerPlaceHref, loadCatalog, placesPageHref, normalizeRow, parseLayers, resolveDataBase } from './data.ts'
+import { absoluteBase, collTitle, GROUP_ORDER, GROUP_TITLES, groupRank, groupTitle, gazetteerHref, gazetteerPlaceHref, loadCatalog, placesPageHref, placesSearchHref, normalizeRow, parseLayers, resolveDataBase } from './data.ts'
 
 describe('resolveDataBase', () => {
   it('?data= wins and always ends in a slash', () => {
@@ -53,8 +53,13 @@ describe('collection titles', () => {
     expect(gazetteerPlaceHref('boem_wind_leases', 'BOEM:OCS-A 0506')).toBe('https://oceanmetrics.io/places/?layers=boem_wind_leases&place=BOEM:OCS-A%200506')
   })
   it('a place name in the Matrix links to its record page on the places site, the colons kept', () => {
-    expect(placesPageHref('NMS:CINMS')).toBe('https://oceanmetrics.io/places/p/NMS:CINMS')
-    expect(placesPageHref('MR:8439/a')).toBe('https://oceanmetrics.io/places/p/MR:8439%2Fa')
+    expect(placesPageHref('NMS:CINMS')).toBe('https://oceanmetrics.io/places/p/NMS:CINMS/')
+    expect(placesPageHref('MR:8439/a')).toBe('https://oceanmetrics.io/places/p/MR:8439%2Fa/')
+  })
+  it('IND-15: a place the gazetteer does not hold links to the places search for its id\'s last part', () => {
+    expect(placesSearchHref('ONMS:NOPE')).toBe('https://oceanmetrics.io/places/?q=NOPE')
+    expect(placesSearchHref('Florida Keys')).toBe('https://oceanmetrics.io/places/?q=Florida%20Keys')
+    expect(placesSearchHref('MRGID:')).toBe('https://oceanmetrics.io/places/?q=MRGID%3A')
   })
 })
 

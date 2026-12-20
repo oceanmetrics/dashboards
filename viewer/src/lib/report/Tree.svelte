@@ -26,7 +26,7 @@
   const isLeaf = (n: TreeNode) => n.kind === 'indicator' || n.kind === 'place'
   const kids = (n: TreeNode) => (n.kind === 'series' ? (pick ? [...n.children, ...n.more] : n.more) : n.children)
   const expandable = (n: TreeNode) => (pick ? !isLeaf(n) && (kids(n).length > 0 || !!n.lazy) : n.children.length > 0 && n.kind !== 'series' || n.more.length > 0 || !!n.lazy)
-  const dflt = (n: TreeNode) => (pick ? n.kind === 'category' || n.state !== 'unchecked' : n.kind === 'category' || (n.kind === 'collection' && n.state !== 'unchecked' && !n.lazy && n.children.length <= 30))
+  const dflt = (n: TreeNode) => !n.closed && (pick ? n.kind === 'category' || n.state !== 'unchecked' : n.kind === 'category' || (n.kind === 'collection' && n.state !== 'unchecked' && !n.lazy && n.children.length <= 30))
   const isOpen = (n: TreeNode) => expandAll || (open[id(n)] ?? dflt(n))
   const flip = (n: TreeNode) => {
     open[id(n)] = !isOpen(n)

@@ -1,7 +1,7 @@
 {
   "name": "om-indicators",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Ocean Metrics Dashboards: status methods, coverage builder, icons and the viewer",
   "license": "MIT",

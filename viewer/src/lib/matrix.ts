@@ -3,7 +3,7 @@
 // it is read from the coverage row, which src/coverage/ built with @oceanmetrics/status.
 import { rollups, STATUS_RULES } from '@oceanmetrics/catalog/cards'
 import type { Rollup, Rollups, StatusCounts } from '@oceanmetrics/catalog/cards'
-import { fmt, periodLabel, STATUS_WORDS, TREND_WORDS } from '@oceanmetrics/status'
+import { fmt, grainNoun, periodLabel, STATUS_WORDS, TREND_WORDS } from '@oceanmetrics/status'
 import type { Grain, Status, Trend } from '@oceanmetrics/status'
 import { shownGrainOrder } from '../../../src/coverage/build.ts'
 import type { CoverageRow } from '../../../src/coverage/build.ts'
@@ -312,13 +312,49 @@ export const headerCounts = (r: Rollup | undefined): string =>
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
-/** the head of the summary line: "241 places × 20 indicators" */
-export const summaryHead = (places: number, indicators: number) => `${plural(places, 'place', 'places')} × ${plural(indicators, 'metric', 'metrics')}`
+/** what the Matrix's one sentence counts: the places on display, the metrics chosen, how many of those have no value for any of them, and whether those are shown */
+export interface BarCounts { places: number; chosen: number; empty: number; showEmpty: boolean }
 
-/** the summary line above the grid: "241 places × 20 indicators: 50 above, 262 within, 31 below, 224 without a status; latest 2025" */
-export function summaryText(places: number, indicators: number, r: Rollups): string {
+/**
+ * the head of the Matrix's one sentence, one count of the metrics (audit IND-08; the picker's button says the same `chosen`):
+ * "11 of 20 metrics have values for these 18 places", "20 metrics for 18 places, 9 of them with no values here", "20 metrics for 18 places"
+ */
+export function barHead(o: BarCounts): string {
+  const p = plural(o.places, 'place', 'places'), m = plural(o.chosen, 'metric', 'metrics')
+  if (!o.empty) return `${m} for ${p}`
+  if (o.showEmpty) return `${m} for ${p}, ${o.empty.toLocaleString('en-US')} of them with no values here`
+  const n = o.chosen - o.empty
+  return `${n.toLocaleString('en-US')} of ${m} ${n === 1 ? 'has' : 'have'} values for ${o.places === 1 ? 'this place' : `these ${p}`}`
+}
+
+/** the cells' part of the sentence, said once (the glyphs repeat it for the eye) */
+export const CELLS_LEAD = 'Cells, relative to each metric’s own record:'
+
+/** the Matrix's one sentence: "11 of 20 metrics have values for these 18 places, latest 2025. Cells, relative to ...: 11 above, ..." */
+export function barText(o: BarCounts, r: Rollups): string {
   const latest = latestOf(r.places)
-  return `${summaryHead(places, indicators)}: ${countsText(r.total)}${latest ? `; latest ${latest}` : ''}`
+  return `${barHead(o)}${latest ? `, latest ${latest}` : ''}. ${CELLS_LEAD} ${countsText(r.total)}.`
+}
+
+// ---- short help: units, time steps and the recent window (audit IND-16) ----
+
+/** a metric's recent window, as a reader says it: "the last 5 years" */
+export const windowWords = (ind: Pick<Indicator, 'recent' | 'status_grain'>) => `the last ${ind.recent} ${grainNoun(ind.status_grain, ind.recent)}`
+
+/**
+ * a metric's header help: its unit, its time step, and what its status compares (or that it has no status rule).
+ * "Values in mm, one a year. Its status compares the mean of the last 5 years with the series’ own record."
+ */
+export function metricHelp(ind: Pick<Indicator, 'unit_label' | 'status_grain' | 'status_method' | 'recent'>): string {
+  const unit = ind.unit_label ? `Values in ${ind.unit_label}` : 'Values without a unit'
+  const rule = STATUS_RULES.has(ind.status_method) ? `Its status compares the mean of ${windowWords(ind)} with the series’ own record.` : 'No status rule: the values as they are.'
+  return `${unit}, one a ${grainNoun(ind.status_grain, 1)}. ${rule}`
+}
+
+/** the recent window of the metrics shown, said once: one window for all of them, or each its own */
+export function windowSummary(inds: readonly Pick<Indicator, 'recent' | 'status_grain' | 'status_method'>[]): string {
+  const w = [...new Set(inds.filter(i => STATUS_RULES.has(i.status_method)).map(windowWords))]
+  return w.length === 1 ? `${w[0]} for every metric shown` : 'each metric’s own, said on its header'
 }
 
 // ---- paging: the grid shows the places a page at a time ----

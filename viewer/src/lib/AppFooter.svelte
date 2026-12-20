@@ -18,8 +18,8 @@
 </script>
 
 <Footer sourceHref={SOURCE_HREF} sourceLabel="source on GitHub">
-  {#snippet release()}manifest {version}{/snippet}
-  {#snippet timing()}{loadMs == null ? '' : `catalog in ${loadMs} ms`}{placeMs == null ? '' : ` · place view ready in ${placeMs} ms`}{/snippet}
+  {#snippet release()}catalog {version}{/snippet}
+  {#snippet timing()}{loadMs == null ? '' : `loaded in ${loadMs} ms`}{placeMs == null ? '' : ` · place view ready in ${placeMs} ms`}{/snippet}
   {#snippet children()}
     <span class="credits">
       {#if brand === 'mbon'}<span class="c"><strong>Sponsored by <a href="https://marinebon.org">MBON</a></strong></span>{/if}

@@ -14,11 +14,15 @@
     /** the small word above the button and the panel's name ("Places") */
     kicker: string
     icon: IconName
+    /** no small word above the button (it names the panel only): the Matrix's key */
+    bare?: boolean
+    /** the panel under the button's right edge (a button at the end of a row) */
+    end?: boolean
     /** called when the panel opens (the caller loads its content then) */
     onopen?: () => void
     children: Snippet<[() => void]>
   }
-  let { label, kicker, icon, onopen, children }: Props = $props()
+  let { label, kicker, icon, bare = false, end = false, onopen, children }: Props = $props()
 
   let open = $state(false)
   let host = $state<HTMLDivElement>()
@@ -62,8 +66,8 @@
 
 <svelte:window onkeydown={onkey} {onclick} />
 
-<div class="pk" bind:this={host}>
-  <span class="mbon-label">{kicker}</span>
+<div class="pk" class:end bind:this={host}>
+  {#if !bare}<span class="mbon-label">{kicker}</span>{/if}
   <Button variant="quiet" size="sm" class="trig" aria-haspopup="dialog" aria-expanded={open} pressed={open} onclick={toggle}>
     <Icon name={icon} size={16} /><span class="val">{label}</span><Icon name="ui-expand" size={14} />
   </Button>
@@ -88,6 +92,7 @@
     width: min(34rem, calc(100vw - 2 * var(--space-4))); max-height: min(34rem, 72dvh); background: var(--overlay-bg);
     border: 1px solid var(--overlay-border); border-radius: var(--radius-md); box-shadow: var(--overlay-shadow);
   }
+  @media (min-width: 601px) { .end .pop { left: auto; right: 0; } }
   .hd { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
   .body { display: grid; gap: var(--space-3); align-content: start; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-3); }
   /* what the panels hold (PlacePanel, IndicatorPanel, PickSearch): the panel's body is their grid */
@@ -96,6 +101,8 @@
   .pop :global(.search:focus-within) { border-color: var(--accent); }
   .pop :global(.search input) { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: var(--type-small); color: var(--text-strong); }
   @media (max-width: 600px) {
+    /* a phone: the small word beside its button, not above it */
+    .pk:not(.end) { grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; }
     .pop { position: fixed; z-index: 40; inset: auto 0 0 0; width: auto; max-height: 85dvh; border-radius: var(--radius-md) var(--radius-md) 0 0; }
   }
 </style>

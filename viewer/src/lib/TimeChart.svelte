@@ -2,6 +2,7 @@
   // the time series of a card as plain SVG: points and line, and for iea-sd the long-term mean line with the ±1 SD
   // band, for names-pct the median with the 10th to 90th percentile band, the recent window shaded behind it. all
   // geometry is chart.ts; colours are tokens. role="img" with the alt text from @oceanmetrics/status as its name.
+  import { grainNoun } from '@oceanmetrics/status'
   import { lineChart, overlayOf } from './chart.ts'
   import type { CardModel } from './place.ts'
 
@@ -19,7 +20,7 @@
   const mode = $derived(model.method === 'values' && model.grain !== 'month' ? 'points' : 'line')
   const g = $derived(lineChart({ width: w, height: h, series: model.series, grain: model.grain ?? 'year', overlay, mode }))
   const last = $derived(g.points[g.points.length - 1])
-  const winLabel = $derived(`last ${recent} ${model.grain === 'year' ? 'years' : 'periods'}`)
+  const winLabel = $derived(`last ${recent} ${grainNoun(model.grain ?? 'year', recent)}`)
   const bandLabel = $derived(overlay?.kind === 'pct' ? 'median, 10th to 90th percentile' : 'long-term mean ± 1 SD')
 </script>
 
@@ -59,7 +60,8 @@
       <li><span class="sw line"></span>value</li>
       <li><span class="sw mean"></span>{overlay.kind === 'pct' ? 'median' : 'mean'}</li>
       <li><span class="sw band"></span>{bandLabel}</li>
-      {#if g.window}<li><span class="sw win"></span>recent window</li>{/if}
+      {#if g.window}<li><span class="sw win"></span>recent window ({winLabel}), which the status compares with the whole record</li>{/if}
+      <li>axes: {unit || 'value'} by {model.grain}</li>
     </ul>
   {/if}
 </div>

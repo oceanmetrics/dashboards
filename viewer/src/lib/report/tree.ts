@@ -40,6 +40,8 @@ export interface TreeNode {
   lazy?: boolean
   /** a line after the children ("The first 300 of 13,061 places: search or pick places to narrow it") */
   note?: string
+  /** starts closed, whatever its kind (the metric picker's "Not available for these places") */
+  closed?: boolean
 }
 
 // ---- rule sets ----
