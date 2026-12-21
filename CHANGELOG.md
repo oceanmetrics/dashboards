@@ -2,6 +2,32 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.6.0 (2026-12-21)
+
+- **Copernicus Marine's tiles come from `@oceanmetrics/map` 0.4.0** (`@oceanmetrics/map/cmems`). The viewer's own copy of the
+  `cmems` kind is gone (`cmemsKind.ts`, `cmemsLayer.ts`, `cmemsWmts.ts`, `cmemsChoices.ts` and their tests, now the package's).
+  The kind still loads lazily, with the first such layer. The key codec is the package's again: it reads `cmems:` keys itself.
+- **30 tile layers, grouped by product.** "Layer under the map" offers the layers of four products: the Physics Reanalysis and
+  Biogeochemistry Hindcast (multi-year, from 1993), and the Physics and Biogeochemistry Analysis and Forecast. There were 11
+  layers. They are listed after the grids of the metrics. The labels are the names in the capabilities, with the units in
+  words, for example "Salinity (PSU)".
+- **An old link to a grid that USF removed opens its tile equivalent.** `layer=grid:cmems_salinity:so`, or any other key in the
+  package's `GRID_TO_CMEMS` (an `erddap:` key works too), draws the Copernicus Marine layer of the same quantity. The hash is
+  rewritten in place (`replace`), so Back does not return to the dead link. A grid of the metrics that has a tile equivalent is
+  no longer offered next to it.
+- **Depth.** A 3-D layer has a **Depth** select: its top level first, then every level it lists. The hash keeps the depth as
+  `depth=<metres>`, which is read only on the Map with a `cmems:` layer. It is a number, so it never collides with the reading
+  depth `depth=skim|dive` of the other views. The listed level nearest that depth is drawn, and the legend says so ("at 110 m
+  depth"). Changing the depth moves the tiles of the same layer. A depth carries over to another Copernicus Marine layer.
+- **Marks on the time bar** (`@oceanmetrics/timebar` `^0.2.0`). The time bar under the Map marks the record high, the record low
+  and the latest value of the selected place's record. The marks differ in shape, not in colour. Each mark is a button that moves
+  the map to its date, as a move of the cursor does.
+- As before, the legend names the layer and the month drawn. The credit line is the package's ("E.U. Copernicus Marine Service
+  Information; <product>; <DOI>; tiles from Copernicus Marine's WMTS"). Compare stays off for these tiles and says why.
+- **Size.** The map chunk's budget goes from 330 to 332 kB. The Map's chunk now holds the package's list of 30 layers and the
+  legend rules that come with it: 328.9 kB on a laptop, about 330.4 kB on CI. The slot and its requests stay a lazy chunk
+  (`cmems JS`, 3.5 kB) through `cmemsLazy.ts`. README "Size budget" has the details.
+
 ## 0.5.0 (2026-12-21)
 
 - **Days on the Map.** A grid layer now steps through its own record. Under the Period, a row shows the step on the map,

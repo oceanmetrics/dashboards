@@ -380,7 +380,8 @@ one class. The Period scrubber walks the periods. Hash keys: `ind` (the metric: 
 values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` (the place selected), `color` (`value|departure|status|trend|record|class|share`), `t`
 (shared by every view: `2024` or `2024-07`; none = each place's latest), `t2` (the second period of the compare mode, shared like `t`, or a year range `2003-2012`; absent = off),
 `anom` (`1`: the compare mode draws `t2 - t`), `swipe` (the compare handle, 0..1), `cls` (the class `share` maps), `grain`, `proj` (`globe`; absent = the flat map), `bm` (`carto`: CARTO's own basemap without the GEBCO tiers), `layer`
-(the layer under the map, below), `pal` (its palette) and `method`. The grammar did not change with the packages below.
+(the layer under the map, below), `pal` (its palette), `depth` (with a `cmems:` layer only: metres down, the level of a 3-D layer; a number,
+never the reading depth `skim|dive` of the other views; viewer 0.6.0) and `method`. The grammar did not change with the packages below.
 - **The map stack** is `@oceanmetrics/map` (the slot contract, `setupMapLibre`, the basemap, the ramps, the grid provider) and
   `@oceanmetrics/engine` (the mask, the lobes, the ERDDAP requests, DuckDB-WASM, the slice) on MapLibre 6 (named imports: it has no
   default export). `MapCanvas.svelte` calls `setupMapLibre` once a page with MapLibre's worker module (`maplibre-gl-worker.mjs?worker&url`;
@@ -472,12 +473,16 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
 - **Copernicus Marine's own tiles** (the `cmems` kind, 2026-12-20; `layer=cmems:<dataset>:<variable>`, for example
   `layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao`): a MapLibre raster source on Copernicus Marine's public WMTS
   (`https://wmts.marine.copernicus.eu/teroWmts`, KVP, EPSG:3857, PNG, no login, CORS open), ids `slot:cmems`, under the land mask like the grid
-  slice. The monthly datasets of two products only: the Global Ocean Physics Reanalysis (`GLOBAL_MULTIYEAR_PHY_001_030`,
-  `cmems_mod_glo_phy_my_0.083deg_P1M-m`: temperature `thetao`, salinity `so`, sea surface height `zos`, mixed layer depth `mlotst`, bottom
-  temperature `bottomT`) and the Global Ocean Biogeochemistry Hindcast (`GLOBAL_MULTIYEAR_BGC_001_029`, `cmems_mod_glo_bgc_my_0.25deg_P1M-m`:
-  `chl`, `o2`, `no3`, `po4`, `ph`, `nppv`); a 3-D variable draws its top level, the capabilities' default elevation (0.49 m, 0.51 m). The curated
-  list and the keys are `cmemsChoices.ts` (in the Map's chunk); the rules (`cmemsLayer.ts`), the requests (`cmemsWmts.ts`) and the slot
-  (`cmemsKind.ts`) are one lazy chunk, loaded when such a layer is first chosen. The slot reads the product's capabilities once (one request,
+  slice. Since viewer 0.6.0 the kind is `@oceanmetrics/map/cmems` (map 0.4.0, README "Copernicus Marine tiles" of the package; the viewer's
+  own copy, 11 layers, is gone): 30 layers of the monthly datasets of four products, grouped by product in "Layer under the map", the
+  multi-year Global Ocean Physics Reanalysis (`GLOBAL_MULTIYEAR_PHY_001_030`, `cmems_mod_glo_phy_my_0.083deg_P1M-m`) and Global Ocean
+  Biogeochemistry Hindcast (`GLOBAL_MULTIYEAR_BGC_001_029`, `cmems_mod_glo_bgc_my_0.25deg_P1M-m`), and the Physics and Biogeochemistry Analysis
+  and Forecast. A 3-D variable draws its top level, or the listed level nearest the Map's `depth=` (metres down; the **Depth** select,
+  shown for a layer with levels; the legend says "at 110 m depth"). **An old link to a grid USF removed** (`layer=grid:cmems_salinity:so`,
+  or any key of the package's `GRID_TO_CMEMS`, `erddap:` too) draws its tile equivalent and the hash is rewritten in place (`replace`, so Back
+  does not return to the dead link); a grid of the metrics with a tile equivalent is not offered beside it. The wiring is
+  `viewer/src/lib/map/cmemsWiring.ts` (in the Map's chunk, with the package's list of layers); the kind, its rules and its requests are one
+  lazy chunk (`cmemsLazy.ts`, which re-exports the package's `cmemsKind`), loaded when such a layer is first drawn. The slot reads the product's capabilities once (one request,
   10 to 16 kB gzip) and draws the month of `t`: a day is its month, a year its January (as the grid kind's `stepDate`); the dataset is the one
   whose time dimension holds that month (`pickDataset`: `my`, or the interim `myint` that continues it, by `my` when both hold it); a month past
   or before every record draws the last or first month and the legend says so. On 2026-12-20 the capabilities listed only `my` for both
@@ -508,13 +513,14 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   beforehand, one request at a time and only while nothing else is asked for (`prefetch`), so ◀ and ▶ draw from memory (the next day of
   Coral Reef Watch at the Florida Keys drew in 7 ms, 2026-12-21). The latest is asked by the extent's last instant, so it is one slice before and
   after the axis is in. The compare slot fetches nothing beforehand.
-- **The time bar** (`@oceanmetrics/timebar` 0.1.0's `<om-timebar>`, registered by `LayerTime.svelte` the first time it shows, so only
+- **The time bar** (`@oceanmetrics/timebar` 0.2.0's `<om-timebar>`, registered by `LayerTime.svelte` the first time it shows, so only
   with a grid layer): the selected place's record of the map's metric (the one place drawn when none is selected), read from the values
   file the Map already holds at the map's grain (`layerTime.ts` `barRecord`: no request of its own), with its cursor at `t` said at that
   grain (a day of a daily layer stands in its year on a yearly record). A move of the cursor, its keys, Record high or low, Latest or Play
   set `t` at the record's grain (`barT`; the event is cancelled and the bar follows the hash), and the history entry is replaced, as for
-  every change but compare. Play steps on once the map has drawn the step (`drawn`) and stops when the slice failed (`problem`). The
-  bar of 0.1.0 has Record high and Record low buttons (they move the cursor there) but draws no mark for them on the chart.
+  every change but compare. Play steps on once the map has drawn the step (`drawn`) and stops when the slice failed (`problem`). Since
+  0.2.0 (viewer 0.6.0) the bar draws marks on the chart at the record high, the record low and the latest value, by default; each is a
+  button that moves the cursor there through the same `om-timebar-change` event, so the Map follows it as it follows a move.
 - **A grid its server no longer holds is not offered** (viewer 0.5.0, `gridExtents.ts`): "Layer under the map" leaves out every
   variable of a grid whose ERDDAP answered "Currently unknown datasetID" when the gazetteer last measured it
   (`gazetteer/index/grid_extents.json`, `grids.<dataset>.error`, read once a page when the Map opens; on 2026-12-21 the ten CMEMS
@@ -755,7 +761,7 @@ People" (PPG-26-197).
 ## Size budget
 
 `node scripts/size-budget.mjs` after `npm run build`, in gzip: entry JS ≤ 110 kB, all JS except the map chunk ≤ 219 kB (200 until 2026-10-23, 205 until the bar, 210 until Try these, 212 until the Download, 214 until the audit rows, 218 until engine 0.2.0 and catalog 0.8.1),
-the map chunk (MapLibre, pmtiles and the map components) ≤ 330 kB, the report's Download (export JS) ≤ 140 kB, the layer's steps and the time bar (time JS) ≤ 16 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
+the map chunk (MapLibre, pmtiles and the map components) ≤ 332 kB (330 until map 0.4.0's Copernicus Marine list), the report's Download (export JS) ≤ 140 kB, the layer's steps and the time bar (time JS) ≤ 16 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
 At the first deploy (2026-10-20) the entry was 86.5 kB and the CSS 6.7 kB. The map chunk has its own budget because
 MapLibre is about 230 kB gzip and is loaded only when the Map view is opened. With the two pickers (2026-10-20) the entry is 107.0 kB and the CSS 14.98 kB (107.6 and 15.0 with the place sets: their code is the Map's or lives in the lazy panels, and their rules reuse `om-*` classes): the picker panels and their rules load on the first open, and rules that several components repeated live once in `viewer/src/app.css` as `om-*` classes (gzip is per file, so each copy cost bytes). Nothing was raised for the pickers. With the globe and full screen (2026-10-20) the entry is 108.1 kB (the hash key, three icons and the overlay tokens, which live in the inlined theme files) and the CSS 14.99 kB: the `--map-sea` and `--overlay-*` tokens and the Menu rule are in `brand/themes/*.css` (inlined in the JS), not in the entry CSS. Nothing was raised. With the shared selection and the Select section (2026-10-20) the entry was 109.7 kB and the CSS 14.9 kB before the merge with the globe and the report layouts (the toggling rules of `report/tree.ts` load with the first tick or removal, the gazetteer's index loader and the picker panels on first use; the Tree's look-alike CSS moved rather than grew).  After the three merges of 2026-10-20 (globe, report layouts, shared selection) the entry was 111.3 kB, over budget; the
 icon map was 31.5 kB of it, 19.4 kB of that the traced eov- paths, which most views never draw. The generator now writes them
@@ -854,6 +860,17 @@ alternative, counting them in all JS but the map, would have raised that line by
 entry is unchanged (102.5 kB), all JS but the map 210.5 kB of 212 (+0.4: the Download menu, the status line and the printed QR in
 the Report view's chunk), the CSS unchanged. The script also fails when `docx` or `qrcode-generator` is in the static closure of a
 page or of the Report view.
+
+Raised on 2026-12-21: **the map chunk, 330 to 332 kB**, for `@oceanmetrics/map` 0.4.0's Copernicus Marine kind (viewer 0.6.0). The
+viewer's own copy of the kind is gone; the Map's chunk now holds what the menu and the old links need before any tile is drawn: the
+package's list of 30 layers of four products with `GRID_TO_CMEMS` (about 1.7 kB; the copy listed 11 layers, 0.9 kB), its choices, and its
+legend rules, which come along because the choices import `unitText` from the same module (about 1.8 kB; they were in the lazy chunk),
+with the Map's wiring and the Depth select (`cmemsWiring.ts`). The map JS reads 328.9 kB on a laptop (325.8 at viewer 0.5.0, +3.1), and
+CI read 1.5 kB more than a laptop on this line at viewer 0.5.0 (327.3), so about 330.4 there: 332 leaves CI 1.6 kB of room. The slot and
+its WMTS requests stay a lazy chunk, **cmems JS** 3.5 kB of 6 (3.9 before), through `cmemsLazy.ts`: a dynamic import of the package's
+entry itself would move nothing out of the Map's chunk, which imports that entry statically too. If the package moves `unitText` out
+of `cmemsLayer.ts`, the legend rules can go back to the lazy chunk and this line can come down by about 1.6 kB. The entry is 106.9 kB
+(106.6), all JS but the map 217.4 (216.8). Time JS is 15.4 of 16 kB with `@oceanmetrics/timebar` 0.2.0's marks (13.5 at 0.1.0).
 
 ## Analytics
 

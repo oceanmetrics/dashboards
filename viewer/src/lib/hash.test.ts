@@ -491,6 +491,31 @@ describe('week 2: t2 as a year range, and the layer\'s palette (pal=)', () => {
   })
 })
 
+describe('the Map\'s depth= with a Copernicus Marine layer (viewer 0.6.0)', () => {
+  const CM = 'view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao&depth=109.73&t=2024-07'
+  it('round-trips after layer, in metres down', () => {
+    const s = parseHash('#' + CM)
+    expect([s.layerDepth, s.depth]).toEqual([109.73, 'swim'])
+    expect(serializeHash(s)).toBe(CM)
+    expect(parseHash('#view=map&layer=cmems:cmems_mod_glo_bgc_my_0.25deg_P1M-m:o2&depth=100').layerDepth).toBe(100)
+  })
+  it('is read only on the Map with a cmems layer, as a number, and written with two decimals at most', () => {
+    expect(parseHash('#view=map&layer=grid:jplMURSST41mday:sst&depth=100').layerDepth).toBeNull()
+    expect(parseHash('#view=map&depth=100').layerDepth).toBeNull()
+    expect(parseHash('#view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so&depth=-5').layerDepth).toBeNull()
+    expect(parseHash('#view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so&depth=deep').layerDepth).toBeNull()
+    expect(serializeHash(st({ view: 'map', layer: 'grid:jplMURSST41mday:sst', layerDepth: 100 }))).toBe('view=map&layer=grid:jplMURSST41mday:sst')
+    expect(serializeHash(st({ view: 'map', layer: 'cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so', layerDepth: 1062.4400024 })))
+      .toBe('view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so&depth=1062.44')
+  })
+  it('never collides with the reading depth of the other views (depth=skim|dive)', () => {
+    const m = parseHash('#view=matrix&depth=dive')
+    expect([m.depth, m.layerDepth]).toEqual(['dive', null])
+    expect(serializeHash(m)).toBe('depth=dive')
+    expect(parseHash('#view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so&depth=dive').layerDepth).toBeNull()
+  })
+})
+
 describe('erddap-places links, through its redirect (parity rows 73, 74, 105, 107)', () => {
   it('a Statistics link redirected opens the Place view on the place, its group and the indicator (redirect.test.ts output)', () => {
     const v = parseHash('#view=place&place=MRGID:8439&coll=mr_eez&ind=erddap:dhw_5km:CRW_SST:mean')
