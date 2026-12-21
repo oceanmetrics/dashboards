@@ -2,6 +2,12 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.4.1 (2026-12-21)
+
+- **Engine 0.2.0 and catalog 0.8.1** (`@oceanmetrics/engine` `^0.2.0`, `@oceanmetrics/catalog` `^0.8.1`). A map layer whose
+  server does not hold the dataset now fails in one request, not after six (about 8 s). A citation without its own Values
+  clause now says "Values: Ocean Metrics Dashboards".
+
 ## 0.4.0 (2026-12-21)
 
 The data rows of the audit (IND-06, IND-07, IND-13 and a daily metric one day behind its source). The Python package

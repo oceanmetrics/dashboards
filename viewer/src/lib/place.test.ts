@@ -222,7 +222,7 @@ describe('downloads', () => {
   it('the citation gets the place in its Values clause, or a clause of its own', () => {
     const c = 'Producer. Dataset. https://x. Values: Ocean Metrics Indicators, manifest 2026.10.20, x:y, CC BY 4.0, https://oceanmetrics.io/dashboards/'
     expect(placeCitation({ id: 'x:y', citation: c }, 'ONMS:FKNMS')).toBe('Producer. Dataset. https://x. Values: Ocean Metrics Indicators, manifest 2026.10.20, x:y, place ONMS:FKNMS, CC BY 4.0, https://oceanmetrics.io/dashboards/')
-    expect(placeCitation({ id: 'x:y' }, 'ONMS:FKNMS')).toBe('Values: Ocean Metrics Indicators, x:y, place ONMS:FKNMS.')
+    expect(placeCitation({ id: 'x:y' }, 'ONMS:FKNMS')).toBe('Values: Ocean Metrics Dashboards, x:y, place ONMS:FKNMS.')
   })
 })
 
