@@ -130,15 +130,25 @@ but the Place view's body; the Place view carries it in its hash and its links).
   Scorecard); "End the tour" keeps the view and drops the key. A link with `#tour=meeting:3` opens a meeting on that step.
 
 **The Select section** (`SelectBar.svelte`) holds the two pickers and, on the Map and the Report, a line of what is chosen ("National Marine Sanctuaries · 18 places × 24 metrics"; the Matrix says it in its own sentence).
-The pickers (`viewer/src/lib/pick/`, one component each for every view; their rules are in `places.ts` / `placesTree.ts` and
+The pickers (`viewer/src/lib/pick/`, one component each for every view; their rules are in `places.ts` / `placeEntries.ts` and
 `indicators.ts` / `indicatorsTree.ts`, tested; the panels load on the first open). Each is a button that says what is selected
-and opens a popover (a full-width sheet at 600 px and below; Esc closes it and focus returns to the button, Tab stays inside, arrow keys move through the list). A tick is a change of the rules (`report/tree.ts`).
-- **Places** (`multi` in the Select section, `place` in the Place view): a search, the place sets, and **every polygon collection of the gazetteer**
-  (`layers.json`; lines and points are not offered), computed or not, as a tick tree (set or group, then places) with "n of N computed" and the
-  "in the gazetteer" link. A place set shows a line of what it combines. The places of a collection nothing is computed for come from the
-  gazetteer's index (`index/places_index.parquet`, 5 MB: only `place_id`, `name` and `collection` are read, by range requests, in
-  `gazetteerPlaces.ts`), the first time such a group is opened, chosen or searched; the default selection never reads it. A place with no value is a
-  row (or column) of "not computed yet" cells with the ways forward below. A group longer than 300 places lists the first 300.
+and opens a popover (a full-width sheet at 600 px and below; Esc closes it and focus returns to the button, Tab stays inside, through a
+custom element's shadow root too, arrow keys move through the list). A tick is a change of the rules (`report/tree.ts`).
+- **Places** (`multi` in the Select section, `place` in the Place view; since viewer 0.7.0): `@oceanmetrics/places-ui`'s `<om-place-picker>`
+  (`PlacePanel.svelte`): **every polygon collection of the gazetteer** (`layers.json`; lines and points are not offered), computed or not,
+  grouped by theme with its number of places; one search over places and collections; a collection's places as a table (filter, Chosen
+  only, Choose all, Choose none, 100 a page) beside a **map** of them (`PickerMap.svelte`, bound by `bindPickerMap`: a click chooses a
+  place, the place under the pointer lights its row; a collection the gazetteer has no PMTiles for draws nothing, and
+  the table still chooses); the chosen places and whole collections as chips. The element reads the gazetteer through `@oceanmetrics/places`
+  (`layers.json` when it opens, `index/places_index.parquet` on the first search or collection opened). **Choose all is the whole
+  collection** (`choose-all="collection"`): one chip and the rule `coll:<slug>`; unticking one of its places keeps the rule and excludes
+  the place (`px`). Places chosen one by one are their ids; at most 300 entries (a whole collection is one). The rules and the element's
+  entries are turned into each other by `placeEntries.ts` (`pickerValue`, `applyPickerChange`); the element keeps no selection of its own.
+  The **place sets** are ticks above the element (the element has none), each with a line of what it combines; a set's groups are whole
+  collections in the element. On the Map, the selection's groups carry the mark **on the map** (`drawn`). The picker opens with the focus on
+  its start entry, the selection's first group (`focus-slug`); Shift+Tab reaches its search box. In the Place view it offers the collections
+  with a computed place, and a choice opens that place. A place with no value is a row (or column) of "not computed yet" cells with the ways
+  forward below.
 - **Metrics** (`multi` in the Select section, `single` in the Map and the Place view): a search, the vocabulary switch (ONMS, NaMES, GOOS EOVs),
   "Group by" (Sanctuary report sections, Ecosystem status themes, Essential ocean variables; each says its source on hover), the
   "Main metric of each series only" switch (`*` against `all`) and "show metrics without values here" switch, and the tree category -> series -> metric,
@@ -173,7 +183,7 @@ a header in another group is marked as not droppable); a **group** is dragged by
 (rows) or **Alt+Left/Right** (columns) on any control of a header moves it one place, and a plain arrow does on its Move button (the small button that appears on hover and focus; its
 neighbours move it by a click or a tap, and are always shown on a touch screen, so a phone can reorder too). On a group header the whole group moves. Each move is announced in a polite live region
 ("Moved Channel Islands after Chumash Heritage"; "Wells is already first") and focus stays on the control that had it. A move switches that axis to Custom; "Reset the places' order" or
-"Reset both" in the Order panel goes back. The place picker lists a group's places in the order too, and the metric picker its categories and series. In the Report the places,
+"Reset both" in the Order panel goes back. The metric picker lists its categories and series in the order too. In the Report the places,
 the groups and every layout that lists them follow it; the Scorecard and the Cards keep their exceptions-first order only while the axis has the default order, so an order the reader chose is
 what they see (`style=values` is the way to a plain A-Z Scorecard). The Map's table is by class, then value, until an order is chosen for the places; then it follows it.
 
@@ -761,7 +771,7 @@ People" (PPG-26-197).
 ## Size budget
 
 `node scripts/size-budget.mjs` after `npm run build`, in gzip: entry JS ≤ 110 kB, all JS except the map chunk ≤ 219 kB (200 until 2026-10-23, 205 until the bar, 210 until Try these, 212 until the Download, 214 until the audit rows, 218 until engine 0.2.0 and catalog 0.8.1),
-the map chunk (MapLibre, pmtiles and the map components) ≤ 332 kB (330 until map 0.4.0's Copernicus Marine list), the report's Download (export JS) ≤ 140 kB, the layer's steps and the time bar (time JS) ≤ 16 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
+the map chunk (MapLibre, pmtiles and the map components) ≤ 332 kB (330 until map 0.4.0's Copernicus Marine list), the report's Download (export JS) ≤ 140 kB, the layer's steps and the time bar (time JS) ≤ 16 kB, the place picker (picker JS) ≤ 105 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
 At the first deploy (2026-10-20) the entry was 86.5 kB and the CSS 6.7 kB. The map chunk has its own budget because
 MapLibre is about 230 kB gzip and is loaded only when the Map view is opened. With the two pickers (2026-10-20) the entry is 107.0 kB and the CSS 14.98 kB (107.6 and 15.0 with the place sets: their code is the Map's or lives in the lazy panels, and their rules reuse `om-*` classes): the picker panels and their rules load on the first open, and rules that several components repeated live once in `viewer/src/app.css` as `om-*` classes (gzip is per file, so each copy cost bytes). Nothing was raised for the pickers. With the globe and full screen (2026-10-20) the entry is 108.1 kB (the hash key, three icons and the overlay tokens, which live in the inlined theme files) and the CSS 14.99 kB: the `--map-sea` and `--overlay-*` tokens and the Menu rule are in `brand/themes/*.css` (inlined in the JS), not in the entry CSS. Nothing was raised. With the shared selection and the Select section (2026-10-20) the entry was 109.7 kB and the CSS 14.9 kB before the merge with the globe and the report layouts (the toggling rules of `report/tree.ts` load with the first tick or removal, the gazetteer's index loader and the picker panels on first use; the Tree's look-alike CSS moved rather than grew).  After the three merges of 2026-10-20 (globe, report layouts, shared selection) the entry was 111.3 kB, over budget; the
 icon map was 31.5 kB of it, 19.4 kB of that the traced eov- paths, which most views never draw. The generator now writes them
@@ -796,6 +806,16 @@ outside the map is at 14.9 of 15). The grid's rules that only the lazy chunks us
 title, credit and unit, `retryOnce` and `problemText`) moved from `gridLayer.ts` (in the map chunk) to `gridSlice.ts` (the grid kind's
 chunk, 4.5 of 6), which paid for the Map's lazy import and the gone grids' filter (`gridExtents.ts`): on a laptop the map chunk reads
 325.8 kB (main 326.4), the other JS 216.8 (main 217.5), the entry 106.6 (main 107.0). Nothing was raised.
+
+With the place picker as `@oceanmetrics/places-ui`'s `<om-place-picker>` (viewer 0.7.0, 2026-12-21) one more lazy line: **picker JS** ≤ 105 kB.
+It is what the picker loads and no page does: its panel with the element (`PlacePanel.svelte`, 16.7 kB, on the first open), the picker's
+map (`PickerMap.svelte`, 2.6 kB, the first time a collection's places are shown; MapLibre comes from the map chunk, through
+`MapCanvas.svelte`'s module script, because a second importer of `maplibre-gl` made the bundler move it and more into a chunk the pages
+share), the gazetteer client the element imports when it connects (`@oceanmetrics/places`, 6.1 kB) and hyparquet's codecs (74.8 kB), which
+the client and the engine both load: they count here now, so the engine's line fell from 143.2 to 67.9 kB. 100.3 kB on a laptop. The
+panel's few rules are inline or a nested `<style>` (the CSS outside the map stays at 14.89 of 15). The old panel and its tree (1.2 and 0.8
+kB) are gone: the other JS reads 215.9 (main 217.4 at viewer 0.6.0), the entry 107.1 (main 106.9: the Popover's Tab through a shadow root),
+the map chunk 328.5 (main 328.9). Nothing was raised.
 
 With the order (2026-10-20: the ordering rules, the Matrix's drag and drop and keys, the hash keys) the entry is 96.7 kB of 110 (+4.1), the CSS 14.5 kB of 15 (+1.5: the move buttons, the drop bars and the touch rules of the Matrix, the Order control reuses `om-*` classes), the other JS 195.9 kB of 200 (the Order panel, the picker orders and the table order; the map chunk 290.7 kB);
 the Order panel (`OrderPanel.svelte`) is a lazy chunk. Nothing was raised.

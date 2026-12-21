@@ -2,6 +2,30 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.7.0 (2026-12-21)
+
+The place picker is `@oceanmetrics/places-ui`'s `<om-place-picker>` (`@oceanmetrics/places-ui` `^0.2.0`), the one the Atlas uses (audit
+IND-11: the place picker was a list of names and ids with no map; the Dashboards part of PLT-01).
+
+- **A map in the place picker.** A collection's places are a table beside a map of them: a click on the map chooses a place, the place
+  under the pointer lights its row, and the map frames the collection when it opens. A collection the gazetteer has no tiles for
+  draws nothing, and the table still chooses. On a phone the map is a band above the table.
+- **The collections by theme** (Protection, Habitat, Energy, Boundaries, ...), each with its number of places and its kind of place; one
+  search over places and collections; a collection's places with a filter, Chosen only, Choose all and Choose none, 100 a page, with
+  each place's area; the chosen places as chips with ×.
+- **A whole collection is one choice.** Choose all chooses the collection as one entry and one chip ("All 285 of Marine Regions Exclusive
+  Economic Zones"): the rule `coll:<slug>`, as before. Unticking one of its places keeps the collection and leaves that place out
+  (`px=`). Places chosen one by one are their ids. At most 300 entries; a whole collection counts as one.
+- **On the map.** On the Map view, the collections the map draws carry the mark "on the map" in the picker.
+- **Place sets** stay ticks of their own, above the picker ("Ocean by jurisdiction"); their collections show as whole collections in it.
+- **Keys.** The picker opens with the focus on the selection's first collection; Enter opens it, Shift+Tab reaches the search box, ArrowDown
+  goes from the search box to the first hit, Enter or Space chooses it; Esc clears the search first, then closes the panel. Tab stays in
+  the panel through the element's own controls. Typing `l` in the picker's search box on the Map no longer turns the compare mode on.
+- **The Place view's picker** is the same element: the collections with a computed place, and a choice opens that place.
+- Old links read as before: `pi=coll:places`, `NMS:` ids, `set:` rules, and the old keys (`colls`, `xp`, `coll`) are the same selection.
+- Removed: the place tree and its rules (`pick/placesTree.ts`), which the element replaces. The gazetteer's places are still read by the
+  viewer the first time the picker reads its index, for the Matrix's rows of places nobody has computed.
+
 ## 0.6.0 (2026-12-21)
 
 - **Copernicus Marine's tiles come from `@oceanmetrics/map` 0.4.0** (`@oceanmetrics/map/cmems`). The viewer's own copy of the

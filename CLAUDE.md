@@ -136,8 +136,12 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   Every map shares one `setupMapLibre` (`map/setup.ts`); a `$effect` that makes a slot keys on strings
   (`layerKey`, the places' key), never on `view`, which is a new object on every hash change, or a new `t` remakes the slot instead of `update(t)`.
 - **The pickers** (`viewer/src/lib/pick/`): one place picker and one metric picker for every view, the rules in plain
-  `.ts` (`places.ts`, `placesTree.ts`, `indicators.ts`, `indicatorsTree.ts`; the `*Tree` files and the panels load on the
-  first open, so keep them out of the entry). Shared look-alike CSS lives once in `viewer/src/app.css` as `om-*` classes
+  `.ts` (`places.ts`, `placeEntries.ts`, `indicators.ts`, `indicatorsTree.ts`; `placeEntries.ts`, `indicatorsTree.ts` and
+  the panels load on the first open, so keep them out of the entry). The place picker's panel is `@oceanmetrics/places-ui`'s
+  `<om-place-picker>` (`PlacePanel.svelte`, viewer 0.7.0: a whole collection is one `coll:<slug>` entry, the Map's drawn
+  groups marked `drawn`, place sets as checkboxes above it; its map `PickerMap.svelte` takes MapLibre from `MapCanvas.svelte`'s
+  module script, never from `maplibre-gl` directly, or the bundler moves MapLibre into a shared chunk; the `picker JS` line of
+  the size budget). Shared look-alike CSS lives once in `viewer/src/app.css` as `om-*` classes
   (gzip is per file, so a copy in every stylesheet costs): the CSS budget was met that way, not raised.
 - **The top bar is `@oceanmetrics/nav`'s `<om-nav current="indicators">`** (npm dependency; Ocean Metrics instance only): the lens word, the Help `Menu`, Feedback and `ThemeToggle` go in its slot, `theme` comes from the
   viewer's resolved theme (`navAttrs()`), `changes-href` is `https://oceanmetrics.io/alerts/`. It is registered by `if (brand !== 'mbon') import('@oceanmetrics/nav/define')` in `main.ts` (a lazy chunk, 4.9 kB; a static

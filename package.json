@@ -1,7 +1,7 @@
 {
   "name": "om-indicators",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "description": "Ocean Metrics Dashboards: status methods, coverage builder, icons and the viewer",
   "license": "MIT",
@@ -38,6 +38,7 @@
     "@oceanmetrics/engine": "^0.2.0",
     "@oceanmetrics/map": "^0.4.0",
     "@oceanmetrics/nav": "^0.4.0",
+    "@oceanmetrics/places-ui": "^0.2.0",
     "@oceanmetrics/status": "^0.1.3",
     "@oceanmetrics/timebar": "^0.2.0",
     "apache-arrow": "^17.0.0",

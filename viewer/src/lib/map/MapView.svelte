@@ -52,7 +52,7 @@
   import { cellCountLine, cellReadout, cellRows, clampLine, dayWords, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, placesBigEnough, rampChoices, readoutPlace, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, waitingPlacesLine, waitingWords } from './gridLayer.ts'
   import { defaultRampFor, RAMPS } from '@oceanmetrics/map'
   import type { CellProps, GridSlot } from '@oceanmetrics/map'
-  import { compareToggle, shortcutFor } from '../keys.ts'
+  import { compareToggle, keyTarget, shortcutFor } from '../keys.ts'
   import { defaultWindow, periodIndex } from './timeWindow.ts'
   import TimeScrubber from './TimeScrubber.svelte'
   import { COMPARE_HINT, DEFAULT_BUTTON, DEFAULT_LAYER, FALLBACK_LABEL, fallbackLayer, withDefaultLayer } from './startLayer.ts'
@@ -458,7 +458,7 @@
   let keyNote = $state('')
   $effect(() => { if (layerKey) keyNote = '' })
   function onkey(e: KeyboardEvent) {
-    const el = e.target as HTMLElement | null
+    const el = keyTarget<EventTarget>(e) as HTMLElement | null
     if (!model || !shortcutFor({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, targetTag: el?.tagName, targetEditable: el?.isContentEditable })) return
     if (serverDrawn) { e.preventDefault(); keyNote = SERVER_DRAWN_LINE; return }
     const r = compareToggle({ on: compareOn, layer: layerKey, t2Default: t2Default ? periodToT(t2Default, model.grain) : null })

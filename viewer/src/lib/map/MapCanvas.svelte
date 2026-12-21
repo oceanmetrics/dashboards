@@ -1,3 +1,26 @@
+<script module lang="ts">
+  // what the place picker's map (pick/PickerMap.svelte) is made with, taken from this chunk so that MapLibre stays in the one
+  // chunk of the map (map JS in scripts/size-budget.mjs): a second importer of maplibre-gl made the bundler move it, and more,
+  // into a chunk the pages share. MapLibre's map and zoom buttons, the setup, and CARTO's style of a theme.
+  import { Map as MlMap, NavigationControl } from 'maplibre-gl'
+  import type { StyleSpecification } from 'maplibre-gl'
+  import 'maplibre-gl/dist/maplibre-gl.css'
+  import { baseStyle } from '@oceanmetrics/map'
+  import { setupMap } from './setup.ts'
+  import { basemapStyle } from './basemapTiles.ts'
+  export { MlMap, NavigationControl, setupMap }
+
+  /** CARTO's style of a theme, composed with the tiers (dem) or as it is; a plain sea when CARTO does not answer */
+  export async function themeStyle(theme: 'dark' | 'light', dem: boolean): Promise<StyleSpecification> {
+    let base: StyleSpecification
+    try { base = await baseStyle(theme) } catch {
+      const sea = getComputedStyle(document.documentElement).getPropertyValue('--map-sea').trim() || 'transparent'
+      base = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': sea } }] }
+    }
+    return basemapStyle(base, theme, dem)
+  }
+</script>
+
 <script lang="ts">
   // the map itself: CARTO's positron or dark-matter basemap through `@oceanmetrics/map` `composeStyle` with the GEBCO sea
   // floor, the isobaths, the land mask and the undersea names (the tiers, on by default once the map has loaded: the boot
@@ -18,12 +41,10 @@
   // `oncell`: each slot's cell there (`cellAt`, map 0.3.1, read from the slices themselves, so the hidden slot of the anomaly
   // and both halves of the swipe answer); the words are gridLayer.ts `cellReadout`.
   import { onMount, untrack } from 'svelte'
-  import { Map as MlMap, NavigationControl, ScaleControl } from 'maplibre-gl'
-  import type { CustomLayerInterface, GeoJSONSource, MapMouseEvent, RasterTileSource, StyleSpecification } from 'maplibre-gl'
-  import 'maplibre-gl/dist/maplibre-gl.css'
-  import { basemapLayerIds, baseStyle, LAND_LAYER, seaSurfaceId } from '@oceanmetrics/map'
-  import { setupMap } from './setup.ts'
-  import { basemapStyle, demOn, slotBefore } from './basemapTiles.ts'
+  import { ScaleControl } from 'maplibre-gl'
+  import type { CustomLayerInterface, GeoJSONSource, MapMouseEvent, RasterTileSource } from 'maplibre-gl'
+  import { basemapLayerIds, LAND_LAYER, seaSurfaceId } from '@oceanmetrics/map'
+  import { demOn, slotBefore } from './basemapTiles.ts'
   import type { BasemapKind } from './basemapTiles.ts'
   import { styleCredit } from './credit.ts'
   import { crossesAntimeridian, crossingMinZoom, fitPadding, geometryBounds, placeBox, unionBoxes, worldCopies } from './bounds.ts'
@@ -115,13 +136,7 @@
   const themeOf = (d: boolean) => (d ? 'dark' : 'light') as 'dark' | 'light'
   /** the style of a theme: CARTO's composed (or as it is, dem false) in the projection asked for; a plain sea if CARTO does not answer */
   async function styleFor(d: boolean, dem: boolean): Promise<StyleSpecification> {
-    const theme = themeOf(d)
-    let base: StyleSpecification
-    try { base = await baseStyle(theme) } catch {
-      const sea = getComputedStyle(document.documentElement).getPropertyValue('--map-sea').trim() || 'transparent'
-      base = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': sea } }] }
-    }
-    return { ...basemapStyle(base, theme, dem), projection: projectionSpec(untrack(() => proj)) }
+    return { ...(await themeStyle(themeOf(d), dem)), projection: projectionSpec(untrack(() => proj)) }
   }
   function setBasemap(style: StyleSpecification) {
     basemap = basemapLayerIds(style)
