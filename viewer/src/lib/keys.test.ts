@@ -31,4 +31,7 @@ describe('the keyboard', () => {
     expect(SHORTCUTS[0].keys).toEqual(['l'])
     expect(SHORTCUTS.map(s => s.keys.join(' '))).toContain('Esc')
   })
+  it('the Keyboard list names the Report\'s time cursor: its arrows and its pin', () => {
+    expect(SHORTCUTS.filter(s => s.what.startsWith('Report chart')).map(s => s.keys.join(' '))).toEqual(['← → Enter'])
+  })
 })

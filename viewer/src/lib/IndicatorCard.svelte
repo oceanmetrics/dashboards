@@ -149,9 +149,9 @@
       {#if model.kind === 'empty'}
         <p class="note om-note-s">This place has no values for this metric.</p>
       {:else if model.kind === 'categorical'}
-        <StackChart {model} />
+        <StackChart {model} name="{ind.short}, {place.name}" />
       {:else}
-        <TimeChart {model} {unit} recent={opts.recent ?? ind.recent} />
+        <TimeChart {model} {unit} recent={opts.recent ?? ind.recent} name="{ind.short}, {place.name}" decimals={dec} />
       {/if}
 
       {#if model.kind !== 'empty' && !still}

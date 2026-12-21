@@ -60,6 +60,16 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   `coverage/index.json` and the slim file of each group on display (`loadCatalog` with `want`, `groupsOf`), never the whole table; a view that needs
   every row reads `coverage.parquet` (README "Coverage in parts").
 - **`src/report/` is the report spec** (layout caps and the panel budget, the URL keys, report id), shared by the viewer's Report view and the Node figure job; the selection rules and their expansion (`matchPlaces`, `expandPlaces`, `matchIndicators`, `expandIndicators`, `seriesLeads`, the `pi px ii ix` keys) are `@oceanmetrics/catalog/report` since catalog 0.5.0 (shared with the alerts Worker): import them from there, never copy them back; the tri-state trees, presets and layouts are in `viewer/src/lib/report/`, and the embed route is `viewer/embed/` + `viewer/src/embed.ts`.
+- **One time cursor per page** (viewer 0.9.0): the Report (and a card embed) shares one date across its charts. The rules (the
+  period a cursor stands on at each series' grain, the words) are `viewer/src/lib/cursor.ts` and nothing else computes them; the
+  places page keeps a tested copy in `oceanmetrics/places` `web/src/lib/cursor.ts` (no platform package yet), so a rule changed
+  here is changed there in the same week (the copy adds the place page's own rules: `pinTo`, `shownCursor`, `parseSpark`, `sayAt`).
+  The page's cursor is `current.cursor` (`cursorState.svelte.ts`: set by the Report while shown and by the embed where it reads its
+  hash, never through a svelte context or a `$effect.pre`, each of which adds a runtime export whose renames cost every chunk:
+  "JS but map" has 0.1 kB left), pinned as the hash's `t`; the charts
+  (`TimeChart`, `SmallChart`, `StackChart`) draw `CursorLayer.svelte` over themselves when there is one, which has inline styles
+  only (the CSS budget). The Report's layouts must not reload values when `t` changes: ReportView passes `vocab`, `depth` and `axes`
+  through deriveds of their own.
 - **`iea-sd` is ported from ecoidx `PlotTimeSeries()`, not `plot_ts()`.** `plot_ts()` compares the recent mean
   itself with 1 SD rather than its departure from the long-term mean (`R/plot.R:167-168`), and its +/− captions are
   reversed. The recent window is the last `recent` rows of the series (NA rows count), the SD is the sample SD, a
@@ -91,7 +101,7 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   (`viewer/src/lib/selection.ts`, the Select section above the tabs) is shared by the Matrix, Map, Report and Place views: the report spec's
   own `places` and `indicators` rules, in the hash as `pi`, `px` (place ids, `coll:<slug>`, `set:<id>`; default `coll:noaa_sanctuaries`) and `ii`, `ix`
   (`*` = leads, `all`, `cat:`, `series:`, ids). The old keys (`colls`, `xp`, `xi`, `ai`, `leads`, a Map's `coll`) are read as the same selection on
-  parse. Other hash keys: `q`, `vocab`, `depth`, `cell`, the Matrix's `page` (60 places a page) and `unfold` (the OBIS series opened), `axes=p`, `empty=1`, `t` (shared by every view since 2026-10-22; the Map reads it, the Matrix from
+  parse. Other hash keys: `q`, `vocab`, `depth`, `cell`, the Matrix's `page` (60 places a page) and `unfold` (the OBIS series opened), `axes=p`, `empty=1`, `t` (shared by every view since 2026-10-22; the Map reads it, the Report's time cursor reads and pins it, the Matrix from
   build week 3), `t2` (the compare mode's second period, shared like `t`), the Map's `anom=1`, `bm=carto`, `pal`, `lvl` (a `cmems:` layer's level in metres) and `layer=<kind>:<id>[:<variable>]` (the layer slot, `map/layerSlot.ts`; `grid:dhw_5km:CRW_SST`), and the order `ps pg po is ig io` (README "Matrix view"). The place picker lists every polygon
   collection of the gazetteer; the gazetteer's places are read lazily (`gazetteerPlaces.ts`), never for the default selection, and only
   through the page's one client (`gazetteerClient()`, `@oceanmetrics/places` `createClient` import()ed on first need), which the picker

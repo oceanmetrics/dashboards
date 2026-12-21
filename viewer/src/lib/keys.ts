@@ -10,6 +10,7 @@ export const SHORTCUTS: { keys: string[]; what: string }[] = [
   { keys: ['←', '→'], what: 'Period scrubber: the period before or after (Shift resizes the window; Home, End, PageUp, PageDown jump)' },
   { keys: ['←', '→'], what: 'compare handle: move it 5 % (Shift 1 %; Home and End to the edges)' },
   { keys: ['Alt', '↑ ↓ ← →'], what: 'Matrix header: move it' },
+  { keys: ['←', '→', 'Enter'], what: 'Report chart: move the date on every chart (Home, End: the ends); Enter pins it, Esc unpins' },
   { keys: ['Esc'], what: 'close the drawer or a picker; leave the expanded full screen' },
 ]
 

@@ -98,7 +98,7 @@
             {#if !m}
               <p class="wait om-note-s">{results.get(cellKey(p.place, p.ind))?.s === 'error' ? 'The values did not load.' : 'Loading…'}</p>
             {:else if m.kind === 'continuous'}
-              <SmallChart model={m} {domain} {height} ticks={depth !== 'skim'} />
+              <SmallChart model={m} {domain} {height} ticks={depth !== 'skim'} name="{p.ind.short}, {p.place.name}" unit={p.ind.unit_label ?? ''} decimals={p.ind.decimals ?? 2} />
               <p class="last">{lastText(m, p.ind)}</p>
               {#if depth === 'dive'}<p class="sent">{m.sentence}</p>{/if}
             {:else}

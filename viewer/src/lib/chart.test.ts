@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineChart, niceStep, niceTicks, overlayOf, scaleLinear, stackChart, stackShares, yearTicks, OTHER_KEY } from './chart.ts'
+import { lineChart, niceStep, niceTicks, overlayOf, scaleLinear, stackChart, stackShares, stackTops, yearTicks, OTHER_KEY } from './chart.ts'
 import { periodX } from '@oceanmetrics/status'
 import type { StatusResult } from '@oceanmetrics/status'
 
@@ -90,6 +90,14 @@ describe('lineChart', () => {
     const gap = lineChart({ width: 640, height: 240, series: yearly([1, 2, null, 4, 5]), grain: 'year' })
     expect(gap.d.match(/M/g)).toHaveLength(2)
     expect(gap.points).toHaveLength(4)
+  })
+  it('a slot for every period, a gap too: the time cursor stands on it at the x the period has', () => {
+    const gap = lineChart({ width: 640, height: 240, series: yearly([1, 2, null, 4, 5]), grain: 'year' })
+    expect(gap.slots.map(s => s.t)).toEqual(['2005-01-01', '2006-01-01', '2007-01-01', '2008-01-01', '2009-01-01'])
+    expect(gap.slots[2].y).toBeNull()
+    expect(gap.slots[3]).toEqual({ t: '2008-01-01', x: gap.points[2].x, y: gap.points[2].y })
+    expect(gap.slots[2].x).toBeCloseTo((gap.slots[1].x + gap.slots[3].x) / 2, 0)
+    expect(lineChart({ width: 320, height: 200, series: yearly([null]), grain: 'year' }).slots).toEqual([])
   })
   it('points mode draws no line, and markers go away when the series is long', () => {
     expect(lineChart({ width: 640, height: 240, series, grain: 'year', mode: 'points' }).d).toBe('')
@@ -202,5 +210,12 @@ describe('stacked shares', () => {
   })
   it('an empty model draws no bars', () => {
     expect(stackChart(stackShares([], {}, 'year'), 640, 240).bars).toEqual([])
+  })
+  it('the time cursor reads a column as its largest class and share; of equal shares the first in stacking order', () => {
+    const m = stackShares(rows, { '0': 'No Stress' }, 'year', 6)
+    expect(stackTops(m)).toEqual([{ label: 'No Stress', share: 0.6 }, { label: 'No Stress', share: 0.5 }])
+    const tie = stackShares([{ t: '2020-01-01', cls: 'a', v: 0.5 }, { t: '2020-01-01', cls: 'b', v: 0.5 }], {}, 'year', 6)
+    expect(stackTops(tie)).toEqual([{ label: 'a', share: 0.5 }])
+    expect(stackTops(stackShares([], {}, 'year'))).toEqual([])
   })
 })
