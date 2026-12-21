@@ -26,7 +26,8 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // and to 214 kB on 2026-12-20 for the report's Download menu, the Reports definition and the split the cmems kind made (README "Size budget")
 // and to 218 kB on 2026-12-20 for the audit rows of the viewer (the Place view's rows, the Matrix's sentence and key, the tour, the
 // gazetteer lookup of a wrong place link and the plain help: 215.8 kB, plus CI's 1.6 kB; README "Size budget"), and to 219 kB on
-// 2026-12-21 for engine 0.2.0 and catalog 0.8.1 (viewer 0.4.1: 218.0 kB on CI)
+// 2026-12-21 for engine 0.2.0 and catalog 0.8.1 (viewer 0.4.1: 218.0 kB on CI), and to 221 kB on 2026-12-21 for the Report's one
+// time cursor (viewer 0.9.0: 218.9 kB locally, 219.8 kB on CI with SanctuaryWatch's live data the same hour; README "Size budget")
 // jsExport (2026-12-20): the report's Download, HTML and Word with the QR of the permalink (README "Size budget")
 // jsPicture (2026-12-20): the Map's Copy picture (picture.ts: the map, its legend and credit as one PNG), loaded on the first press
 // jsGrid (2026-12-21): the grid kind of the layer slot (gridKind.ts: batches, stages, compare), loaded with the first grid layer
@@ -39,7 +40,7 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // loaded on the first open), the picker's map (PickerMap.svelte; MapLibre stays in the map chunk) and the gazetteer client the
 // element import()s when it connects (@oceanmetrics/places, with hyparquet's codecs, which the engine's chunk loads too). since viewer
 // 0.8.0 that client is the viewer's own (gazetteerPlaces.ts, the element's `client`), so a link that needs the gazetteer's places loads it too
-const BUDGET = { jsEntry: 110_000, jsRest: 219_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+const BUDGET = { jsEntry: 110_000, jsRest: 221_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))
