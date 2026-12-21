@@ -2,8 +2,9 @@
 // reason written in the README. the Map view's chunk and the shared MapCanvas chunk (MapLibre, pmtiles and the map components, with MapLibre's own
 // stylesheet) is loaded only when the Map is opened, so it has its own budget and the rest of the app keeps its own. the
 // lazy engine chunk (gridSource.ts: @oceanmetrics/engine, Apache Arrow, the mask, the GeoParquet codecs; loaded when a
-// grid slot asks for its first slice) has its own line too, and so does the lazy Copernicus Marine chunk (cmemsKind.ts: the
-// cmems kind's rules and WMTS requests, loaded when a Copernicus Marine layer is first chosen on the Map; 2026-12-20), and the
+// grid slot asks for its first slice) has its own line too, and so does the lazy Copernicus Marine chunk (the cmems kind's slot,
+// rules and WMTS requests, loaded when a Copernicus Marine layer is first chosen on the Map; 2026-12-20; since viewer 0.6.0 the
+// package's `@oceanmetrics/map/cmems` slot and requests through cmemsLazy.ts, while the Map's chunk holds its list of layers), and the
 // Map's Copy picture (picture.ts, loaded on the first press; 2026-12-20), and the grid kind of the layer slot (gridKind.ts, loaded
 // with the first grid layer; 2026-12-21), and the layer's own steps with the time bar (LayerTime.svelte and <om-timebar>, loaded
 // with the first grid layer; 2026-12-21). outside every line, and printed: DuckDB-WASM's worker scripts
@@ -28,9 +29,12 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // jsExport (2026-12-20): the report's Download, HTML and Word with the QR of the permalink (README "Size budget")
 // jsPicture (2026-12-20): the Map's Copy picture (picture.ts: the map, its legend and credit as one PNG), loaded on the first press
 // jsGrid (2026-12-21): the grid kind of the layer slot (gridKind.ts: batches, stages, compare), loaded with the first grid layer
+// jsMap was 330 kB until 2026-12-21: raised to 332 kB for map 0.4.0's Copernicus Marine list in the Map's chunk (viewer 0.6.0: the
+// catalog of 30 layers with GRID_TO_CMEMS, and the package's legend rules, which its choices import; 328.9 kB on a laptop, and CI
+// read 1.5 kB more than a laptop on this line at viewer 0.5.0; README "Size budget")
 // jsTime (2026-12-21): the layer's own steps and the time bar under the Map (LayerTime.svelte and @oceanmetrics/timebar's
 // <om-timebar>, about 11.6 kB of it), loaded with the first grid layer
-const BUDGET = { jsEntry: 110_000, jsRest: 219_000, jsMap: 330_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+const BUDGET = { jsEntry: 110_000, jsRest: 219_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))
@@ -42,7 +46,7 @@ const reachedBy = new Map()   // file -> the roots whose static closure holds it
 for (const r of roots) for (const k of closure(r)) { const f = fileOf(k); reachedBy.set(f, [...(reachedBy.get(f) ?? []), r]) }
 const onlyFrom = test => f => { const rs = reachedBy.get(f) ?? []; return rs.length > 0 && rs.every(test) }
 const isEngine = onlyFrom(r => r.endsWith('src/lib/map/gridSource.ts'))
-const isCmems = onlyFrom(r => r.endsWith('src/lib/map/cmemsKind.ts'))
+const isCmems = onlyFrom(r => r.endsWith('src/lib/map/cmemsLazy.ts'))
 const isPicture = onlyFrom(r => r.endsWith('src/lib/map/picture.ts'))
 // the grid kind's chunk is reached from the engine's chunk too (the rules they share): what only those two reach and is not the engine's
 const isGrid = f => !isEngine(f) && onlyFrom(r => /src\/lib\/map\/grid(Kind|Source)\.ts$/.test(r))(f)

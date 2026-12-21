@@ -50,7 +50,7 @@ describe('where the slot goes (the ids MapCanvas draws, in order)', () => {
   })
 })
 
-describe('the viewer\'s own kinds beside the package\'s', () => {
+describe('the cmems kind\'s keys, read by the package\'s codec since map 0.4.0', () => {
   it('reads and writes cmems:<dataset>:<variable> (a dataset id with dots and a dash)', () => {
     const k = 'cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao'
     expect(parseLayerKey(k)).toEqual({ kind: 'cmems', id: 'cmems_mod_glo_phy_my_0.083deg_P1M-m', variable: 'thetao' })

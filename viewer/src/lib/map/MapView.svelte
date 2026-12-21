@@ -44,10 +44,10 @@
   import type { MapItem } from './classes.ts'
   import { dataCredit, partsCredit, slotCredit } from './credit.ts'
   import { parseLayerKey, registerSlotKind, slotFor } from './layerSlot.ts'
-  import { loadGoneGrids, withoutGone } from './gridExtents.ts'
-  import type { LayerSlot, SlotKind } from './layerSlot.ts'
-  import { CMEMS_KIND, isCmemsLayer, SERVER_DRAWN_LINE, withCmemsChoices } from './cmemsChoices.ts'
-  import type { CmemsSlot } from './cmemsKind.ts'
+  import { loadGoneGrids } from './gridExtents.ts'
+  import type { LayerSlot } from './layerSlot.ts'
+  import { choosePatch, depthChoices, depthPatch, depthValue, drawnLayer, isCmemsLayer, layerMenu, redirectPatch, SERVER_DRAWN_LINE } from './cmemsWiring.ts'
+  import type { CmemsSlot, CmemsSlotOptions } from '@oceanmetrics/map/cmems'
   import type { GridLayerSlot } from './gridKind.ts'
   import { cellCountLine, cellReadout, cellRows, clampLine, dayWords, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, placesBigEnough, rampChoices, readoutPlace, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, waitingPlacesLine, waitingWords } from './gridLayer.ts'
   import { defaultRampFor, RAMPS } from '@oceanmetrics/map'
@@ -96,8 +96,9 @@
   // (a lazy chunk, `grid kind JS` in scripts/size-budget.mjs, as the cmems kind: it loads with the first grid layer)
   const noPlacesYet = () => untrack(() => ({ places: [], without: sliceSel.without }))
   registerSlotKind('grid', (spec, opts) => import('./gridKind.ts').then(k => k.gridKind(noPlacesYet)(spec, opts)))
-  // Copernicus Marine's own tiles (cmemsLayer.ts): the kind and its WMTS rules load with the first such layer
-  registerSlotKind(CMEMS_KIND as SlotKind, (spec, opts) => import('./cmemsKind.ts').then(k => k.cmemsKind(spec, opts)))
+  // Copernicus Marine's own tiles, `@oceanmetrics/map/cmems` (map 0.4.0): the slot and its WMTS requests are a lazy chunk
+  // (cmemsLazy.ts, `cmems JS` in scripts/size-budget.mjs), loaded with the first such layer; the menu and the old links are cmemsWiring.ts
+  registerSlotKind('cmems', (spec, opts) => import('./cmemsLazy.ts').then(k => k.cmemsKind(spec, opts)))
   const m = $derived(catalog.manifest)
 
   // ---- what is mapped: the groups of the selection and the indicator ----
@@ -235,8 +236,13 @@
   let slotError = $state('')
   // the slot says when its legend changes (a new period, the slice in, an error); the legend line reads it again
   let slotTick = $state(0)
-  // a string, so a new hash (a new t) does not make the slot again: `view` is a new object each time, only update(t) runs then
-  const layerKey = $derived(view.layer)
+  // a string, so a new hash (a new t) does not make the slot again: `view` is a new object each time, only update(t) runs then.
+  // an old link to a grid USF removed draws its Copernicus Marine tile equivalent at once, and the hash is rewritten in place
+  // (cmemsWiring.ts `redirectPatch`: `replace`, so Back does not return to the dead link)
+  const layerKey = $derived(drawnLayer(view.layer))
+  $effect(() => { const p = redirectPatch(view.layer); if (p) untrack(() => onpatch(p)) })
+  // the depth of a 3-D Copernicus Marine layer (the hash's `lvl`): given to the slot when it is made, then by update({ depth })
+  let depthSent: number | null = null
   // a Retry after the slot itself failed to load (its collection) makes it again
   let slotTry = $state(0)
   $effect(() => {
@@ -247,8 +253,10 @@
     slotError = ''
     if (!spec || !haveParts) return
     let live = true
+    depthSent = untrack(() => view.layerDepth)
+    const opts: CmemsSlotOptions = { onchange: () => { if (live) slotTick++ }, depth: depthSent }
     try {
-      slotFor(spec as Parameters<typeof slotFor>[0], { onchange: () => { if (live) slotTick++ } }).then(
+      slotFor(spec, opts).then(
         sl => { if (live) slot = sl },
         e => { if (live) slotError = `The layer ${layerKey} did not load (${e instanceof Error ? e.message : String(e)}).` },
       )
@@ -258,10 +266,21 @@
   // a grid its server no longer holds is left out (gridExtents.ts: the gazetteer's last measure, read once a page); the link's layer stays
   let gone = $state.raw<Set<string> | null>(null)
   onMount(() => { loadGoneGrids().then(g => { gone = g }) })
-  const layerOptions = $derived(withoutGone(withCmemsChoices(withDefaultLayer(layerChoices(m.indicators, ind, view.layer))), gone, view.layer))
-  // Copernicus Marine's tiles are drawn by its server: no second period, no difference, no palette of ours (cmemsLayer.ts)
-  const serverDrawn = $derived(isCmemsLayer(view.layer))
+  // the grids of the metrics (less the gone ones and those with a tile equivalent), then the Copernicus Marine tiles by product
+  const layerOptions = $derived(layerMenu(withDefaultLayer(layerChoices(m.indicators, ind, layerKey)), gone, layerKey))
+  // Copernicus Marine's tiles are drawn by its server: no second period, no difference, no palette of ours (SERVER_DRAWN_LINE)
+  const serverDrawn = $derived(isCmemsLayer(layerKey))
   const cm = $derived((slot as CmemsSlot | null)?.serverDrawn ? (slot as CmemsSlot) : null)
+  // a 3-D layer's levels (none for a 2-D one: no select), and the one drawn
+  const depths = $derived.by(() => { void slotTick; return cm ? cm.depths() : [] })
+  const depthOptions = $derived(depthChoices(depths))
+  const depthNow = $derived.by(() => { void slotTick; return cm ? depthValue(cm.depth(), depths) : '' })
+  $effect(() => {
+    const d = view.layerDepth, s = cm
+    if (!s || d === depthSent) return
+    depthSent = d
+    untrack(() => s.update({ depth: d }))
+  })
   const slotLegend = $derived.by(() => { void slotTick; return slot?.legend() ?? null })
   // the places the slice covers: their fills give way to it (MapCanvas), the ones it leaves out or has not reached keep theirs
   const sliced = $derived.by(() => {
@@ -371,7 +390,7 @@
 
   // ---- the palette (the hash's `pal`): the slot and the compare slot repaint, the anomaly keeps its diverging ramp ----
   const pal = $derived(palOf(view.pal, RAMPS))
-  const slotVar = $derived(parseLayerKey(view.layer)?.variable ?? '')
+  const slotVar = $derived(parseLayerKey(layerKey)?.variable ?? '')
   const palDefault = $derived((slot as GridLayerSlot | null)?.defaultRamp ?? defaultRampFor(slotVar))
   const palOptions = $derived(rampChoices(palDefault, RAMPS))
   $effect(() => {
@@ -396,7 +415,7 @@
   const canRetry = $derived(!!slotError || noData(slotLegend) || noData(slot2Legend))
   // the default layer's server without the dataset: another SST layer one press away (startLayer.ts fallbackLayer)
   const altLayer = $derived.by(() => {
-    const v = fallbackLayer(view.layer, slotLegend?.problem)
+    const v = fallbackLayer(layerKey, slotLegend?.problem)
     return v ? { label: FALLBACK_LABEL, onclick: () => onpatch({ layer: v }) } : null
   })
   function retry() {
@@ -437,12 +456,12 @@
   // ---- the keyboard: `l` turns the compare mode on and off (erddap-places' lens key) ----
   let layerBox = $state<HTMLElement>()
   let keyNote = $state('')
-  $effect(() => { if (view.layer) keyNote = '' })
+  $effect(() => { if (layerKey) keyNote = '' })
   function onkey(e: KeyboardEvent) {
     const el = e.target as HTMLElement | null
     if (!model || !shortcutFor({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, repeat: e.repeat, targetTag: el?.tagName, targetEditable: el?.isContentEditable })) return
     if (serverDrawn) { e.preventDefault(); keyNote = SERVER_DRAWN_LINE; return }
-    const r = compareToggle({ on: compareOn, layer: view.layer, t2Default: t2Default ? periodToT(t2Default, model.grain) : null })
+    const r = compareToggle({ on: compareOn, layer: layerKey, t2Default: t2Default ? periodToT(t2Default, model.grain) : null })
     if (r === 'no-layer') {
       e.preventDefault()
       layerBox?.querySelector('select')?.focus()
@@ -497,7 +516,7 @@
       .filter(Boolean).map(s => s.replace(/\.+$/, '') + '.').join(' '),
   )
   // the one sentence of what is drawn (sentence.ts): the places' period, the layer by its name in the select and its day
-  const layerName = $derived(view.layer ? layerOptions.find(o => o.value === view.layer)?.label ?? slotLegend?.title ?? view.layer : null)
+  const layerName = $derived(layerKey ? layerOptions.find(o => o.value === layerKey)?.label ?? slotLegend?.title ?? layerKey : null)
   const sentence = $derived(ind && model ? mapSentence({
     metric: ind.title, mode: MODE_LABELS[model.color].toLowerCase(), places: selTitle, n: model.items.length,
     period: model.period ? periodLabel(model.period, model.grain) + (model.period === periods.at(-1) ? ' (latest)' : '') : null,
@@ -584,20 +603,26 @@
     {/if}
     <!-- the layer: the select, and with none yet one click to Coral Reef Watch SST at its latest day (startLayer.ts) -->
     <div class="group layer" bind:this={layerBox}>
-      <Select label="Layer under the map" value={view.layer ?? ''} options={layerOptions} onchange={(v: string) => onpatch({ layer: v || null })} />
+      <Select label="Layer under the map" value={layerKey ?? ''} options={layerOptions} onchange={(v: string) => onpatch(choosePatch(v))} />
     </div>
-    {#if !view.layer}
+    <!-- a 3-D Copernicus Marine layer: the level drawn (the hash's lvl; the top level by default) -->
+    {#if depthOptions.length}
+      <div class="group depth">
+        <Select label="Depth" value={depthNow} options={depthOptions} onchange={(v: string) => onpatch(depthPatch(v))} />
+      </div>
+    {/if}
+    {#if !layerKey}
       <div class="group go"><Button size="sm" onclick={() => onpatch({ layer: DEFAULT_LAYER, t: null })}>{DEFAULT_BUTTON}</Button></div>
     {/if}
     <!-- the difference keeps its own diverging ramp: no palette to choose then -->
-    {#if paletteShown(view.layer, anomOn) && !serverDrawn}
+    {#if paletteShown(layerKey, anomOn) && !serverDrawn}
       <div class="group pal">
         <Select label="Palette" value={pal ?? ''} options={palOptions} onchange={(v: string) => onpatch({ pal: v || null })} />
       </div>
     {/if}
     <div class="group compare" role="group" aria-label="Compare two periods">
-      <Toggle label="Compare" hint={serverDrawn ? 'not for Copernicus Marine’s tiles' : view.layer ? undefined : COMPARE_HINT} checked={compareOn}
-        disabled={!view.layer || serverDrawn || periods.length < 2} onchange={(on: boolean) => onpatch(on ? { t2: t2Default ? periodToT(t2Default, model.grain) : null } : { t2: null, anom: false, swipe: null })} />
+      <Toggle label="Compare" hint={serverDrawn ? 'not for Copernicus Marine’s tiles' : layerKey ? undefined : COMPARE_HINT} checked={compareOn}
+        disabled={!layerKey || serverDrawn || periods.length < 2} onchange={(on: boolean) => onpatch(on ? { t2: t2Default ? periodToT(t2Default, model.grain) : null } : { t2: null, anom: false, swipe: null })} />
       {#if compareOn}
         <div class="with"><Select label="Compare with" value={view.t2 ?? ''} options={t2Options} onchange={(v: string) => onpatch({ t2: v || null })} /></div>
         <Toggle label="Difference" hint={`${leftLabel} minus ${rightLabel}, per cell`} checked={anomOn} onchange={(a: boolean) => onpatch({ anom: a })} />
@@ -691,6 +716,7 @@
   .group { display: grid; gap: var(--space-2); min-width: 0; }
   .group.layer { width: min(19rem, 100%); }
   .group.pal { width: min(13rem, 100%); }
+  .group.depth { width: min(11.5rem, 100%); }
   .group.go { align-self: flex-end; padding-bottom: 2px; }
   .group.compare { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); min-width: 0; }
   /* wide enough for a year range's "mean of 2003–2012" with the select's arrow */
@@ -765,7 +791,7 @@
     }
     .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .controls.shut { display: none; }
-    .group.layer, .group.pal, .group.compare .with { width: auto; }
+    .group.layer, .group.pal, .group.depth, .group.compare .with { width: auto; }
     .group.compare { grid-column: 1 / -1; }
   }
 </style>
