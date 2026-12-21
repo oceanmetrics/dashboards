@@ -1,9 +1,7 @@
-// the step of a dataset's record that a period draws, in plain functions. loaded with the engine (gridSource.ts reads the
-// server's time axis and asks here), never in the entry or the map chunk. the same rule as the place page of
-// oceanmetrics/places (`web/src/lib/map/gridStep.ts`); it belongs in `@oceanmetrics/engine` once the engine reads a time axis.
-
-/** the step a period draws: its day, the instant the server holds it at, and whether it lies inside the period asked */
-export interface StepPick { day: string; at: string; inPeriod: boolean }
+// the period a date stands for on a layer, and the stretch of the dataset's time axis read to find its step, in plain functions.
+// the step itself is `@oceanmetrics/engine`'s `pickStep` (engine 0.2.0: the rule this file held until then, the same as the
+// place page of oceanmetrics/places): gridSource.ts reads the axis and picks there, in the engine chunk. no engine import
+// here, so the grid kind's chunk (gridKind.ts reads `periodOf`) stays small.
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -38,20 +36,14 @@ export function stepWindow(t: string): [string, string] | null {
 }
 
 /**
- * the step of a record that a period draws: the first step inside the period, else the step nearest its first day.
- * ERDDAP answers a date with the nearest step, so on a monthly record held at mid-month (MUR: the 16th) the first of
- * March drew February (the Map asked "2026-03-01T12:00:00Z" and got 16 Feb, seen live 2026-12-20), and so did every
- * year of a year range's mean. a month the record skips (December 2025) draws a neighbour, and `inPeriod` says so.
- * `steps` are the server's own instants, in any order
+ * the stretch of the time axis to read for a period (`stepWindow`), kept inside the record: ERDDAP refuses a range beyond it, so
+ * an end past the record's last step is that step's instant (and before its first, the first's); a day inside is the whole day
  */
-export function pickStep(steps: readonly string[], t: string): StepPick | null {
-  const d = periodDays(t)
-  if (!d || !steps.length) return null
-  const sorted = [...steps].sort()
-  const inside = sorted.find(s => s.slice(0, 10) >= d[0] && s.slice(0, 10) <= d[1])
-  if (inside) return { day: inside.slice(0, 10), at: inside, inPeriod: true }
-  const from = Date.parse(`${d[0]}T00:00:00Z`)
-  let best = sorted[0], gap = Infinity
-  for (const s of sorted) { const g = Math.abs(Date.parse(s) - from); if (g < gap) { gap = g; best = s } }
-  return { day: best.slice(0, 10), at: best, inPeriod: false }
+export function axisWindow(t: string, extent: { start: string; end: string }): { from: string; to: string } | null {
+  const w = stepWindow(t)
+  if (!w) return null
+  const lo = extent.start.slice(0, 10), hi = extent.end.slice(0, 10)
+  const from = w[0] <= lo ? extent.start : w[0] > hi ? extent.end : `${w[0]}T00:00:00Z`
+  const to = w[1] >= hi ? extent.end : w[1] < lo ? extent.start : `${w[1]}T23:59:59Z`
+  return { from, to }
 }

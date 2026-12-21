@@ -8,17 +8,19 @@ import ehWasm from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url'
 import ehWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url'
 import mvpWasm from '@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url'
 import mvpWorker from '@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js?url'
-import { Engine, connectBrowser, fetchTimeExtent, lobeAxes, lobeMasks, patientFetch, placeLobes, sliceSource, toDataset, wkbToGeoJSON } from '@oceanmetrics/engine'
-import type { Lobe, SliceSource } from '@oceanmetrics/engine'
+import { Engine, connectBrowser, fetchTimeAxis, fetchTimeExtent, lobeAxes, lobeMasks, patientFetch, pickStep, placeLobes, sliceCache, sliceSource, toDataset, wkbToGeoJSON } from '@oceanmetrics/engine'
+import type { Lobe, SliceCache, SliceSource, StepPick, TimeAxis } from '@oceanmetrics/engine'
 import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } from 'hyparquet'
 import { compressors } from 'hyparquet-compressors'
 import type { Geometry } from 'geojson'
-import { axisSteps, budgetLobes, MAX_LOBE_CELLS, MAX_SLICE_CELLS, placesParquetUrl } from './gridLayer.ts'
+import { MAX_LOBE_CELLS, MAX_SLICE_CELLS } from './gridLayer.ts'
+import { axisSteps, budgetLobes, placesParquetUrl } from './gridSlice.ts'
 import type { PlaceCells, SlicePlace, Stage } from './gridLayer.ts'
 import { groupsFor, rowsToPlaces } from './placeGeometry.ts'
 import { anomalyRows, meanRows } from './gridAnomaly.ts'
-import { pickStep, stepWindow } from './gridStep.ts'
-import type { StepPick } from './gridStep.ts'
+import { axisWindow } from './gridStep.ts'
+import { layerSteps } from './layerSteps.ts'
+import type { LayerSteps } from './layerSteps.ts'
 import type { SliceCell } from '@oceanmetrics/map'
 import type { GeoPlace, MetaLike } from './placeGeometry.ts'
 
@@ -97,28 +99,26 @@ async function readPlaces(places: readonly SlicePlace[]): Promise<GeoPlace[]> {
 
 // ---- the time axis ----
 
-const timeAxes = new Map<string, Promise<string[]>>()
-/** the instants of the dataset's time axis between two days, kept inside the record (ERDDAP refuses a range beyond it); one request a window, kept */
-function timeSteps(baseUrl: string, datasetId: string, from: string, to: string, extent: { start: string; end: string }): Promise<string[]> {
-  const lo = from <= extent.start.slice(0, 10) ? extent.start : from > extent.end.slice(0, 10) ? extent.end : `${from}T00:00:00Z`
-  const hi = to >= extent.end.slice(0, 10) ? extent.end : to < extent.start.slice(0, 10) ? extent.start : `${to}T23:59:59Z`
-  const url = `${baseUrl.replace(/\/+$/, '')}/griddap/${datasetId}.json?time${encodeURIComponent(`[(${lo}):1:(${hi})]`)}`
-  let got = timeAxes.get(url)
-  if (!got) {
-    got = plainFetch(url).then(async r => {
-      if (!r.ok) throw new Error(`${url}: ${r.status}`)
-      return ((await r.json()) as { table: { rows: unknown[][] } }).table.rows.map(row => String(row[0]))
-    })
-    timeAxes.set(url, got)
-    got.catch(() => timeAxes.delete(url))
-  }
-  return got
+// the dataset's whole time axis (`@oceanmetrics/engine` `fetchTimeAxis`: every step the server holds, one request, about 40 kB
+// gzip for Coral Reef Watch's daily record since 1985), read once a page when the grid kind first asks (after its first slice
+// is drawn, so it never stands in the way of that slice). until it is in, a period's step is read from a stretch of the axis
+// around it (`axisWindow`), as before. the engine keeps each request's answer by url and forgets a failure
+const wholeAxes = new Map<string, TimeAxis>()
+const axisKey = (baseUrl: string, datasetId: string) => `${baseUrl}|${datasetId}`
+function wholeAxis(baseUrl: string, datasetId: string): Promise<TimeAxis | null> {
+  return fetchTimeAxis(baseUrl, datasetId, { fetch: plainFetch }).then(a => { wholeAxes.set(axisKey(baseUrl, datasetId), a); return a }, () => null)
 }
+
+/** the slices a batch holds: the step on the map, the steps either side of it, and the last few drawn (the least recent dropped first) */
+export const KEEP_SLICES = 6
 
 // ---- the source ----
 
 export interface GridSource {
   source: SliceSource
+  /** the batch's slices (`@oceanmetrics/engine` `sliceCache`): a step asked twice is fetched once, shared by the slots of the
+   * layer (the step at t, Then, t2 - t), and `prefetch(t)` warms the steps either side of the one drawn */
+  slices: SliceCache
   /** places left out of the slice: over the cell budget, or with no polygon in the gazetteer */
   left: string[]
   /** cells per step the slice holds, and how many lobes ask ERDDAP for them */
@@ -128,8 +128,13 @@ export interface GridSource {
   perPlace: PlaceCells[]
   /** the dataset's live time extent (null when the server did not say) */
   extent: { start: string; end: string } | null
-  /** the step of the record a period draws (gridStep.ts `pickStep` over the server's own time axis); null when the server gave no extent */
+  /** the step of the record a period draws (`@oceanmetrics/engine` `pickStep` over the server's own time axis: the whole axis once
+   * it is in, else a stretch around the period); null when the server gave no extent */
   stepFor(period: string): Promise<StepPick | null>
+  /** the dataset's whole time axis: asked on the first call, null when the server did not give it (asked again on the next call) */
+  timeAxis(): Promise<TimeAxis | null>
+  /** where a period (null: the latest) stands on the whole axis, and the steps either side of it (layerSteps.ts); null until the axis is in */
+  stepsAt(period: string | null): LayerSteps | null
   /** `now - then` per cell of `now`, in the engine's SQL (the compare mode's anomaly) */
   anomaly(then: readonly SliceCell[], now: readonly SliceCell[]): Promise<SliceCell[]>
   /** the mean per cell of several slices, in the engine's SQL (a year range's Then) */
@@ -175,13 +180,24 @@ export async function prepareGridSource(collection: unknown, variableName: strin
     }
     perPlace.push(pc)
   }
+  const source = sliceSource({ dataset: ds, variable, axes, mask: cells, engine: theEngine(), extent, fetch: erddapFetch(o.onstage, true) })
+  const key = axisKey(ds.baseUrl, ds.datasetId)
+  // what the slot waits on, said only when the cache asks the server (a step held, or warmed beforehand, is drawn at once)
+  const staged: SliceSource = { slice(at, signal) { o.onstage?.({ what: 'slice', day: at ?? extent?.end ?? null }); return source.slice(at, signal) } }
   return {
-    source: sliceSource({ dataset: ds, variable, axes, mask: cells, engine: theEngine(), extent, fetch: erddapFetch(o.onstage, true) }),
-    left: [...left, ...missing], cells: cells.length, lobes: kept.length, perPlace, extent,
+    source, left: [...left, ...missing], cells: cells.length, lobes: kept.length, perPlace, extent,
+    slices: sliceCache(staged, { keep: KEEP_SLICES, axis: wholeAxes.get(key) ?? null }),
     async stepFor(period) {
       if (!extent) return null
-      const w = stepWindow(period)
-      return w ? pickStep(await timeSteps(ds.baseUrl, ds.datasetId, w[0], w[1], extent), period) : null
+      const whole = wholeAxes.get(key)
+      if (whole) return pickStep(whole, period)
+      const w = axisWindow(period, extent)
+      return w ? pickStep(await fetchTimeAxis(ds.baseUrl, ds.datasetId, { ...w, fetch: plainFetch }), period) : null
+    },
+    timeAxis: () => (extent ? wholeAxis(ds.baseUrl, ds.datasetId) : Promise.resolve(null)),
+    stepsAt(period) {
+      const whole = wholeAxes.get(key)
+      return whole ? layerSteps(whole, period) : null
     },
     anomaly: (then, now) => anomalyRows(theEngine(), then, now),
     mean: slices => meanRows(theEngine(), slices),

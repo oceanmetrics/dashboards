@@ -7,18 +7,22 @@
 // at the same step with the others from memory. the slot says what it waits on (`waiting`, gridLayer.ts `waitingWords`).
 // the rules (which places, the budget, the legend line, the credit) are gridLayer.ts. the compare mode
 // (compare.ts) asks the slot for a `companion`: a second grid slot of the same layer at `t2` (ids `slot:grid@t2`), or the
-// anomaly `t2 - t` per cell, over the same source, the same engine and the same slices (sliceCache.ts); the slot at `t` and
-// the slice at `t2` share one colour scale, the union of their ranges.
+// anomaly `t2 - t` per cell, over the same source, the same engine and the same slices (each batch's `@oceanmetrics/engine`
+// `sliceCache`, gridSource.ts); the slot at `t` and the slice at `t2` share one colour scale, the union of their ranges.
+// the layer's own steps (engine 0.2.0): once the first slice is drawn the dataset's whole time axis is read, the slot says where
+// a period stands on it and the steps either side (`steps`, layerSteps.ts: the Map's ◀ ▶ and Latest), and after each slice of
+// the slot at `t` the steps either side of it are fetched beforehand (`prefetch`), so a step back or on draws at once.
 import { defaultRampFor, gridSlot } from '@oceanmetrics/map'
 import type { GridSlot, SliceCell } from '@oceanmetrics/map'
 import { anomalyDomain, isYearRange, parseYearRange, rangeMonth, unionRange, yearRangePeriods } from './compare.ts'
 import type { MeanInfo } from './compare.ts'
-import { sharedSlices } from './sliceCache.ts'
-import type { SharedSlices } from './sliceCache.ts'
 import type { SlotFactory } from './layerSlot.ts'
-import { clampStep, collectionUrl, gridCredit, gridTitle, gridVia, hostOf, problemText, producersOf, retryOnce, SLICE_OPACITY, unitLabel } from './gridLayer.ts'
+import { SLICE_OPACITY } from './gridLayer.ts'
+import { clampStep, collectionUrl, gridCredit, gridTitle, gridVia, hostOf, problemText, producersOf, retryOnce, unitLabel } from './gridSlice.ts'
 import type { PlaceCells, SlicePlace, SlicePlaces, Stage } from './gridLayer.ts'
 import type { GridSource } from './gridSource.ts'
+import type { LayerSteps } from './layerSteps.ts'
+import type { SliceSource, TimeAxis } from '@oceanmetrics/engine'
 import { periodOf } from './gridStep.ts'
 
 interface StacCollection {
@@ -68,6 +72,9 @@ export interface GridLayerSlot extends GridSlot {
   /** a second slot of this layer for the compare mode: the slice at its own `t` (`t2`) under the same scale as this one, or
    * with `anom` the difference `t2 - t` per cell (this slot's `t`, read at each slice) on a diverging ramp */
   companion(o: { anom: boolean; onchange?: () => void }): GridLayerSlot
+  /** where a period (null: the latest) stands on the layer's own record and the `t` of the steps either side (layerSteps.ts); null
+   * until the dataset's time axis is in (it is read after the first slice), and for a server that does not give it */
+  steps(t: string | null): LayerSteps | null
   /** slice these batches of places too, in order (the ones the slot holds are skipped); every slot of the layer draws again */
   addPlaces(batches: readonly (readonly SlicePlace[])[]): void
   /** the ids of the places the slot slices (asked for, in or on their way) */
@@ -116,10 +123,12 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
     let stage: Stage | null = null
     let since = 0
     const notes = new Set<() => void>()
-    const setStage = (s: Stage | null) => { stage = s; since = performance.now(); for (const n of notes) n() }
+    const tell = () => { for (const n of notes) n() }
+    // a step fetched beforehand (the prefetch) is said by no slot: only a slot that waits says what it waits on
+    const setStage = (s: Stage | null) => { stage = s; since = performance.now(); if ([...live].some(x => x.busy())) tell() }
 
     // ---- the places, batch by batch: the selected one first, then those that come into view ----
-    interface Batch { places: SlicePlace[]; src: Promise<GridSource> | null; got: GridSource | null; slices: SharedSlices }
+    interface Batch { places: SlicePlace[]; src: Promise<GridSource> | null; got: GridSource | null; slices: SliceSource }
     const batches: Batch[] = []
     const held = new Set<string>()
     let firstIn: (() => void) | null = null
@@ -138,7 +147,7 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
           return retryOnce(() => m.prepareGridSource(coll, name, b.places, { used, onstage: setStage }), RETRY_MS)
         })()
         b.src = p
-        p.then(g => { b.got = g }, () => { if (b.src === p) b.src = null })
+        p.then(g => { b.got = g; if (axis) g.slices.setAxis(axis) }, () => { if (b.src === p) b.src = null })
       }
       return b.src
     }
@@ -148,14 +157,8 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
       for (const p of fresh) held.add(`${p.coll}/${p.id}`)
       const b: Batch = {
         places: fresh, src: null, got: null,
-        // one slice per step for the slots of the layer: the anomaly reads the slice at t the first slot drew
-        slices: sharedSlices({
-          async slice(at, signal) {
-            const g = await ready(b)
-            setStage({ what: 'slice', day: at ?? g.extent?.end ?? null })
-            return g.source.slice(at, signal)
-          },
-        }),
+        // one slice per step for the slots of the layer (the batch's slice cache): the anomaly reads the slice at t the first slot drew
+        slices: { slice: async (at, signal) => (await ready(b)).slices.slice(at, signal) },
       }
       batches.push(b)
       firstIn?.()
@@ -196,7 +199,8 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
           const step = c.day ? await g.stepFor(periodOf(c.day, monthly)).catch(() => null) : null
           const day = (step?.day ?? c.day ?? g.extent?.end ?? '').slice(0, 10)
           if (day) days.set(k, day)
-          return step?.at ?? c.day
+          // the latest is the extent's last step by its instant, so it is one slice in the cache before and after the axis is in
+          return step?.at ?? c.day ?? g.extent?.end ?? null
         })()
         steps.set(k, p)
         p.catch(() => { if (steps.get(k) === p) steps.delete(k) })
@@ -210,6 +214,32 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
         return (await Promise.all([...batches].map(b => b.slices.slice(at, signal)))).flat()
       },
     }
+    // ---- the layer's own steps: the whole time axis, read once its first slice is drawn; the steps either side fetched beforehand ----
+    let axis: TimeAxis | null = null
+    let axisAsked: Promise<TimeAxis | null> | null = null
+    const loadAxis = (): Promise<TimeAxis | null> => (axisAsked ??= source().then(g => g.timeAxis()).then(a => {
+      if (!a) { axisAsked = null; return null }
+      axis = a
+      for (const g of got()) g.slices.setAxis(a)
+      tell()
+      return a
+    }, () => { axisAsked = null; return null }))
+    // after a slice of the slot at t, the steps either side of it (one back, one on), batch by batch. a slice asked meanwhile goes
+    // first (the cache's prefetch gives way, or hands over the step it is fetching); the next slice drawn at t starts a new run
+    let warming: AbortController | null = null
+    function warm(t: string | null) {
+      warming?.abort()
+      const ctl = (warming = new AbortController())
+      void (async () => {
+        if (!(await loadAxis()) || ctl.signal.aborted) return
+        const at = await stepAt(t).catch(() => null)
+        for (const g of got()) {
+          if (ctl.signal.aborted) return
+          await g.slices.prefetch(at, { signal: ctl.signal })
+        }
+      })()
+    }
+
     // a failure in the host's words; an abort passes as it is
     const plain = <T>(p: Promise<T>, signal?: AbortSignal) => p.catch((e: unknown) => { throw signal?.aborted ? e : new Error(problemText(e, host)) })
     // the mean of a year range at a month, the last two kept (the anomaly asks for the one the swipe drew)
@@ -286,6 +316,8 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
             const ms = Math.round(performance.now() - s0)
             const isFirst = first === null
             if (isFirst) first = Math.round(performance.now() - t0)
+            // the slot at t: the steps either side of it next, while nothing else is asked for
+            if (!anomOf && !o.instance && !isYearRange(t)) warm(t)
             console.info(`[om] grid slice ${label} at ${t ?? 'latest'}${anomOf ? ` minus ${anomOf() ?? 'latest'}` : ''}: ${rows.length} cells, ${got().reduce((n, g) => n + g.lobes, 0)} lobes in ${batches.length} batch${batches.length === 1 ? '' : 'es'}, ${isFirst ? `first slice in ${first} ms from mount` : `step in ${ms} ms`}`)
             return rows
           } finally {
@@ -334,6 +366,12 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
         defaultRamp: base.ramp,
         stepOf: t => (t ? moved.get(t) ?? null : null),
         dayOf: t => days.get(t ?? '') ?? null,
+        steps(t) {
+          const g = got()[0]
+          if (!axis || !g) return null
+          const c = clampStep(t, g.extent)
+          return g.stepsAt(c.day ? periodOf(c.day, monthly) : null)
+        },
         companion: c => make({ instance: COMPARE_INSTANCE, anomOf: c.anom ? () => out.legend()?.t ?? null : undefined, firstT: () => out.legend()?.t ?? null, onchange: c.onchange }),
         addPlaces(bs) {
           const had = batches.length

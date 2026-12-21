@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { SliceCell } from '@oceanmetrics/map'
-import { sharedSlices } from './sliceCache.ts'
+import { sliceCache } from '@oceanmetrics/engine'
+
+// the viewer's slice cache (`sharedSlices`, sliceCache.ts until engine 0.2.0) is `@oceanmetrics/engine`'s `sliceCache` now, one
+// per batch of places (gridSource.ts): the rules the Map relies on are held here, on the package, with no time axis (keys are
+// the instants asked, as gridKind.ts asks them). the prefetch is tested through the grid kind (gridKind.test.ts)
+const sharedSlices = (source: Parameters<typeof sliceCache>[0], keep = 6) => sliceCache(source, { keep })
 
 // a source that answers when told to, and records what it was asked and whether it was aborted
 function slowSource() {
@@ -64,7 +69,7 @@ describe('one slice per period, shared by the two slots of the compare mode', ()
   })
   it('keeps the last periods drawn, the least recent dropped first; null is the latest', async () => {
     const rows = (v: number): SliceCell[] => [{ lat: 0, lon: 0, value: v, weight: 1 }]
-    const c = sharedSlices({ slice: async t => rows(Number((t ?? '0').slice(0, 4))) }, 2)
+    const c = sharedSlices({ slice: async (t: string | null) => rows(Number((t ?? '0').slice(0, 4))) }, 2)
     await c.slice('2016-07-01'); await c.slice('2024-07-01'); await c.slice('2016-07-01'); await c.slice(null)
     expect(c.held()).toEqual(['2016-07-01', 'latest'])
   })

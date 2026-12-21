@@ -2,6 +2,27 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.5.0 (2026-12-21)
+
+- **Days on the Map.** A grid layer now steps through its own record. Under the Period, a row shows the step on the map,
+  with ◀ for the step before, ▶ for the step after, and **Latest**. A daily layer such as Coral Reef Watch SST
+  (`layer=grid:dhw_5km:CRW_SST`) is written as a day, `t=2024-07-15`. A monthly layer is written as a month, `t=2024-08`, as
+  the Period writes it. A missing day or month is skipped. The legend names the step that is drawn. A `t=2024-07` link
+  still draws 1 July and colours the places by the same period as before.
+- **Stepping is instant.** After each slice, the steps either side of it are fetched in the background, one request at a
+  time, so ◀ and ▶ draw from memory. The slice cache is now `@oceanmetrics/engine`'s `sliceCache` (engine 0.2.0), the same
+  rules as before: a step asked twice is fetched once, and Compare and Difference share it.
+- **The time bar under the Map** (`@oceanmetrics/timebar` 0.1.0). With a grid layer, the selected place's record of the
+  map's metric is charted under the map, with its cursor at the map's date. When the map draws only one place, that place
+  is used. Moving the cursor, the arrow keys, Play, Latest, Record high and Record low all move the map. Play waits for each
+  step to be drawn. The bar uses the values the Map has already read and makes no request of its own. It loads only with
+  a grid layer.
+- **A layer its server no longer holds is not offered.** "Layer under the map" leaves out every variable of a grid
+  whose ERDDAP answered "Currently unknown datasetID" when the gazetteer last measured it (`index/grid_extents.json`,
+  `error`). Today that is the ten CMEMS grids that USF took down, which failed when chosen. Any other failure, such as a
+  timeout or a certificate error, leaves the grid offered. A layer the link names stays in the menu. Without the file,
+  the menu is as before.
+
 ## 0.4.1 (2026-12-21)
 
 - **Engine 0.2.0 and catalog 0.8.1** (`@oceanmetrics/engine` `^0.2.0`, `@oceanmetrics/catalog` `^0.8.1`). A map layer whose

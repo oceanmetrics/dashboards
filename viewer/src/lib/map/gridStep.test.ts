@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { periodDays, periodOf, pickStep, stepWindow } from './gridStep.ts'
+import { pickStep as enginePick, toTimeAxis } from '@oceanmetrics/engine'
+import { axisWindow, periodDays, periodOf, stepWindow } from './gridStep.ts'
+
+// the step a period draws is `@oceanmetrics/engine`'s `pickStep` since engine 0.2.0 (this file held the viewer's own until then):
+// the cases below are the viewer's, held to the engine's rule on the server's instants as given
+const pickStep = (steps: readonly string[], t: string) => (steps.length ? enginePick(toTimeAxis(steps), t) : null)
 
 describe('the step a period draws', () => {
   // the monthly MUR record as the server holds it: mid-month instants, and no December 2025
@@ -38,18 +43,26 @@ describe('the step a period draws', () => {
 
   it('regression: March on a record held at mid-month draws March, not the February step that is nearer its first day', () => {
     // the first of March at noon is 13.5 days after 16 Feb and 14.5 before 16 Mar: ERDDAP's nearest step was February
-    expect(pickStep(MONTHLY, '2026-03')).toEqual({ day: '2026-03-16', at: '2026-03-16T00:00:00Z', inPeriod: true })
-    expect(pickStep([...MONTHLY].reverse(), '2026-02')).toEqual({ day: '2026-02-16', at: '2026-02-16T00:00:00Z', inPeriod: true })
+    expect(pickStep(MONTHLY, '2026-03')).toMatchObject({ day: '2026-03-16', at: '2026-03-16T00:00:00Z', inPeriod: true })
+    expect(pickStep([...MONTHLY].reverse(), '2026-02')).toMatchObject({ day: '2026-02-16', at: '2026-02-16T00:00:00Z', inPeriod: true })
   })
 
   it('a month the record skips draws the step nearest its first day, and says it is not in the period', () => {
-    expect(pickStep(MONTHLY, '2025-12')).toEqual({ day: '2025-11-16', at: '2025-11-16T00:00:00Z', inPeriod: false })
+    expect(pickStep(MONTHLY, '2025-12')).toMatchObject({ day: '2025-11-16', at: '2025-11-16T00:00:00Z', inPeriod: false })
   })
 
   it('a day draws its own step at the hour the server holds it; a day between steps draws the nearest', () => {
-    expect(pickStep(DAILY, '2026-12-15')).toEqual({ day: '2026-12-15', at: '2026-12-15T12:00:00Z', inPeriod: true })
-    expect(pickStep(EIGHT, '2026-06-13')).toEqual({ day: '2026-06-10', at: '2026-06-10T00:00:00Z', inPeriod: false })
+    expect(pickStep(DAILY, '2026-12-15')).toMatchObject({ day: '2026-12-15', at: '2026-12-15T12:00:00Z', inPeriod: true })
+    expect(pickStep(EIGHT, '2026-06-13')).toMatchObject({ day: '2026-06-10', at: '2026-06-10T00:00:00Z', inPeriod: false })
     expect(pickStep([], '2026-12-15')).toBeNull()
     expect(pickStep(DAILY, 'soon')).toBeNull()
+  })
+
+  it('the stretch read is kept inside the record: an end past it is the record\'s own last (or first) instant, a day inside the whole day', () => {
+    const extent = { start: '1985-04-01T12:00:00Z', end: '2026-12-19T12:00:00Z' }
+    expect(axisWindow('2024-07-15', extent)).toEqual({ from: '2024-06-01T00:00:00Z', to: '2024-08-31T23:59:59Z' })
+    expect(axisWindow('2026-12-01', extent)).toEqual({ from: '2026-11-01T00:00:00Z', to: '2026-12-19T12:00:00Z' })
+    expect(axisWindow('1985-04', extent)).toEqual({ from: '1985-04-01T12:00:00Z', to: '1985-05-31T23:59:59Z' })
+    expect(axisWindow('June', extent)).toBeNull()
   })
 })
