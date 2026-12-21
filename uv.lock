@@ -786,8 +786,8 @@ wheels = [
 
 [[package]]
 name = "om-extract"
-version = "0.6.9"
-source = { git = "https://github.com/oceanmetrics/extract?rev=815b2528495f3e8018a204b1676b0f59de486a15#815b2528495f3e8018a204b1676b0f59de486a15" }
+version = "0.6.10"
+source = { git = "https://github.com/oceanmetrics/extract?rev=81cd9ddf6fea36e46d15171afb2bdd223b5e22e3#81cd9ddf6fea36e46d15171afb2bdd223b5e22e3" }
 dependencies = [
     { name = "duckdb" },
     { name = "httpx" },
@@ -834,7 +834,7 @@ dev = [
 requires-dist = [
     { name = "duckdb", specifier = ">=1.4" },
     { name = "jsonschema", specifier = ">=4.23" },
-    { name = "om-extract", git = "https://github.com/oceanmetrics/extract?rev=815b2528495f3e8018a204b1676b0f59de486a15" },
+    { name = "om-extract", git = "https://github.com/oceanmetrics/extract?rev=81cd9ddf6fea36e46d15171afb2bdd223b5e22e3" },
     { name = "pyarrow", specifier = ">=21" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "requests", specifier = ">=2.32" },
