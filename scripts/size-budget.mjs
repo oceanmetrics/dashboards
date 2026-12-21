@@ -22,11 +22,12 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // and to 212 kB on 2026-10-23 for Help -> Try these and the Map tab's subtitle (finding the map's features; README "Size budget")
 // and to 214 kB on 2026-12-20 for the report's Download menu, the Reports definition and the split the cmems kind made (README "Size budget")
 // and to 218 kB on 2026-12-20 for the audit rows of the viewer (the Place view's rows, the Matrix's sentence and key, the tour, the
-// gazetteer lookup of a wrong place link and the plain help: 215.8 kB, plus CI's 1.6 kB; README "Size budget")
+// gazetteer lookup of a wrong place link and the plain help: 215.8 kB, plus CI's 1.6 kB; README "Size budget"), and to 219 kB on
+// 2026-12-21 for engine 0.2.0 and catalog 0.8.1 (viewer 0.4.1: 218.0 kB on CI)
 // jsExport (2026-12-20): the report's Download, HTML and Word with the QR of the permalink (README "Size budget")
 // jsPicture (2026-12-20): the Map's Copy picture (picture.ts: the map, its legend and credit as one PNG), loaded on the first press
 // jsGrid (2026-12-21): the grid kind of the layer slot (gridKind.ts: batches, stages, compare), loaded with the first grid layer
-const BUDGET = { jsEntry: 110_000, jsRest: 218_000, jsMap: 330_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+const BUDGET = { jsEntry: 110_000, jsRest: 219_000, jsMap: 330_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))
