@@ -39,6 +39,10 @@ FAKE_UV = f"""#!/bin/sh
 if [ "$1" = om-extract ] && [ "$2" = run ]; then
   echo "$REQ_PLACE" >> "$FAKE_LOG.compute"
   if [ -n "${{FAKE_FAIL:-}}" ] && echo "$REQ_PLACE" | grep -Eq "$FAKE_FAIL"; then echo "HTTP 503 from PacIOOS" >&2; exit 1; fi
+  if [ -n "${{FAKE_GONE:-}}" ] && echo "$REQ_DATASET" | grep -Eq "$FAKE_GONE"; then
+    echo "error: 404 Not Found from ERDDAP: Error {{" >&2
+    echo "error:     message=\"Not Found: Currently unknown datasetID=$REQ_DATASET\";" >&2; exit 1
+  fi
   while [ $# -gt 0 ]; do [ "$1" = --stats-dir ] && sd=$2; shift; done
   d="$sd/$REQ_DATASET/$REQ_VARIABLE"; mkdir -p "$d" "$sd/items"
   cp "$FAKE_ENGINE" "$d/$REQ_PLACE.parquet"; echo "$FAKE_PROV" > "$d/$REQ_PLACE.provenance.json"
@@ -333,6 +337,24 @@ def test_daily_after_a_skip_the_next_unit_gets_one_try_until_one_computes(tmp_pa
   tries = (tmp_path / "log.compute").read_text().split()
   assert tries == ["ONMS:MBNMS"] * 4 + ["ONMS:OCNMS", "ONMS:CINMS"]
   assert r.returncode == 0 and len(published(tmp_path)) == 1
+
+
+def test_daily_a_dataset_the_erddap_does_not_know_is_tried_once_and_its_later_units_are_passed_over(tmp_path):
+  # regression (2026-12-21): the USF ERDDAP dropped the cmems_* datasets; 270 monthly units would each have been an
+  # outage, the first with three retries 600 s apart
+  env = {**setup(tmp_path, stats(), stats()), "PUBLISH": "true", "OM_TRIES": "4", "FAKE_GONE": "^cmems_salinity$"}
+  f = tmp_path / "units.tsv"
+  f.write_text("place\tcoll\tdataset\tvariable\n"
+               + "".join(f"{p}\tnoaa_sanctuaries\tcmems_salinity\tso\n" for p in ("ONMS:CINMS", "ONMS:MBNMS", "ONMS:OCNMS"))
+               + "ONMS:CINMS\tnoaa_sanctuaries\tdhw_5km\tCRW_SST\n")
+  r = sh(env, "daily", str(f), str(tmp_path / "daily"))
+  assert r.returncode == 0, r.stdout + r.stderr                      # a warning, not a red run
+  assert (tmp_path / "log.compute").read_text().split() == ["ONMS:CINMS", "ONMS:CINMS"]   # one try, then the dhw unit
+  assert "compute failed, retry" not in r.stdout
+  assert "- skipped (the ERDDAP does not know the dataset; not published): 3\n  - `cmems_salinity`: 3 unit(s)" in r.stdout
+  assert "::warning::the ERDDAP does not know cmems_salinity" in r.stdout
+  assert "- skipped (compute failed, a PacIOOS outage?; not published): 0" in r.stdout
+  assert (tmp_path / "daily/published.txt").read_text().split() == ["dhw_5km/CRW_SST/ONMS:CINMS"]
 
 
 def test_daily_a_refused_unit_is_a_red_run_and_the_others_still_publish(tmp_path):

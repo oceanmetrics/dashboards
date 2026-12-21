@@ -17,7 +17,11 @@
 #                                      computed (up to OM_TRIES tries, OM_RETRY_WAIT s apart: a PacIOOS outage), gated,
 #                                      and published only on PASS when PUBLISH is true; ROOT/summary.md lists them.
 #                                      cadence: daily (every day; also a line without the column), weekly (Mondays) or
-#                                      monthly (the 1st), by the UTC date (ledger week 6: a monthly series runs monthly)
+#                                      monthly (the 1st), by the UTC date (ledger week 6: a monthly series runs monthly).
+#                                      a dataset the ERDDAP answers it does not know ("Currently unknown datasetID") is
+#                                      gone, not an outage: its unit is not retried and its dataset's later units are
+#                                      passed over without a compute, listed by dataset (2026-12-21: the USF ERDDAP
+#                                      dropped the 10 cmems_* datasets the Ocean Metrics ERDDAP proxied)
 #   stats_unit.sh collection UNITS.tsv ROOT OUT
 #                                      after the daily units: gazetteer/stats/collection.json (it links every Item) and
 #                                      stats.thumb.png rebuilt by `om-extract stats-collection` from the units' Items (the
@@ -161,7 +165,8 @@ due() {
 
 daily() {
   local units=$1 root=$2 tries outage=0 i ok place coll dataset variable cadence rest d t k v rc notdue=0
-  local -a published=() passed=() refused=() skipped=() failed=()
+  local -a published=() passed=() refused=() skipped=() failed=() gone=()
+  local gone_ds=" "
   local wait="${OM_RETRY_WAIT:-600}" max="${OM_TRIES:-4}" mode="${OM_CADENCE:-due}" today="${OM_TODAY:-$(date -u +%F)}"
   case "$mode" in due|all) ;; *) echo "error: OM_CADENCE is due or all, not '$mode'" >&2; exit 2 ;; esac
   [[ "$today" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "error: OM_TODAY is yyyy-mm-dd, not '$today'" >&2; exit 2; }
@@ -176,6 +181,8 @@ daily() {
     rc=0; due "$cadence" "$today" || rc=$?
     if [ "$rc" = 2 ]; then failed+=("$dataset/$variable/$place (an unknown cadence: $cadence)"); continue; fi
     if [ "$rc" != 0 ] && [ "$mode" = due ]; then notdue=$((notdue + 1)); continue; fi
+    # a dataset found gone earlier in this run: no compute
+    case "$gone_ds" in *" $dataset "*) gone+=("$dataset/$variable/$place"); continue ;; esac
     # the unit checked like any job (check-job), then passed on as REQ_*
     d="$root/$(printf '%s_%s_%s' "$dataset" "$variable" "$place" | tr ':/' '--')"
     mkdir -p "$d"
@@ -195,8 +202,14 @@ daily() {
     for ((i = 1; i <= tries; i++)); do
       if bash "$SELF" compute "$d/unit" > "$d/compute.log" 2>&1; then ok=1; break; fi
       tail -n 3 "$d/compute.log" | sed 's/^/  /'
+      if grep -q "Currently unknown datasetID" "$d/compute.log"; then ok=gone; break; fi
       if [ "$i" -lt "$tries" ]; then echo "  $t: compute failed, retry $i of $((tries - 1)) in ${wait}s"; sleep "$wait"; fi
     done
+    if [ "$ok" = gone ]; then
+      rm -rf "$d/unit"
+      echo "  $t: SKIPPED, the ERDDAP does not know $dataset (no retry; its later units are passed over)"
+      gone+=("$t"); gone_ds="$gone_ds$dataset "; continue
+    fi
     if [ "$ok" != 1 ]; then
       rm -rf "$d/unit"                 # never a partial: nothing of a failed compute is kept to publish
       echo "  $t: SKIPPED after $tries tr$( [ "$tries" = 1 ] && echo y || echo ies) (see compute.log)"
@@ -216,7 +229,7 @@ daily() {
     cp "$d/unit/compare/verdict.txt" "$d/verdict.txt" 2> /dev/null || true
   done < "$units"
   {
-    echo "### daily stats: $(( ${#published[@]} + ${#passed[@]} + ${#refused[@]} + ${#skipped[@]} + ${#failed[@]} )) unit(s), publish ${PUBLISH:-false}"
+    echo "### daily stats: $(( ${#published[@]} + ${#passed[@]} + ${#refused[@]} + ${#skipped[@]} + ${#gone[@]} + ${#failed[@]} )) unit(s), publish ${PUBLISH:-false}"
     echo
     echo "- not due on $today: $notdue (cadence $mode)"
     echo "- published (PASS): ${#published[@]}"
@@ -225,6 +238,8 @@ daily() {
     for x in "${refused[@]+"${refused[@]}"}"; do echo "  - \`$x\`"; done
     echo "- skipped (compute failed, a PacIOOS outage?; not published): ${#skipped[@]}"
     for x in "${skipped[@]+"${skipped[@]}"}"; do echo "  - \`$x\`"; done
+    echo "- skipped (the ERDDAP does not know the dataset; not published): ${#gone[@]}"
+    for x in "${gone[@]+"${gone[@]}"}"; do echo "${x%%/*}"; done | sort | uniq -c | while read -r n x; do echo "  - \`$x\`: $n unit(s)"; done
     echo "- failed: ${#failed[@]}"
     for x in "${failed[@]+"${failed[@]}"}"; do echo "  - \`$x\`"; done
     echo
@@ -237,6 +252,7 @@ daily() {
   for x in "${published[@]+"${published[@]}"}"; do echo "$x" >> "$root/published.txt"; done
   cat "$root/summary.md"
   for x in "${skipped[@]+"${skipped[@]}"}"; do echo "::warning::skipped (not published): $x"; done
+  for x in $gone_ds; do echo "::warning::the ERDDAP does not know $x: its units were skipped (not published)"; done
   # a refused or failed unit is a red run; a skipped one (an outage) is a warning
   [ ${#refused[@]} = 0 ] && [ ${#failed[@]} = 0 ]
 }
