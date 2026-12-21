@@ -2,6 +2,14 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.9.1 (2026-12-21)
+
+- **Papahanaumokuakea's grid slice shows on the national map.** `@oceanmetrics/map` 0.4.2 never simplifies a grid slot's
+  cells away (MapLibre's default tolerance dropped every 0.05 degree cell of a place far from the frame at zoom 2.6, so the
+  monument was blank until one zoom step in).
+- `@oceanmetrics/catalog` 0.8.2 (one copy of `@oceanmetrics/places` in the bundle) and `@oceanmetrics/places-ui` 0.3.2 (the
+  place picker's pager stays in reach on a phone). Sizes: JS but map 219.2 of 221 kB, map JS 327.5 kB.
+
 ## 0.9.0 (2026-12-21)
 
 Several places, one cursor (audit 2026-12-19): one time cursor for every chart of a Report.
