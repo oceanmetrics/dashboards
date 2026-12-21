@@ -390,11 +390,15 @@ def test_a_dataset_or_variable_the_catalogue_does_not_describe_is_an_error():
 
 @pytest.mark.network
 @pytest.mark.skipif(os.environ.get("OM_OFFLINE") == "1", reason="OM_OFFLINE=1")
-def test_the_albanian_eez_is_fetched_from_marine_regions_and_windowed():
+def test_the_albanian_eez_is_fetched_from_the_published_gazetteer_and_windowed():
+  # since 2026-12-21 the gazetteer publishes mr_eez itself (Marine Regions agreed to PMTiles and parquet hosted by
+  # Ocean Metrics), so its polygon is read from the published places.parquet ("vector"), no longer from Marine
+  # Regions' WFS one feature at a time ("reference")
   layers = cp.load_layers()
   geom, src = cp.fetch_geometry("MRGID:5670", cp.find_layer(layers, "mr_eez"))
   x0, y0, x1, y1 = geom.bounds
-  assert 18 < x0 < 20 and 39 < y0 < 40 and 19 < x1 < 21 and 41 < y1 < 43 and src["kind"] == "reference"
+  assert 18 < x0 < 20 and 39 < y0 < 40 and 19 < x1 < 21 and 41 < y1 < 43
+  assert src["kind"] == "vector" and src["url"].endswith("/places.parquet")
   assert len(cp.windows(geom, 0.25, 0.25, (-180, 179.75), (-80, 90))) == 1
 
 
