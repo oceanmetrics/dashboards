@@ -9,9 +9,9 @@
 //   for the groups), is (indicator sort: az, the default, vocab, custom), ig=0, io (as po, with `g:<term>`).
 // - shared: vocab, depth, axes=p (places as rows; absent = indicators in rows, places in columns; the old axes=t means the
 //   default and is dropped on the next write), empty=1 (also the indicators with no value for any place on display), t (the
-//   period: "2024", "2024-07", "2024-07-15"; none = the latest). one `t` drives the Map, the layer under it and, from build week 3
-//   (2026-11-13 to 11-19, the period scrubber), the Matrix: today the Map and its layer read it, the Report's time cursor reads
-//   and pins it (cursor.ts), and the Matrix and the Place view carry it untouched, so it survives a switch of views. t2 (a second period in the same grammar; none = compare
+//   period: "2024", "2024-07", "2024-07-15"; none = the latest). one `t` drives the Map and the layer under it, the Report's
+//   time cursor reads and pins it (cursor.ts), and the Matrix and the Place view carry it untouched, so it survives a switch of
+//   views (the Matrix has no period scrubber of its own). t2 (a second period in the same grammar; none = compare
 //   off) is shared like t: the Map's compare mode draws the layer at t and at t2 with a swipe between them (map/compare.ts),
 //   and the other views carry it.
 // - Matrix: q (place search, narrows the selection), cell (an open drawer: place_id|indicator), page (the page of the grid, 60

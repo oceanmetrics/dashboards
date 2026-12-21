@@ -380,7 +380,7 @@ describe('the Map projection (proj)', () => {
   })
 })
 
-describe('t is shared by every view (one period for the Map, its layer and, from build week 3, the Matrix)', () => {
+describe('t is shared by every view (one period for the Map, its layer and the Report\'s cursor; the Matrix carries it)', () => {
   it('is written in every view when set, last of the shared keys', () => {
     expect(serializeHash(st({ t: '2020' }))).toBe('t=2020')
     expect(serializeHash(st({ t: '2024-07', axes: 'places', vocab: 'eov' }))).toBe('vocab=eov&axes=p&t=2024-07')
