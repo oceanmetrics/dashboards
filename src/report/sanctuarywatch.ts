@@ -80,6 +80,56 @@ export function swDataJson(f: SwFigure): { metadata: Record<string, string>; dat
   }
 }
 
+const REF_TITLES: Record<string, string> = {
+  mean: 'Long-term mean', mean_plus_1sd: '+1 SD', mean_minus_1sd: '−1 SD', median: 'Median', p90: '90th percentile', p10: '10th percentile',
+}
+
+/**
+ * data.csv: the same columns as data.json for a site that reads CSV (fk-esr-info's CsvQuery, a stand-in for Google Sheets).
+ * the first column is `Date` as M/D/YYYY (1 January of each year), the date form CsvQuery types as a date; the value column is
+ * titled with the unit, the reference lines follow under their legend titles; a missing value is an empty cell, never "NA".
+ * a site reads it live, so the header is a contract: a change here breaks charts elsewhere (pinned in sanctuarywatch.test.ts).
+ */
+export function swDataCsv(f: SwFigure): string {
+  const d = swDataJson(f)
+  const refs = Object.keys(d.data).filter(k => k !== 'year' && k !== 'value')
+  const valueTitle = f.indicator.unit ? `${f.indicator.short} (${f.indicator.unit})` : f.indicator.short
+  const header = ['Date', valueTitle, ...refs.map(k => REF_TITLES[k])]
+  const cell = (v: number | null) => (v == null ? '' : String(v))
+  const rows = d.data.year.map((y, i) => [`1/1/${y}`, cell(d.data.value[i]), ...refs.map(k => cell(d.data[k][i]))])
+  return [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n'
+}
+
+/** a place's index.json: what figures it has and the stable URL of each file, so a site can find them without guessing */
+export function swPlaceIndex(figures: SwFigure[], publicBase: string) {
+  const base = publicBase.replace(/\/?$/, '/')
+  const f0 = figures[0]
+  const placeDir = swFolder(f0.place.id, 'x').replace(/__x$/, '')
+  return {
+    place_id: f0.place.id,
+    place: f0.place.name,
+    manifest: f0.manifestVersion,
+    figures: figures.map(f => {
+      const url = `${base}${placeDir}/${swFolder(f.place.id, f.indicator.id)}/`
+      const last = [...f.points].reverse().find(p => p.v != null)
+      return {
+        indicator: f.indicator.id,
+        title: f.indicator.title,
+        short: f.indicator.short,
+        unit: f.indicator.unit ?? '',
+        status_method: f.method,
+        status: f.result.status ?? 'none',
+        trend: f.result.trend ?? 'none',
+        through: last ? yearOf(last.t) : null,
+        data_csv: `${url}data.csv`,
+        data_json: `${url}data.json`,
+        figure_png: `${url}figure.png`,
+        permalink: f.permalink,
+      }
+    }),
+  }
+}
+
 /** the plugin's figure_interactive_arguments for the line chart, as [key, value] pairs in its own order */
 export function swSettings(f: SwFigure, colors: { line: string; ref: string; window: string; off: string }): [string, string][] {
   const refs = Object.keys(refColumns(f))
@@ -107,10 +157,7 @@ export function swSettings(f: SwFigure, colors: { line: string; ref: string; win
     [`Line${k}ErrorBarsInputValues`, 'auto'], [`Line${k}ErrorBarsColor`, colors.off], [`Line${k}Percentiles`, ''],
   )
   line(1, 'value', f.indicator.short, colors.line, 'solid', 'circle', 'on')
-  const titles: Record<string, string> = {
-    mean: 'Long-term mean', mean_plus_1sd: '+1 SD', mean_minus_1sd: '−1 SD', median: 'Median', p90: '90th percentile', p10: '10th percentile',
-  }
-  refs.forEach((c, i) => line(i + 2, c, titles[c], colors.ref, i === 0 ? 'dash' : 'dot', 'none', i === 0 ? 'on' : ''))
+  refs.forEach((c, i) => line(i + 2, c, REF_TITLES[c], colors.ref, i === 0 ? 'dash' : 'dot', 'none', i === 0 ? 'on' : ''))
   return out
 }
 

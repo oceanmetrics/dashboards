@@ -324,10 +324,24 @@ keys, so a live report and its subscription pick up what is published later.
 
 **Export, SanctuaryWatch bundle** builds `sanctuarywatch_<place or report id>.zip` in the browser (a store-only ZIP writer,
 `src/report/zip.ts`, loaded with the export): for every place x metric whose status is iea-sd or names-pct at the year
-grain, a folder `<place>__<indicator>/` with `data.json`, `settings.json`, `settings.md`, `captions.md`, `alt.txt`,
+grain, a folder `<place>__<indicator>/` with `data.json`, `data.csv`, `settings.json`, `settings.md`, `captions.md`, `alt.txt`,
 `figure.svg` (the report's chart with its colours resolved from the light theme's tokens) and `figure.png` (that SVG at
 2x), plus one `figures.csv`. The text files are built by `src/report/swBundle.ts`, the same functions
 `scripts/sanctuarywatch_bundle.ts` (the daily job) writes with; the pairs left out are listed with why under the report.
+**Live SanctuaryWatch files:** the daily catalog job runs `scripts/sanctuarywatch_bundle.ts --coll noaa_sanctuaries --png` and
+publishes every sanctuary's files to stable URLs that sites read directly, with no copy step:
+
+```
+https://storage.oceanmetrics.io/indicators/sanctuarywatch/index.json                            the places and their index files
+https://storage.oceanmetrics.io/indicators/sanctuarywatch/ONMS_FKNMS/index.json                 a place's figures, status and URLs
+https://storage.oceanmetrics.io/indicators/sanctuarywatch/ONMS_FKNMS/<place>__<indicator>/data.csv     Date (M/D/YYYY), value, reference lines
+https://storage.oceanmetrics.io/indicators/sanctuarywatch/ONMS_FKNMS/<place>__<indicator>/data.json    the Graphic Data plugin's schema
+https://storage.oceanmetrics.io/indicators/sanctuarywatch/ONMS_FKNMS/<place>__<indicator>/figure.png   the still card
+```
+
+`data.csv` is what fk-esr-info's `CsvQuery` reads (a full URL in the `data` column of its `icons_to_data.csv`); `figure.png` is the
+plugin's External image. The `data.csv` header is a contract (`swDataCsv`, pinned in `sanctuarywatch.test.ts`): a change breaks
+charts on other sites. The store sends CORS, so a page on any origin can read them.
 **Embed:** `<base>embed/#card=<place_id>|<indicator>[&method=][&depth=][&vocab=]` renders one card with no chrome and a link
 back to the Place view; `?theme=` and `?brand=` work as in the app, and `main.embed[data-state=done]` marks it drawn.
 

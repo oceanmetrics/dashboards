@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assess } from '@oceanmetrics/status'
 import type { MethodId } from '@oceanmetrics/status'
-import { STAGING_COLUMNS, swCaptions, swDataJson, swFiguresCsv, swFolder, swSettings, swSettingsMd, swStagingRow } from './sanctuarywatch.ts'
+import { STAGING_COLUMNS, swCaptions, swDataCsv, swDataJson, swPlaceIndex, swFiguresCsv, swFolder, swSettings, swSettingsMd, swStagingRow } from './sanctuarywatch.ts'
 import type { SwFigure } from './sanctuarywatch.ts'
 
 // 17 years (2009-2025) with one gap: steady near 14, then the last five near 15, so iea-sd says above
@@ -95,5 +95,49 @@ describe('captions and the staging sheet', () => {
   })
   it('folder names are safe on every file system', () => {
     expect(swFolder('ONMS:CINMS', 'erddap:dhw_5km:CRW_SST:mean')).toBe('ONMS_CINMS__erddap_dhw_5km_CRW_SST_mean')
+  })
+})
+
+describe('data.csv, read live by fk-esr-info', () => {
+  it('the header is a contract: Date, the value titled with its unit, then the reference lines by their legend titles', () => {
+    const lines = swDataCsv(figure()).split('\r\n')
+    expect(lines[0]).toBe('Date,SST (°C),Long-term mean,+1 SD,−1 SD')
+    expect(lines.length).toBe(1 + 17 + 1) // header, 17 years, the closing empty line
+    expect(lines.at(-1)).toBe('')
+  })
+  it('dates are M/D/YYYY (what CsvQuery types as a date), a missing value is an empty cell, never NA', () => {
+    const lines = swDataCsv(figure()).split('\r\n')
+    expect(lines[1].startsWith('1/1/2009,14,')).toBe(true)
+    expect(lines[4].split(',').slice(0, 2)).toEqual(['1/1/2012', ''])
+    expect(swDataCsv(figure())).not.toContain('NA')
+  })
+  it('the same numbers as data.json, column for column', () => {
+    const f = figure()
+    const d = swDataJson(f)
+    const row = swDataCsv(f).split('\r\n')[17].split(',')
+    expect(row).toEqual(['1/1/2025', String(d.data.value[16]), String(d.data.mean[16]), String(d.data.mean_plus_1sd[16]), String(d.data.mean_minus_1sd[16])])
+  })
+  it('names-pct titles its lines median, 90th and 10th percentile', () => {
+    expect(swDataCsv(figure('names-pct')).split('\r\n')[0]).toBe('Date,SST (°C),Median,90th percentile,10th percentile')
+  })
+  it('a title with a comma is quoted', () => {
+    const f = { ...figure(), indicator: { ...figure().indicator, short: 'SST, mean' } }
+    expect(swDataCsv(f).split('\r\n')[0].startsWith('Date,"SST, mean (°C)",')).toBe(true)
+  })
+})
+
+describe('a place\'s index.json', () => {
+  it('lists each figure with its status and the stable URL of each file', () => {
+    const idx = swPlaceIndex([figure()], 'https://storage.oceanmetrics.io/indicators/sanctuarywatch')
+    const dir = 'https://storage.oceanmetrics.io/indicators/sanctuarywatch/ONMS_CINMS/ONMS_CINMS__erddap_dhw_5km_CRW_SST_mean/'
+    expect(idx).toEqual({
+      place_id: 'ONMS:CINMS', place: 'Channel Islands', manifest: '2026.10.20',
+      figures: [{
+        indicator: 'erddap:dhw_5km:CRW_SST:mean', title: 'Sea surface temperature', short: 'SST', unit: '°C',
+        status_method: 'iea-sd', status: figure().result.status, trend: figure().result.trend ?? 'none', through: 2025,
+        data_csv: `${dir}data.csv`, data_json: `${dir}data.json`, figure_png: `${dir}figure.png`,
+        permalink: 'https://oceanmetrics.io/dashboards/#view=report&pi=ONMS:CINMS',
+      }],
+    })
   })
 })
