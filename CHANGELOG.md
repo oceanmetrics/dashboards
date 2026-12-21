@@ -15,10 +15,10 @@ The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) 
   package's `GRID_TO_CMEMS` (an `erddap:` key works too), draws the Copernicus Marine layer of the same quantity. The hash is
   rewritten in place (`replace`), so Back does not return to the dead link. A grid of the metrics that has a tile equivalent is
   no longer offered next to it.
-- **Depth.** A 3-D layer has a **Depth** select: its top level first, then every level it lists. The hash keeps the depth as
-  `depth=<metres>`, which is read only on the Map with a `cmems:` layer. It is a number, so it never collides with the reading
-  depth `depth=skim|dive` of the other views. The listed level nearest that depth is drawn, and the legend says so ("at 110 m
-  depth"). Changing the depth moves the tiles of the same layer. A depth carries over to another Copernicus Marine layer.
+- **Depth.** A 3-D layer has a **Depth** select: its top level first, then every level it lists. The hash keeps the level as
+  `lvl=<metres>`, which is read only on the Map with a `cmems:` layer. It is a key of its own because `depth=` is the reading
+  depth (`skim|swim|dive`) that every view shares. The listed level nearest `lvl` is drawn, and the legend says so ("at 110 m
+  depth"). Changing the depth moves the tiles of the same layer. The level carries over to another Copernicus Marine layer.
 - **Marks on the time bar** (`@oceanmetrics/timebar` `^0.2.0`). The time bar under the Map marks the record high, the record low
   and the latest value of the selected place's record. The marks differ in shape, not in colour. Each mark is a button that moves
   the map to its date, as a move of the cursor does.

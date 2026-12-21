@@ -25,8 +25,8 @@
 //   grain when absent), proj (globe; absent = the flat map), bm (carto: CARTO's own basemap, no GEBCO sea floor; absent =
 //   the GEBCO tiers, map/basemapTiles.ts), layer (the layer under the map, `<kind>:<id>[:<variable>]`:
 //   map/layerSlot.ts), pal (the layer's palette, a ramp id of @oceanmetrics/map, `_r` reversed; absent = the layer's default),
-//   depth (with a Copernicus Marine `cmems:` layer only: the depth a 3-D variable is drawn at, metres down, the listed level
-//   nearest it; absent = its top level. a number, so it is never the reading depth skim|dive of the other views; viewer 0.6.0),
+//   lvl (with a Copernicus Marine `cmems:` layer only: the level a 3-D variable is drawn at, metres down, the listed level
+//   nearest it; absent = its top level; viewer 0.6.0. not `depth`, which is the reading depth skim|swim|dive every view shares),
 //   anom=1 (with t2: the second slice is t2 - t per cell), swipe (with t2 and no anom: the handle's share of
 //   the width, 0..1 in three decimals; 0.5 is left out), method.
 // - Report: the report spec's own flat keys after the selection (src/report/spec.ts: ctx, layout, status, recent, base,
@@ -91,7 +91,7 @@ export interface ViewState {
   layer: string | null
   /** the layer's palette (a ramp id, `thermal`, `spectral_r`), or null for the layer's default */
   pal: string | null
-  /** the Map's `depth` with a Copernicus Marine layer: metres down (its nearest listed level is drawn), or null for its top level */
+  /** the Map's `lvl` with a Copernicus Marine layer: metres down (its nearest listed level is drawn), or null for its top level */
   layerDepth: number | null
   /** the Matrix's page (1-based) and the folded series it shows open */
   page: number
@@ -114,8 +114,8 @@ const PERIOD = /^\d{4}(-\d{2}(-\d{2})?)?$/
 const T2 = (v: string) => PERIOD.test(v) || (/^\d{4}-\d{4}$/.test(v) && v.slice(0, 4) <= v.slice(5))
 /** a palette: a ramp id, `_r` for it reversed (map/gridLayer.ts `palOf` checks the map package has it) */
 const PAL = /^[a-z]+(_r)?$/
-/** the Map's depth with a cmems layer: metres down, a plain number ("100", "1062.44") */
-const DEPTH_M = /^\d{1,5}(\.\d{1,2})?$/
+/** the Map's level with a cmems layer (`lvl`): metres down, a plain number ("100", "1062.44") */
+const LEVEL_M = /^\d{1,5}(\.\d{1,2})?$/
 
 /** a swipe fraction from the hash: a number in [0, 1], three decimals; anything else (or the middle) is null */
 const swipeOf = (v: string | undefined): number | null => {
@@ -174,7 +174,7 @@ export function parseHash(hash: string): ViewState {
     bm: view === 'map' && kv.get('bm') === 'carto' ? 'carto' : null,
     layer: layer ? formatLayerKey(layer) : null,
     pal: layer && PAL.test(kv.get('pal') ?? '') ? kv.get('pal')! : null,
-    layerDepth: view === 'map' && layer?.kind === 'cmems' && DEPTH_M.test(depth ?? '') ? Number(depth) : null,
+    layerDepth: view === 'map' && layer?.kind === 'cmems' && LEVEL_M.test(kv.get('lvl') ?? '') ? Number(kv.get('lvl')) : null,
     page: view === 'matrix' && /^\d+$/.test(kv.get('page') ?? '') ? Math.max(1, Number(kv.get('page'))) : 1,
     unfold: view === 'matrix' ? [...new Set((kv.get('unfold') ?? '').split(',').map(x => x.trim()).filter(Boolean))] : [],
     // outside the Report only the selection is read; the Report's other keys are its own
@@ -236,7 +236,7 @@ function viewHash(state: ViewState): string {
     if (s.bm) parts.push('bm=' + s.bm)
     if (s.layer) parts.push('layer=' + enc(s.layer))
     if (s.layer && s.pal) parts.push('pal=' + s.pal)
-    if (s.layerDepth != null && parseLayerKey(s.layer)?.kind === 'cmems') parts.push('depth=' + Math.round(s.layerDepth * 100) / 100)
+    if (s.layerDepth != null && parseLayerKey(s.layer)?.kind === 'cmems') parts.push('lvl=' + Math.round(s.layerDepth * 100) / 100)
     shared()
     if (s.t2 && s.anom) parts.push('anom=1')
     else if (s.t2 && s.swipe != null && Math.round(s.swipe * 1000) !== 500) parts.push('swipe=' + Math.round(Math.min(1, Math.max(0, s.swipe)) * 1000) / 1000)

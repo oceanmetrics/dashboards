@@ -380,8 +380,8 @@ one class. The Period scrubber walks the periods. Hash keys: `ind` (the metric: 
 values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` (the place selected), `color` (`value|departure|status|trend|record|class|share`), `t`
 (shared by every view: `2024` or `2024-07`; none = each place's latest), `t2` (the second period of the compare mode, shared like `t`, or a year range `2003-2012`; absent = off),
 `anom` (`1`: the compare mode draws `t2 - t`), `swipe` (the compare handle, 0..1), `cls` (the class `share` maps), `grain`, `proj` (`globe`; absent = the flat map), `bm` (`carto`: CARTO's own basemap without the GEBCO tiers), `layer`
-(the layer under the map, below), `pal` (its palette), `depth` (with a `cmems:` layer only: metres down, the level of a 3-D layer; a number,
-never the reading depth `skim|dive` of the other views; viewer 0.6.0) and `method`. The grammar did not change with the packages below.
+(the layer under the map, below), `pal` (its palette), `lvl` (with a `cmems:` layer only: metres down, the level of a 3-D layer; viewer 0.6.0; not `depth`, which is the
+reading depth `skim|swim|dive` every view shares) and `method`. The grammar did not change with the packages below.
 - **The map stack** is `@oceanmetrics/map` (the slot contract, `setupMapLibre`, the basemap, the ramps, the grid provider) and
   `@oceanmetrics/engine` (the mask, the lobes, the ERDDAP requests, DuckDB-WASM, the slice) on MapLibre 6 (named imports: it has no
   default export). `MapCanvas.svelte` calls `setupMapLibre` once a page with MapLibre's worker module (`maplibre-gl-worker.mjs?worker&url`;
@@ -477,7 +477,7 @@ never the reading depth `skim|dive` of the other views; viewer 0.6.0) and `metho
   own copy, 11 layers, is gone): 30 layers of the monthly datasets of four products, grouped by product in "Layer under the map", the
   multi-year Global Ocean Physics Reanalysis (`GLOBAL_MULTIYEAR_PHY_001_030`, `cmems_mod_glo_phy_my_0.083deg_P1M-m`) and Global Ocean
   Biogeochemistry Hindcast (`GLOBAL_MULTIYEAR_BGC_001_029`, `cmems_mod_glo_bgc_my_0.25deg_P1M-m`), and the Physics and Biogeochemistry Analysis
-  and Forecast. A 3-D variable draws its top level, or the listed level nearest the Map's `depth=` (metres down; the **Depth** select,
+  and Forecast. A 3-D variable draws its top level, or the listed level nearest the Map's `lvl=` (metres down; the **Depth** select,
   shown for a layer with levels; the legend says "at 110 m depth"). **An old link to a grid USF removed** (`layer=grid:cmems_salinity:so`,
   or any key of the package's `GRID_TO_CMEMS`, `erddap:` too) draws its tile equivalent and the hash is rewritten in place (`replace`, so Back
   does not return to the dead link); a grid of the metrics with a tile equivalent is not offered beside it. The wiring is

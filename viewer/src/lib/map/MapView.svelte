@@ -241,7 +241,7 @@
   // (cmemsWiring.ts `redirectPatch`: `replace`, so Back does not return to the dead link)
   const layerKey = $derived(drawnLayer(view.layer))
   $effect(() => { const p = redirectPatch(view.layer); if (p) untrack(() => onpatch(p)) })
-  // the depth of a 3-D Copernicus Marine layer (the hash's `depth`): given to the slot when it is made, then by update({ depth })
+  // the depth of a 3-D Copernicus Marine layer (the hash's `lvl`): given to the slot when it is made, then by update({ depth })
   let depthSent: number | null = null
   // a Retry after the slot itself failed to load (its collection) makes it again
   let slotTry = $state(0)
@@ -605,7 +605,7 @@
     <div class="group layer" bind:this={layerBox}>
       <Select label="Layer under the map" value={layerKey ?? ''} options={layerOptions} onchange={(v: string) => onpatch(choosePatch(v))} />
     </div>
-    <!-- a 3-D Copernicus Marine layer: the level drawn (the hash's depth; the top level by default) -->
+    <!-- a 3-D Copernicus Marine layer: the level drawn (the hash's lvl; the top level by default) -->
     {#if depthOptions.length}
       <div class="group depth">
         <Select label="Depth" value={depthNow} options={depthOptions} onchange={(v: string) => onpatch(depthPatch(v))} />

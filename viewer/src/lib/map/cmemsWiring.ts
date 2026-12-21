@@ -4,7 +4,7 @@
 // kind itself (the slot, the WMTS requests, the legend's rules) is a lazy chunk that MapView registers by import(); this module is
 // what the Map needs before any tile is drawn, in plain functions: the key a hash `layer` draws (an old link to a removed USF grid,
 // `layer=grid:cmems_salinity:so`, draws its tile equivalent: `gridToCmems`), the patch that rewrites such a link, the menu of
-// "Layer under the map", and the depth choices of a 3-D layer (the hash's `depth`, metres down, with a cmems layer only).
+// "Layer under the map", and the depth choices of a 3-D layer (the hash's `lvl`, metres down, with a cmems layer only).
 import { gridToCmems, isCmemsLayer, withCmemsChoices } from '@oceanmetrics/map/cmems'
 export { isCmemsLayer, SERVER_DRAWN_LINE } from '@oceanmetrics/map/cmems'
 import type { ViewState } from '../hash.ts'
@@ -53,7 +53,7 @@ export function depthWords(d: number): string {
 }
 
 /**
- * the depth select of a 3-D layer: its top level first (the value '', no `depth` in the hash), then every level it lists; none
+ * the depth select of a 3-D layer: its top level first (the value '', no `lvl` in the hash), then every level it lists; none
  * (an empty list) for a layer with one level or none, which gets no select
  */
 export function depthChoices(depths: readonly number[]): LayerChoice[] {
@@ -65,5 +65,5 @@ export function depthChoices(depths: readonly number[]): LayerChoice[] {
 export const depthValue = (drawn: number | null, depths: readonly number[]): string =>
   (drawn == null || !depths.length || depthKey(drawn) === depthKey(Math.min(...depths)) ? '' : depthKey(drawn))
 
-/** the patch of a depth chosen: '' is the top level (no `depth` in the hash) */
+/** the patch of a depth chosen: '' is the top level (no `lvl` in the hash) */
 export const depthPatch = (value: string): Pick<ViewState, 'layerDepth'> => ({ layerDepth: value === '' ? null : Number(value) })
