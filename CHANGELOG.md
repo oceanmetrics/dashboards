@@ -2,6 +2,22 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.9.0 (2026-12-21)
+
+Several places, one cursor (audit 2026-12-19): one time cursor for every chart of a Report.
+
+- **One date on every chart of a Report.** Pointing at a date on any chart of the Cards (swimmer and diver), Small multiples or
+  Dossier layout draws a rule at that date on every chart, with each series' value there; the bar above the charts says the date
+  once. A series with no period at that date reads its nearest period of its own grain and says which (its own period, the
+  record's first or last, or "no value" for a gap).
+- **Pin the date.** A click, a tap or Enter pins it as the hash's `t`, the period the Map reads too, so a link keeps it and the Map
+  opens on it; Esc or **Clear the date** unpins. A pin replaces the history entry, as the Map's steps do.
+- **By keys and screen reader.** Every chart is a slider (Tab reaches it; ← → step, Home and End, Enter pins, Esc unpins), its value
+  text says the date, the value and whether it is pinned, and a pin or an unpin is announced. Help ▾ → Keyboard shortcuts lists the keys.
+- **Embeds too.** A card embed (`embed/#card=…`) has the cursor on its chart, pinned as its own `t=` (new embed key), which the link
+  back to the app carries. A still figure (`fig=1`) has none.
+- A pin changes no value read: the Report's layouts do not reload their values when `t` changes.
+
 ## 0.8.0 (2026-12-21)
 
 The place picker takes `@oceanmetrics/places-ui` `^0.3.1` and `@oceanmetrics/places` `^0.7.0` (now a dependency of its own).

@@ -9,7 +9,8 @@
 // last, build week 2: `l` turns the Map's compare mode on and off (t2), Back and Forward walk it (each turn is a history entry), `l` does
 // nothing while typing, goes to the layer select without a layer, and Help ▾ → Keyboard shortcuts lists it. then round 3 (2026-12-21):
 // a daily layer's own steps under the Map: Tab reaches "Next step", Enter steps a day (t=2024-07-16, the history entry replaced),
-// and Latest leaves t out.
+// and Latest leaves t out. last of all, the Report's one time cursor (2026-12-21): Tab reaches a chart's slider, its focus
+// shows a date on every chart, → moves it on every chart, Enter pins it as t (the history entry replaced), Esc unpins.
 //   node viewer/scripts/keys.mjs [--url https://oceanmetrics.io/dashboards/] [--data <catalog base URL>]
 import puppeteer from 'puppeteer-core'
 
@@ -606,6 +607,34 @@ if (stepsIn) {
   check(!!latest, 'Tab from Next step reaches Latest')
   await page.keyboard.press('Enter')
   check(await page.waitForFunction(() => !/[#&]t=/.test(location.hash), { timeout: 10000 }).then(() => true, () => false), 'Enter on Latest: t left out of the hash')
+}
+
+// the Report's one time cursor, keys only: a chart's slider, the date on every chart, Enter pins t, Esc unpins
+await page.goto('about:blank')
+await page.goto(`${URL_BASE}${Q}#view=report&pi=ONMS:FKNMS,ONMS:MBNMS,ONMS:CINMS&ii=erddap:dhw_5km:CRW_SST:mean&layout=small-multiples`, { waitUntil: IDLE })
+await page.waitForSelector('.lens[data-state=done] .rv', { timeout: 30000 })
+const sliders = await page.waitForFunction(() => document.querySelectorAll('.rv [role=slider][aria-label^="Date on the chart"]').length >= 3, { timeout: 60000 }).then(() => true, () => false)
+check(sliders, 'report cursor: every small multiple is a date slider')
+if (sliders) {
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
+  const sl = await tabUntil(f => f.role === 'slider' && /^Date on the chart/.test(f.label ?? ''), 200)
+  check(!!sl, `report cursor: Tab reaches a chart's date slider${sl ? ` (${sl.presses} presses: "${sl.f.label}")` : ''}`)
+  const marks = () => page.evaluate(() => [...document.querySelectorAll('.rv [role=slider] svg line')].length)
+  const said = () => page.evaluate(() => document.querySelector('.rv .cb strong')?.textContent?.trim() ?? '')
+  check(await marks() >= 3, `report cursor: focus shows the date on every chart (${await marks()} rules)`)
+  const d0 = await said()
+  await page.keyboard.press('ArrowLeft')
+  const d1 = await said()
+  check(!!d0 && !!d1 && d1 !== d0, `report cursor: ← moves the date, said once in the bar (${d0} -> ${d1})`)
+  const len0 = await page.evaluate(() => history.length)
+  await page.keyboard.press('Enter')
+  const t = d1.replace(/^the (\d{3})0s$/, '$10')
+  check(await page.waitForFunction(want => new RegExp(`[#&]t=${want}(&|$)`).test(location.hash), { timeout: 5000 }, t).then(() => true, () => false), `report cursor: Enter pins it as t=${t} (${await page.evaluate(() => location.hash)})`)
+  check(await page.evaluate(() => history.length) === len0, 'report cursor: a pin replaces the history entry (no new one)')
+  check(await page.evaluate(() => /pinned/.test(document.activeElement?.getAttribute('aria-valuetext') ?? '')), 'report cursor: the slider says the date is pinned')
+  check(await page.evaluate(() => /Date pinned at/.test(document.querySelector('.rv .cb [aria-live]')?.textContent ?? '')), 'report cursor: the pin is announced')
+  await page.keyboard.press('Escape')
+  check(await page.waitForFunction(() => !/[#&]t=/.test(location.hash), { timeout: 5000 }).then(() => true, () => false), 'report cursor: Esc unpins (t left out of the hash)')
 }
 
 await browser.close()

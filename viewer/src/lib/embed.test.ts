@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { appHome, embedHash, parseEmbedHash } from './embed.ts'
+import { appHome, embedHash, parseEmbedHash, withT } from './embed.ts'
 
 describe('the embed hash', () => {
   it('names a card by place and indicator, split at the first bar', () => {
     expect(parseEmbedHash('#card=ONMS:CINMS|erddap:dhw_5km:CRW_SST:mean')).toEqual({
-      place: 'ONMS:CINMS', indicator: 'erddap:dhw_5km:CRW_SST:mean', coll: null, method: null, depth: 'swim', vocab: 'onms', still: false,
+      place: 'ONMS:CINMS', indicator: 'erddap:dhw_5km:CRW_SST:mean', coll: null, method: null, depth: 'swim', vocab: 'onms', still: false, t: null,
     })
   })
   it('reads method, depth, vocabulary and collection, and drops what it does not know', () => {
@@ -23,6 +23,20 @@ describe('the embed hash', () => {
     const s = { place: 'ONMS:A', indicator: 'i:1', method: 'values' as const, depth: 'skim' as const, vocab: 'names' as const }
     expect(embedHash(s)).toBe('card=ONMS:A|i:1&method=values&depth=skim&vocab=names')
     expect(parseEmbedHash('#' + embedHash(s))).toMatchObject(s)
+  })
+  it('t pins the card\'s time cursor at a year, a month or a day, as the app\'s t; anything else is dropped', () => {
+    expect(parseEmbedHash('#card=ONMS:A|i:1&t=2016')?.t).toBe('2016')
+    expect(parseEmbedHash('#card=ONMS:A|i:1&t=2016-07')?.t).toBe('2016-07')
+    expect(parseEmbedHash('#card=ONMS:A|i:1&t=2016-07-15')?.t).toBe('2016-07-15')
+    expect(parseEmbedHash('#card=ONMS:A|i:1&t=last')?.t).toBeNull()
+    expect(embedHash({ place: 'ONMS:A', indicator: 'i:1', t: '2016-07' })).toBe('card=ONMS:A|i:1&t=2016-07')
+    expect(embedHash({ place: 'ONMS:A', indicator: 'i:1', t: null })).toBe('card=ONMS:A|i:1')
+  })
+  it('a pin rewrites only t, in place: set, moved, or left out', () => {
+    expect(withT('#card=ONMS:A|i:1&depth=dive', '2016')).toBe('#card=ONMS:A|i:1&depth=dive&t=2016')
+    expect(withT('#card=ONMS:A|i:1&t=2016&depth=dive', '2017-03')).toBe('#card=ONMS:A|i:1&depth=dive&t=2017-03')
+    expect(withT('#card=ONMS:A|i:1&t=2016', null)).toBe('#card=ONMS:A|i:1')
+    expect(parseEmbedHash(withT('#card=ONMS:A|i:1&vocab=eov', '2016-07'))).toMatchObject({ vocab: 'eov', t: '2016-07' })
   })
   it('fig=1 asks for a still figure, and is written back only when set', () => {
     expect(parseEmbedHash('#card=ONMS:A|i:1&fig=1')?.still).toBe(true)

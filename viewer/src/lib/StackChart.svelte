@@ -1,16 +1,23 @@
 <script lang="ts">
   // the class shares of a categorical indicator as stacked columns per period (a stacked area at month grain, where
-  // the columns are one pixel wide), with a legend of the top classes and "other". tokens only for colour.
-  import { stackChart, OTHER_KEY } from './chart.ts'
+  // the columns are one pixel wide), with a legend of the top classes and "other". tokens only for colour. on a page with a
+  // shared time cursor (cursorState.svelte.ts) the cursor stands on a column and says its largest class and share.
+  import { stackChart, stackTops, OTHER_KEY } from './chart.ts'
   import { fmt } from '@oceanmetrics/status'
+  import { current } from './cursorState.svelte.ts'
+  import CursorLayer from './CursorLayer.svelte'
   import type { CardModel } from './place.ts'
 
-  let { model }: { model: CardModel } = $props()
+  let { model, name = '' }: { model: CardModel; name?: string } = $props()
+  const cur = $derived(current.cursor)
   let w = $state(640)
   const h = $derived(w < 480 ? 210 : 240)
   const stack = $derived(model.stack!)
   const g = $derived(stackChart(stack, w, h))
   const swatch = (i: number) => (stack.classes[i]?.key === OTHER_KEY ? 'c-other' : `c${i}`)
+  // the cursor on a column: its middle, and the largest class's share there
+  const slots = $derived(g.bars.map(b => ({ t: b.t, x: b.x + b.w / 2, y: null })))
+  const texts = $derived(cur ? stackTops(stack).map(c => `${c.label} ${fmt(c.share * 100, 0)}%`) : [])
 </script>
 
 <div class="wrap" bind:clientWidth={w}>
@@ -31,6 +38,7 @@
     <line class="axis" x1={g.plot.x0} x2={g.plot.x1} y1={g.plot.y1} y2={g.plot.y1} />
     <text class="unit" x="4" y="11">share of the area</text>
   </svg>
+  {#if cur && slots.length}<CursorLayer {cur} on={{ w, h, plot: g.plot, slots, texts, grain: model.grain ?? 'year', name }} />{/if}
   <ul class="key om-key" aria-label="Classes, largest mean share first">
     {#each stack.classes as c, i (c.key)}
       <li><span class="sw {swatch(i)}"></span>{c.label} <span class="pct">{fmt(c.mean * 100, 0)}%</span></li>
@@ -39,7 +47,7 @@
 </div>
 
 <style>
-  .wrap { min-width: 0; width: 100%; --c0: var(--pipe-dataset-ink); --c1: var(--pipe-method-ink); --c2: var(--pipe-delivery-ink); --c3: var(--pipe-place-ink); --c4: var(--facet-org); --c5: var(--facet-content); --c-other: var(--text-body); }
+  .wrap { min-width: 0; width: 100%; position: relative; --c0: var(--pipe-dataset-ink); --c1: var(--pipe-method-ink); --c2: var(--pipe-delivery-ink); --c3: var(--pipe-place-ink); --c4: var(--facet-org); --c5: var(--facet-content); --c-other: var(--text-body); }
   svg { display: block; max-width: 100%; overflow: visible; }
   text { font-family: var(--font-mono); font-size: 11px; fill: var(--text-body); }
   .unit { fill: var(--text-strong); font-weight: 600; }

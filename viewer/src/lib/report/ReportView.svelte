@@ -6,6 +6,8 @@
   // every layout but the Map sheet has the locator map on top. Download makes the report a file: one HTML file or a Word
   // document (exportRun.ts, loaded only when asked for) or a PDF through the print dialog, each with the QR of the permalink.
   // Export holds report.json, the permalink and the SanctuaryWatch bundle (a ZIP built in the browser, loaded only when asked for).
+  // the layouts with charts (Cards, Small multiples, Dossier) share one time cursor (cursorState.svelte.ts): the date under the
+  // pointer or the keys reads on every chart, and a click or Enter pins it as the hash's `t`, the period the Map reads too.
   import { onMount, tick } from 'svelte'
   import { Button, Menu, Notice } from '@marinebon/ui'
   import { Icon } from '../../../../src/icons/index.ts'
@@ -27,8 +29,11 @@
   import type { ExportFormat } from './exportRun.ts'
   import { buildReport, reportTitle, requestHref, summaryLine } from './report.ts'
   import { collapseToLeads } from './tree.ts'
+  import { cursorFromT, tFromCursor } from '../cursor.ts'
+  import { current, SharedCursor } from '../cursorState.svelte.ts'
   import Builder from './Builder.svelte'
   import CardsLayout from './CardsLayout.svelte'
+  import CursorBar from './CursorBar.svelte'
   import Fixes from './Fixes.svelte'
   import Dossier from './layouts/Dossier.svelte'
   import QuadPlot from './layouts/QuadPlot.svelte'
@@ -48,8 +53,13 @@
   let { catalog, view, titles, layers = {}, onpatch, axes = 'indicators' }: Props = $props()
 
   const spec = $derived(view.spec)
+  // the view's words the layouts read, each its own derived: a change of another key (the cursor's `t`) leaves them, and the
+  // layouts' reads of the values, alone
+  const vocab = $derived(view.vocab)
+  const depth = $derived(view.depth)
+  const ax = $derived(axes)
   const idx = $derived(indexCoverage(catalog.coverage))
-  const model = $derived(buildReport(catalog, idx, spec, view.vocab, titles))
+  const model = $derived(buildReport(catalog, idx, spec, vocab, titles))
   const info = $derived(LAYOUTS[spec.layout])
   const title = $derived(reportTitle(spec))
   // the two layouts that hold a map are loaded when first needed: MapLibre is its own chunk (the Map view's)
@@ -99,6 +109,13 @@
         : [{ title: null as string | null, places: model.places, groups: model.groups }],
   )
   const showBody = $derived((model.budget.ok || split != null) && model.places.length > 0 && model.indicators.length > 0)
+  // ---- the time cursor: one date on every chart; pinned, it is the hash's `t` ----
+  const cursor = new SharedCursor({ pinned: () => cursorFromT(view.t), pin: c => onpatch({ t: c ? tFromCursor(c) : null }), hintId: 'rv-cursor-hint' })
+  onMount(() => {
+    current.cursor = cursor
+    return () => { if (current.cursor === cursor) current.cursor = null }
+  })
+  const charts = $derived(showBody && (spec.layout === 'small-multiples' || spec.layout === 'dossier' || (spec.layout === 'cards' && depth !== 'skim')))
   $effect(() => {
     if (!showBody) return
     if (spec.layout === 'map-sheet') { if (!MapSheet) import('./layouts/MapSheet.svelte').then(m => { MapSheet = m.default }) }
@@ -290,18 +307,19 @@
     {#if spec.layout !== 'map-sheet' && LocatorMap}
       <LocatorMap places={model.places} indexPlaces={idx.places} {titles} {layers} />
     {/if}
+    {#if charts}<CursorBar cur={cursor} hintId="rv-cursor-hint" />{/if}
     {#each sections as s, n (n)}
       <section class="sec om-stack" aria-label={s.title ?? 'Report'}>
         {#if spec.layout === 'cards'}
           {#if s.title && split === 'category'}<h3 class="st om-st">{s.title}</h3>{/if}
-          <CardsLayout {catalog} {idx} {spec} places={s.places} groups={s.groups} depth={view.depth} vocab={view.vocab} {titles} placeHref={linkToPlace} all={printing} />
+          <CardsLayout {catalog} {idx} {spec} places={s.places} groups={s.groups} {depth} {vocab} {titles} placeHref={linkToPlace} all={printing} />
         {:else if spec.layout === 'scorecard'}
-          <ScoreCard {catalog} {idx} {spec} places={s.places} groups={s.groups} depth={view.depth} vocab={view.vocab} {titles} placeHref={linkToPlace} heading={s.title} {axes} />
+          <ScoreCard {catalog} {idx} {spec} places={s.places} groups={s.groups} {depth} {vocab} {titles} placeHref={linkToPlace} heading={s.title} axes={ax} />
         {:else if spec.layout === 'small-multiples'}
-          <SmallMultiples {catalog} {idx} {spec} places={s.places} groups={s.groups} depth={view.depth} placeHref={linkToPlace} heading={s.title} {axes}
+          <SmallMultiples {catalog} {idx} {spec} places={s.places} groups={s.groups} {depth} placeHref={linkToPlace} heading={s.title} axes={ax}
             onyaxis={y => setSpec({ ...spec, yaxis: y })} />
         {:else if spec.layout === 'quad'}
-          <QuadPlot {catalog} {idx} {spec} places={s.places} groups={s.groups} depth={view.depth} placeHref={linkToPlace} heading={s.title} {axes} />
+          <QuadPlot {catalog} {idx} {spec} places={s.places} groups={s.groups} {depth} placeHref={linkToPlace} heading={s.title} axes={ax} />
         {:else if spec.layout === 'map-sheet'}
           {#if MapSheet}
             <MapSheet {catalog} {idx} places={s.places} groups={s.groups} {titles} placeHref={linkToPlace} heading={s.title} ordered={!isDefaultAxis(spec.order.places)} />
@@ -309,7 +327,7 @@
             <p class="status om-note" role="status">Loading the map…</p>
           {/if}
         {:else}
-          <Dossier {catalog} {idx} {spec} places={s.places} groups={s.groups} depth={view.depth} {titles} placeHref={linkToPlace} all={printing} />
+          <Dossier {catalog} {idx} {spec} places={s.places} groups={s.groups} {depth} {titles} placeHref={linkToPlace} all={printing} />
         {/if}
       </section>
     {/each}

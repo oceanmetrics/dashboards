@@ -96,6 +96,8 @@ export interface LineSpec {
 export interface LineGeometry {
   plot: Plot
   points: { x: number; y: number; t: string; v: number }[]
+  /** every period of the series, a gap too (y null): where the shared time cursor stands on this chart (cursor.ts) */
+  slots: { t: string; x: number; y: number | null }[]
   /** SVG path data of the line, one subpath per run of values */
   d: string
   center: number | null
@@ -143,7 +145,7 @@ export function lineChart(spec: LineSpec): LineGeometry {
   const sy = scaleLinear(yt.lo, yt.hi, plot.y1, plot.y0)
   const empty = vals.length === 0
   const base: LineGeometry = {
-    plot, points: [], d: '', center: null, band: null, window: null, xTicks: [], yTicks: yt.ticks.map((v, i) => ({ y: r1(sy(v)), label: labels[i] })),
+    plot, points: [], slots: [], d: '', center: null, band: null, window: null, xTicks: [], yTicks: yt.ticks.map((v, i) => ({ y: r1(sy(v)), label: labels[i] })),
     unitAt: { x: 0, y: 11 }, markers: false, mode, empty,
   }
   if (empty) return base
@@ -169,6 +171,7 @@ export function lineChart(spec: LineSpec): LineGeometry {
   return {
     ...base,
     points,
+    slots: spec.series.map(p => ({ t: p.t, x: r1(sx(periodX(p.t))), y: p.v == null ? null : r1(sy(p.v)) })),
     d: mode === 'line' ? d : '',
     center: ov ? r1(sy(ov.center)) : null,
     // a band edge below the floor of a non-negative axis stops at the plot
@@ -222,6 +225,14 @@ export function stackShares(rows: ShareRow[], labels: Record<string, string> = {
     return { t, parts }
   })
   return { grain, classes, periods }
+}
+
+/** each period's largest class and its share (the first of equal shares, in stacking order): what the time cursor says of a column */
+export function stackTops(model: StackModel): { label: string; share: number }[] {
+  return model.periods.map(p => {
+    const i = p.parts.reduce((best, v, j) => (v > p.parts[best] ? j : best), 0)
+    return { label: model.classes[i]?.label ?? '', share: p.parts[i] ?? 0 }
+  })
 }
 
 export interface StackGeometry {

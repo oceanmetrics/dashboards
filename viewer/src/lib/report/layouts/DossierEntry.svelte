@@ -67,9 +67,9 @@
     <p class="wait om-note">Reading the record…</p>
   {:else}
     {#if model.kind === 'categorical'}
-      <StackChart {model} />
+      <StackChart {model} name="{ind.short}, {place.name}" />
     {:else if model.kind === 'continuous'}
-      <TimeChart {model} {unit} recent={recentFor(ind, spec)} />
+      <TimeChart {model} {unit} recent={recentFor(ind, spec)} name="{ind.short}, {place.name}" decimals={ind.decimals ?? 2} />
     {/if}
     <div class="cap">
       <p class="sent"><strong>{figureCaption(figure, model.sentence)}</strong></p>

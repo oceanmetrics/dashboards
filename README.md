@@ -117,8 +117,8 @@ but the Place view's body; the Place view carries it in its hash and its links).
   `cat:<term>`, `series:<id>` (its lead), `series:<id>:*`, or an id.
 - the order: `ps pg po is ig io` (see "The order" below).
 - shared by every view: `vocab`, `depth`, `axes=p` (places as rows; the old `axes=t` reads as the default), `empty=1` (show the metrics without values),
-  `t` (the period, `2024` or `2024-07`; none = the latest). One `t` drives the Map, the layer under it and, with the period scrubber of build week 3
-  (2026-11-13 to 11-19), the Matrix; until then the Matrix, the Report and the Place view carry it untouched, so it survives a switch of views.
+  `t` (the period, `2024`, `2024-07` or `2024-07-15`; none = the latest). One `t` drives the Map, the layer under it and, with the period scrubber of build week 3
+  (2026-11-13 to 11-19), the Matrix; the Report's time cursor reads and pins it (below); the Matrix and the Place view carry it untouched, so it survives a switch of views.
 - Matrix only: `q` (a place search that narrows the selection; the Matrix's bar shows it as a chip), `cell` (an open drawer: `place|indicator`), `page` (the page of
   the grid, 60 places a page; 1 is left out) and `unfold` (the OBIS series shown open: series ids, `unfold=obis-fish`).
 - **Old links still open on the same places and metrics** (read when the hash is parsed, dropped on the next write): `colls=a,b` is `pi=coll:a,coll:b`
@@ -307,6 +307,20 @@ report" line with the permalink, and what the file leaves out (the maps, the gly
 - **Word (.docx)**: built in the browser with `docx` (coded styles, as the Atlas's report), the overview in tables of at most 6
   place columns, the figures as PNGs (the SVG drawn at 2x in a canvas) two to a row with their alt text.
 - **PDF**: the browser's print dialog on the print stylesheet ("choose Save as PDF"), as the Atlas does; no file is written by the app.
+
+**One time cursor** (viewer 0.9.0; the Cards at the swimmer and diver levels, Small multiples and the Dossier): every chart of the
+report reads one date. Pointing at a date on any chart draws a rule at that date on every chart, with each series' value there,
+and the bar above the charts says the date once ("Date 2016"); a series with no period at that date reads its nearest period of
+its own grain, and says which ("26.1 °C (2016-01)" for a monthly record under a year, "(2025, the record's last)" past its end, "no
+value" for a gap). A click (a tap on a phone) pins the date as the hash's `t`, the period the Map reads too (the history entry is
+replaced, as for the Map's steps); the bar then says "Pinned" with **Clear the date**. By keys every chart is a slider (`role=slider`,
+Tab reaches it): its focus shows the date, ← → (and ↑ ↓) step through the series' periods with a value, Home and End go to its ends,
+Enter or Space pins, Esc unpins; the slider's value text says the date, the value and whether it is pinned, and a pin or an unpin
+is announced. A rule is solid at a pinned date the series has and dashed under the pointer or away from the date. The rules (the
+period a cursor stands on per grain, the words) are `viewer/src/lib/cursor.ts`, tested in `cursor.test.ts`; the places page keeps a
+tested copy (`web/src/lib/cursor.ts` in oceanmetrics/places), as the platform has no package for it yet. A `t` from the Map that is
+a month or a day reads on the Report's yearly charts as its year. The page's cursor is one state (`cursorState.svelte.ts`, set by the
+Report while it is shown), drawn by `CursorLayer.svelte` over each chart with inline styles only (no stylesheet of its own).
 
 The file is named `<slug of the report's title, or its report id>_<YYYY-MM-DD>.html|docx`. The exporters live in
 `src/report/export/` (`doc.ts` the plain `ReportDoc` and the file name rule, `qr.ts`, `svgToPng.ts`, `html.ts`, `docx.ts`),
@@ -639,8 +653,10 @@ reading depth `skim|swim|dive` every view shares) and `method`. The grammar did 
 
 `<base>embed/` draws one view without the app's chrome, for iframes on other sites:
 
-- one card: `embed/#card=<place_id>|<indicator>[&method=][&depth=][&fig=1]` (`fig=1`: a still figure, which the daily job
-  saves as `indicators/sanctuarywatch/<place>/<figure>/figure.png`);
+- one card: `embed/#card=<place_id>|<indicator>[&method=][&depth=][&t=][&fig=1]` (`fig=1`: a still figure, which the daily job
+  saves as `indicators/sanctuarywatch/<place>/<figure>/figure.png`). A card that is not a still figure has the Report's time cursor
+  on its chart, its label saying the date and the value; a click or Enter pins it as the embed's own `t` (its hash, rewritten in
+  place), which "View in Ocean Metrics Dashboards" carries;
 - one map: `embed/#view=map&…` with the Map view's keys, for example the live CoastWatch OBIS for the MBON tools page:
 
 ```html
@@ -841,6 +857,14 @@ client's one search (6.7 kB, was 6.1), the element and the map binding (+0.2), a
 index through the same client as the element, so its own hyparquet read is gone: the entry reads 106.3 (107.1; Rolldown's runtime
 chunk, 0.6 kB, is no longer among the files loaded up front), the other JS 215.4 (215.9). A link that names a collection nobody has computed now loads that client and hyparquet's codecs (81.7 kB, the picker's line)
 when it opens. Nothing was raised.
+
+With the one time cursor of the Report and the card embed (viewer 0.9.0, 2026-12-21) the other JS reads 218.9 kB of 219 (215.4 at
+0.8.0), the entry 106.4 (106.3), the CSS 14.9 of 15 and the report CSS 5.3 (5.2). The rules (`cursor.ts`), the chart's slider
+(`CursorLayer.svelte`) and the bar (`report/CursorBar.svelte`) are in the cards' and the Report's chunks: a lazy chunk of their own was
+tried and read 1 kB more (one more shared chunk and its preload). What paid for it: the charts' state is a module-level
+`current.cursor` rather than a Svelte context, and the embed sets it where it reads its hash rather than in a `$effect.pre`; each of
+those brought one more export of the Svelte runtime chunk, and the renamed imports in every chunk cost 0.3 and 0.6 kB of this line.
+Nothing was raised; the line has 0.1 kB left.
 
 With the order (2026-10-20: the ordering rules, the Matrix's drag and drop and keys, the hash keys) the entry is 96.7 kB of 110 (+4.1), the CSS 14.5 kB of 15 (+1.5: the move buttons, the drop bars and the touch rules of the Matrix, the Order control reuses `om-*` classes), the other JS 195.9 kB of 200 (the Order panel, the picker orders and the table order; the map chunk 290.7 kB);
 the Order panel (`OrderPanel.svelte`) is a lazy chunk. Nothing was raised.

@@ -1,9 +1,12 @@
 <script lang="ts">
   // the time series of a card as plain SVG: points and line, and for iea-sd the long-term mean line with the ±1 SD
   // band, for names-pct the median with the 10th to 90th percentile band, the recent window shaded behind it. all
-  // geometry is chart.ts; colours are tokens. role="img" with the alt text from @oceanmetrics/status as its name.
+  // geometry is chart.ts; colours are tokens. role="img" with the alt text from @oceanmetrics/status as its name. on a page with
+  // a shared time cursor (the Report, an embed: cursorState.svelte.ts) the cursor is drawn over it and it is the cursor's slider.
   import { grainNoun } from '@oceanmetrics/status'
   import { lineChart, overlayOf } from './chart.ts'
+  import { current } from './cursorState.svelte.ts'
+  import CursorLayer from './CursorLayer.svelte'
   import type { CardModel } from './place.ts'
 
   interface Props {
@@ -11,8 +14,13 @@
     unit?: string
     /** the recent window's length, for its label */
     recent: number
+    /** what the chart is ("Sea surface temperature, Florida Keys"), for the cursor's slider */
+    name?: string
+    /** the metric's decimals, for the cursor's words */
+    decimals?: number
   }
-  let { model, unit = '', recent }: Props = $props()
+  let { model, unit = '', recent, name = '', decimals = 2 }: Props = $props()
+  const cur = $derived(current.cursor)
 
   let w = $state(640)
   const h = $derived(w < 480 ? 210 : 240)
@@ -55,6 +63,7 @@
     {#if last}<circle class="last" cx={last.x} cy={last.y} r="4.2" />{/if}
     {#if g.empty}<text class="tick" x={(g.plot.x0 + g.plot.x1) / 2} y={(g.plot.y0 + g.plot.y1) / 2} text-anchor="middle">No values to draw</text>{/if}
   </svg>
+  {#if cur && g.slots.length}<CursorLayer {cur} on={{ w, h, plot: g.plot, slots: g.slots, values: model.series.map(p => p.v), decimals, unit, grain: model.grain ?? 'year', name }} />{/if}
   {#if overlay}
     <ul class="key om-key" aria-hidden="true">
       <li><span class="sw line"></span>value</li>
@@ -67,7 +76,7 @@
 </div>
 
 <style>
-  .wrap { min-width: 0; width: 100%; }
+  .wrap { min-width: 0; width: 100%; position: relative; }
   svg { display: block; max-width: 100%; overflow: visible; }
   text { font-family: var(--font-mono); font-size: 11px; fill: var(--text-body); }
   .unit { fill: var(--text-strong); font-weight: 600; }

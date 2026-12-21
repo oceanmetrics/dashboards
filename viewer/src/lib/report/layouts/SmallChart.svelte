@@ -1,8 +1,11 @@
 <script lang="ts">
   // one small panel of Small multiples: the same chart geometry as the Place view's TimeChart (chart.ts: the line, the
   // long-term band, the shaded recent window), drawn small and optionally on a y range shared with its row. colours are
-  // tokens. role="img" with the alt text from @oceanmetrics/status as its name.
+  // tokens. role="img" with the alt text from @oceanmetrics/status as its name. the Report's shared time cursor is drawn over it
+  // (CursorLayer), which is also its slider.
   import { lineChart, overlayOf } from '../../chart.ts'
+  import { current } from '../../cursorState.svelte.ts'
+  import CursorLayer from '../../CursorLayer.svelte'
   import type { CardModel } from '../../place.ts'
 
   interface Props {
@@ -12,8 +15,14 @@
     height?: number
     /** y labels and year labels; the skimmer's panels are lines only */
     ticks?: boolean
+    /** what the panel is ("Sea surface temperature, Florida Keys"), for the cursor's slider */
+    name?: string
+    /** the metric's unit and decimals, for the cursor's words */
+    unit?: string
+    decimals?: number
   }
-  let { model, domain = null, height = 92, ticks = true }: Props = $props()
+  let { model, domain = null, height = 92, ticks = true, name = '', unit = '', decimals = 2 }: Props = $props()
+  const cur = $derived(current.cursor)
 
   let w = $state(176)
   const overlay = $derived(overlayOf(model.result))
@@ -50,10 +59,11 @@
     {#if last}<circle class="last" cx={last.x} cy={last.y} r="3" />{/if}
     {#if g.empty}<text class="tick" x={(g.plot.x0 + g.plot.x1) / 2} y={(g.plot.y0 + g.plot.y1) / 2} text-anchor="middle">No values</text>{/if}
   </svg>
+  {#if cur && g.slots.length}<CursorLayer {cur} on={{ w, h: height, plot: g.plot, slots: g.slots, values: model.series.map(p => p.v), decimals, unit, grain: model.grain ?? 'year', name }} />{/if}
 </div>
 
 <style>
-  .wrap { min-width: 0; width: 100%; }
+  .wrap { min-width: 0; width: 100%; position: relative; }
   svg { display: block; max-width: 100%; overflow: visible; }
   text { font-family: var(--font-mono); font-size: 10px; fill: var(--text-body); }
   .grid { stroke: var(--divider); stroke-width: 1; }

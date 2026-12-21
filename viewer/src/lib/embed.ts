@@ -1,5 +1,6 @@
-// the embed route's hash: `#card=<place_id>|<indicator>&method=<iea-sd|names-pct|values>&depth=<skim|swim|dive>[&vocab=][&coll=][&fig=1]`.
+// the embed route's hash: `#card=<place_id>|<indicator>&method=<iea-sd|names-pct|values>&depth=<skim|swim|dive>[&vocab=][&coll=][&t=][&fig=1]`.
 // fig=1 draws the card as a still figure (no buttons, table, downloads or elements): what the figure job saves as PNG.
+// t is the date the card's time cursor is pinned at (`2016`, `2016-07`, `2016-07-15`, as the app's `t`); a still figure has no cursor.
 // one IndicatorCard with no app chrome, for iframes (SanctuaryWatch figures, ONMS and MBON pages) and for the figure job.
 // the place id and the collection are read in their canonical form (names.ts): an embed written as `#card=NMS:CINMS|…` is `ONMS:CINMS`.
 import { DEPTHS, METHOD_IDS } from './hash.ts'
@@ -7,6 +8,7 @@ import type { Depth } from './hash.ts'
 import type { VocabId } from './data.ts'
 import type { MethodId } from '@oceanmetrics/status'
 import { CANONICAL } from './names.ts'
+import { cursorFromT } from './cursor.ts'
 
 export interface EmbedState {
   place: string
@@ -17,6 +19,8 @@ export interface EmbedState {
   vocab: VocabId
   /** a still figure: the card without its controls */
   still: boolean
+  /** the date the card's time cursor is pinned at, as the app's `t`; null for none */
+  t: string | null
 }
 
 const dec = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
@@ -42,6 +46,7 @@ export function parseEmbedHash(hash: string): EmbedState | null {
     depth: DEPTHS.includes(depth) ? depth : 'swim',
     vocab: vocab === 'names' || vocab === 'eov' ? vocab : 'onms',
     still: kv.get('fig') === '1',
+    t: cursorFromT(kv.get('t')) ? kv.get('t')! : null,
   }
 }
 
@@ -52,8 +57,15 @@ export function embedHash(s: Pick<EmbedState, 'place' | 'indicator'> & Partial<E
   if (s.method) parts.push('method=' + s.method)
   if (s.depth && s.depth !== 'swim') parts.push('depth=' + s.depth)
   if (s.vocab && s.vocab !== 'onms') parts.push('vocab=' + s.vocab)
+  if (s.t) parts.push('t=' + s.t)
   if (s.still) parts.push('fig=1')
   return parts.join('&')
+}
+
+/** an embed hash with its `t` set, or left out for null; its other keys as they are (the card's pin, written in place) */
+export function withT(hash: string, t: string | null): string {
+  const kv = hash.replace(/^#/, '').split('&').filter(p => p && !p.startsWith('t='))
+  return '#' + (t ? [...kv, 't=' + t] : kv).join('&')
 }
 
 /** the app's own address from the embed page's (`.../embed/` -> `.../`), query and hash dropped */
