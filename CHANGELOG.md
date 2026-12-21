@@ -2,6 +2,25 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.8.0 (2026-12-21)
+
+The place picker takes `@oceanmetrics/places-ui` `^0.3.1` and `@oceanmetrics/places` `^0.7.0` (now a dependency of its own).
+
+- **One place search for every app.** The picker's search ranks places as the places page does: the best match first, and one typo
+  forgiven (`montery` finds Monterey Bay). A near miss comes after every true match.
+- **The search says how many places match in all** ("8 of 22 places" for `montery`), counting only the places the picker offers.
+- **A whole collection is lit on the picker's map.** With the EEZs chosen whole (`coll:mr_eez`), every EEZ on the map is drawn as chosen,
+  as every row of the table is ticked. Before, the map showed none of them as chosen.
+- **The map beside the table is the height of the pane.** The table scrolls in its own box beside it, with its header and the pager in
+  view. On a phone the map is a band above the table, and fills it on a short screen too (it no longer keeps a height of 12rem of its
+  own, which cut its bottom off). The viewer's own rule for the map's pane (a sticky map with a height of its own) is gone: the element
+  does it.
+- **The gazetteer's places index is read once.** The viewer and the picker read it through one client, so it is one request of 5.3 MB
+  whichever of them asks first. Before, opening a collection in the picker made 21 requests for it (the viewer's 20 range requests for
+  four columns and the picker's whole file): 8.5 MB with the browser's cache off, and the file decoded twice. A link that chooses a
+  collection with places nobody has computed (`pi=coll:mr_eez`) now reads the whole file when it opens (5.3 MB in one request, where it
+  read 2.9 MB in 20), and opening the picker after it reads nothing more.
+
 ## 0.7.0 (2026-12-21)
 
 The place picker is `@oceanmetrics/places-ui`'s `<om-place-picker>` (`@oceanmetrics/places-ui` `^0.2.0`), the one the Atlas uses (audit

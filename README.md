@@ -139,8 +139,12 @@ custom element's shadow root too, arrow keys move through the list). A tick is a
   grouped by theme with its number of places; one search over places and collections; a collection's places as a table (filter, Chosen
   only, Choose all, Choose none, 100 a page) beside a **map** of them (`PickerMap.svelte`, bound by `bindPickerMap`: a click chooses a
   place, the place under the pointer lights its row; a collection the gazetteer has no PMTiles for draws nothing, and
-  the table still chooses); the chosen places and whole collections as chips. The element reads the gazetteer through `@oceanmetrics/places`
-  (`layers.json` when it opens, `index/places_index.parquet` on the first search or collection opened). **Choose all is the whole
+  the table still chooses; since viewer 0.8.0 a collection chosen whole is lit on it, and the map's pane is the element's own: beside
+  the table the pane's height, with the table scrolling beside it, on a phone a band above the table); the chosen places and whole
+  collections as chips. The search ranks as the places page does (one typo forgiven) and says "N of total". The element reads the
+  gazetteer through the viewer's one client of `@oceanmetrics/places` (`pickerClient` in `gazetteerPlaces.ts`: `layers.json` when it
+  opens, `index/places_index.parquet` on the first search or collection opened), the client the viewer reads the gazetteer's places
+  with, so the index is fetched once (one GET) for both. **Choose all is the whole
   collection** (`choose-all="collection"`): one chip and the rule `coll:<slug>`; unticking one of its places keeps the rule and excludes
   the place (`px`). Places chosen one by one are their ids; at most 300 entries (a whole collection is one). The rules and the element's
   entries are turned into each other by `placeEntries.ts` (`pickerValue`, `applyPickerChange`); the element keeps no selection of its own.
@@ -816,6 +820,13 @@ the client and the engine both load: they count here now, so the engine's line f
 panel's few rules are inline or a nested `<style>` (the CSS outside the map stays at 14.89 of 15). The old panel and its tree (1.2 and 0.8
 kB) are gone: the other JS reads 215.9 (main 217.4 at viewer 0.6.0), the entry 107.1 (main 106.9: the Popover's Tab through a shadow root),
 the map chunk 328.5 (main 328.9). Nothing was raised.
+
+With places-ui 0.3.1 and places 0.7.0 (viewer 0.8.0, 2026-12-21) the **picker JS** reads 101.2 kB on a laptop (100.3 at 0.7.0): the
+client's one search (6.7 kB, was 6.1), the element and the map binding (+0.2), and `@oceanmetrics/places/alias` as a chunk of its own
+(0.2 kB; `@oceanmetrics/catalog` 0.8.1 still asks for places `^0.6.0`, so its own copy stays in the entry). The viewer reads the places
+index through the same client as the element, so its own hyparquet read is gone: the entry reads 106.3 (107.1; Rolldown's runtime
+chunk, 0.6 kB, is no longer among the files loaded up front), the other JS 215.4 (215.9). A link that names a collection nobody has computed now loads that client and hyparquet's codecs (81.7 kB, the picker's line)
+when it opens. Nothing was raised.
 
 With the order (2026-10-20: the ordering rules, the Matrix's drag and drop and keys, the hash keys) the entry is 96.7 kB of 110 (+4.1), the CSS 14.5 kB of 15 (+1.5: the move buttons, the drop bars and the touch rules of the Matrix, the Order control reuses `om-*` classes), the other JS 195.9 kB of 200 (the Order panel, the picker orders and the table order; the map chunk 290.7 kB);
 the Order panel (`OrderPanel.svelte`) is a lazy chunk. Nothing was raised.

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { parquetWriteBuffer } from 'hyparquet-writer'
+import { createClient } from '@oceanmetrics/places'
+import type { IndexPlace } from '@oceanmetrics/places'
 import type { CoverageRow } from '../../../src/coverage/build.ts'
-import { clearGazetteerPlaces, findPlace, INDEX_COLUMNS, isPolygonLayer, loadGazetteerPlaces, placesByCollection, placeUniverse, selectionNeedsGazetteer } from './gazetteerPlaces.ts'
+import { clearGazetteerClient, clearGazetteerPlaces, findPlace, gazetteerClient, indexRow, isPolygonLayer, loadGazetteerPlaces, pickerClient, placesByCollection, placeUniverse, readIndexRows, selectionNeedsGazetteer } from './gazetteerPlaces.ts'
 import { indexCoverage } from './matrix.ts'
 import type { Layers } from './data.ts'
 
@@ -20,12 +23,75 @@ const ROWS = [
   { place_id: 'CALCOFI:1', name: 'Station 1', collection: 'calcofi_stations' }, { place_id: '', name: 'no id', collection: 'mr_eez' }, { place_id: 'X:1', name: 'no coll', collection: '' },
 ]
 
-afterEach(() => clearGazetteerPlaces())
+afterEach(() => { clearGazetteerPlaces(); clearGazetteerClient() })
+
+// a places index as the gazetteer publishes it (three of its columns), and a fetch that serves it and counts what is asked
+const BASE = 'https://gazetteer.test/gazetteer/'
+const INDEX = parquetWriteBuffer({ columnData: (['place_id', 'name', 'collection'] as const).map(name => ({ name, type: 'STRING' as const, data: ROWS.map(r => r[name]) })) })
+const serving = () => {
+  const asked: string[] = []
+  const fetch = (async (url: string) => {
+    asked.push(String(url))
+    if (String(url).endsWith('index/places_index.parquet')) return new Response(INDEX)
+    if (String(url).endsWith('index/layers.json')) return Response.json([])
+    return new Response(null, { status: 404 })
+  }) as typeof globalThis.fetch
+  return { asked, fetch, indexReads: () => asked.filter(u => u.endsWith('places_index.parquet')).length }
+}
+const place = (over: Partial<IndexPlace>): IndexPlace => ({
+  place_id: 'X:1', name: 'X', authority: '', place_type: '', geom_type: null, collection: 'c', bbox: null as unknown as IndexPlace['bbox'], centroid: null,
+  area_km2: null, license: null, attribution: null, version: null, updated: null, group_id: null, source_id: null, url: null, keywords: null, ...over,
+}) as IndexPlace
+
+describe('one read of the places index for the viewer and the place picker', () => {
+  it('the viewer\'s read and the picker\'s (its client, search with the total) fetch the index once, whichever asks first', async () => {
+    const s = serving()
+    let made = 0
+    void gazetteerClient(async () => { made++; return createClient({ base: BASE, fetch: s.fetch }) })
+    // the picker asks first (a collection opened), the viewer at once after (the same view event), then a search
+    const [rows, gaz] = await Promise.all([pickerClient.loadIndex(), loadGazetteerPlaces()])
+    const found = await pickerClient.searchWithTotal!('wells', {})
+    expect(s.indexReads()).toBe(1)
+    expect(made).toBe(1)
+    expect(rows.length).toBe(ROWS.length)
+    expect(gaz.get('noaa_nerrs')!.map(p => p.id)).toEqual(['NERRS:ACE', 'NERRS:WEL'])
+    expect(found.hits.map(h => h.place_id)).toEqual(['NERRS:WEL'])
+    expect(found.total).toBe(1)
+    // the viewer's later reads (another view, the Place view's lookup) and the picker's next open read nothing more
+    await readIndexRows()
+    await pickerClient.loadIndex()
+    expect(s.indexReads()).toBe(1)
+  })
+  it('the picker\'s client is the viewer\'s: its manifest comes from the same client', async () => {
+    const s = serving()
+    void gazetteerClient(async () => createClient({ base: BASE, fetch: s.fetch }))
+    await pickerClient.listLayers()
+    await (await gazetteerClient()).listLayers()
+    expect(s.asked.filter(u => u.endsWith('layers.json'))).toEqual([`${BASE}index/layers.json`])
+  })
+  it('the client is made once; a failure to make it is not kept', async () => {
+    let n = 0
+    const make = async () => { n++; return createClient({ base: BASE, fetch: serving().fetch }) }
+    const a = await gazetteerClient(make)
+    expect(await gazetteerClient(make)).toBe(a)
+    expect(n).toBe(1)
+    clearGazetteerClient()
+    await expect(gazetteerClient(async () => { throw new Error('offline') })).rejects.toThrow('offline')
+    expect(await gazetteerClient(make)).not.toBe(a)
+    expect(n).toBe(2)
+  })
+  it('a row of the client\'s index is the viewer\'s: its bbox [xmin, ymin, xmax, ymax] gives the same centre as the coverage builder\'s', () => {
+    const g = placesByCollection([
+      indexRow(place({ place_id: 'X:1', name: 'Aleutian', collection: 'c', bbox: [167.64, 47.8, 195, 54] })),
+      indexRow(place({ place_id: 'X:2', name: '', collection: 'c' })),
+    ])
+    const at = (id: string) => g.get('c')!.find(p => p.id === id)!
+    expect([at('X:1').lat, at('X:1').lon]).toEqual([50.9, -178.68])
+    expect([at('X:2').name, at('X:2').lat]).toEqual(['X:2', undefined])
+  })
+})
 
 describe('the gazetteer index as places', () => {
-  it('reads the four columns the viewer needs and nothing else', () => {
-    expect(INDEX_COLUMNS).toEqual(['place_id', 'name', 'collection', 'bbox'])
-  })
   it('a place carries the centre of its bbox, the same number the coverage builder writes; a place with no bbox has none', () => {
     const g = placesByCollection([
       { place_id: 'X:1', name: 'Aleutian', collection: 'c', bbox: { xmin: 167.64, ymin: 47.8, xmax: 195, ymax: 54 } },
