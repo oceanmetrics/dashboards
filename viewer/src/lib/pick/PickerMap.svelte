@@ -62,4 +62,4 @@
   })
 </script>
 
-<div bind:this={el} role="application" aria-label="Map of the collection's places: click a place to choose it. The table lists the same places." style="width:100%;height:100%;min-height:12rem"></div>
+<div bind:this={el} role="application" aria-label="Map of the collection's places: click a place to choose it. The table lists the same places." style="width:100%;height:100%"></div>

@@ -93,7 +93,9 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   (`*` = leads, `all`, `cat:`, `series:`, ids). The old keys (`colls`, `xp`, `xi`, `ai`, `leads`, a Map's `coll`) are read as the same selection on
   parse. Other hash keys: `q`, `vocab`, `depth`, `cell`, the Matrix's `page` (60 places a page) and `unfold` (the OBIS series opened), `axes=p`, `empty=1`, `t` (shared by every view since 2026-10-22; the Map reads it, the Matrix from
   build week 3), `t2` (the compare mode's second period, shared like `t`), the Map's `anom=1`, `bm=carto`, `pal`, `lvl` (a `cmems:` layer's level in metres) and `layer=<kind>:<id>[:<variable>]` (the layer slot, `map/layerSlot.ts`; `grid:dhw_5km:CRW_SST`), and the order `ps pg po is ig io` (README "Matrix view"). The place picker lists every polygon
-  collection of the gazetteer; the gazetteer's places are read lazily (`gazetteerPlaces.ts`), never for the default selection.
+  collection of the gazetteer; the gazetteer's places are read lazily (`gazetteerPlaces.ts`), never for the default selection, and only
+  through the page's one client (`gazetteerClient()`, `@oceanmetrics/places` `createClient` import()ed on first need), which the picker
+  takes as its `client` (`pickerClient`): the 5 MB places index is one GET for both. Never read the index a second way (viewer 0.8.0).
 - **The cards and the Matrix summary come from `@oceanmetrics/catalog`** (`/cards`; 0.3.0, shared with the places page): `cardsFor` (through `place.ts`
   `placeCard`) gives the Place view's card words, citation with the place clause and Reproduce block; `valuesUrl`, `duckdbSnippet`, `configLines`, `configHash`
   and `placeCitation` are imported wherever the viewer shows them (never copied back: the hash of a known place is pinned in `delivery.test.ts`), and the status,
@@ -141,7 +143,9 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   `<om-place-picker>` (`PlacePanel.svelte`, viewer 0.7.0: a whole collection is one `coll:<slug>` entry, the Map's drawn
   groups marked `drawn`, place sets as checkboxes above it; its map `PickerMap.svelte` takes MapLibre from `MapCanvas.svelte`'s
   module script, never from `maplibre-gl` directly, or the bundler moves MapLibre into a shared chunk; the `picker JS` line of
-  the size budget). Shared look-alike CSS lives once in `viewer/src/app.css` as `om-*` classes
+  the size budget). The element sizes its map pane itself (places-ui 0.3.1: beside the table the pane's height, on a phone a
+  band): tune it with `--om-place-picker-map-height` / `--om-place-picker-map-band` on the element, never a `::part(map)` rule
+  (viewer 0.8.0 dropped its sticky one). Shared look-alike CSS lives once in `viewer/src/app.css` as `om-*` classes
   (gzip is per file, so a copy in every stylesheet costs): the CSS budget was met that way, not raised.
 - **The top bar is `@oceanmetrics/nav`'s `<om-nav current="indicators">`** (npm dependency; Ocean Metrics instance only): the lens word, the Help `Menu`, Feedback and `ThemeToggle` go in its slot, `theme` comes from the
   viewer's resolved theme (`navAttrs()`), `changes-href` is `https://oceanmetrics.io/alerts/`. It is registered by `if (brand !== 'mbon') import('@oceanmetrics/nav/define')` in `main.ts` (a lazy chunk, 4.9 kB; a static

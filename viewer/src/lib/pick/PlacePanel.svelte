@@ -14,7 +14,7 @@
   import { computedOf, ROW_CAP } from '../matrix.ts'
   import type { CoverageIndex, Place } from '../matrix.ts'
   import type { PlaceSel } from '../selection.ts'
-  import { store } from '../../../../src/storage.ts'
+  import { pickerClient } from '../gazetteerPlaces.ts'
   import { placeGroups, placeSetInfos } from './places.ts'
   import type { PickMode } from './places.ts'
   import { applyPickerChange, pickerValue, setCheck, toggleSetRule } from './placeEntries.ts'
@@ -120,17 +120,12 @@
     {/each}
   </fieldset>
 {/if}
-<om-place-picker bind:this={el} base={store('gazetteer/')} label="Search places by name or id" max={multi ? String(ROW_CAP) : '1'}
+<om-place-picker bind:this={el} client={pickerClient} label="Search places by name or id" max={multi ? String(ROW_CAP) : '1'}
   choose-all={multi ? 'collection' : 'places'} collections={offered} focus-slug={start} drawn={multi ? drawn.join(',') : null} drawn-label="on the map"
   {fallback} style="display:block;--om-place-picker-height:min(36rem, 62dvh);--om-place-picker-font:inherit">
+  <!-- the map's pane is the element's own (places-ui 0.3.1): beside the table the pane's height, the table scrolling beside it;
+       on a phone a band above the table -->
   <div slot="map" style="width:100%;height:100%">
-    <!-- the map's pane, by a nested style (inserted as it is: no stylesheet of its own, the CSS outside the map is at its budget).
-         beside the table it keeps its own height and stays in view while the table scrolls (the element's places pane takes the
-         table's height); on a phone it is a band above the table -->
-    <style>
-      om-place-picker::part(map) { height: min(12rem, 28dvh) }
-      @media (min-width: 601px) { om-place-picker::part(map) { position: sticky; top: 0; align-self: start; height: min(22rem, 34dvh) } }
-    </style>
     {#if mapOn && PickerMap && el}<PickerMap picker={el} {bounds} />{/if}
   </div>
 </om-place-picker>

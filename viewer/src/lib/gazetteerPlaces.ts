@@ -1,16 +1,48 @@
 // the whole gazetteer's places by name, for the place picker and the Matrix rows of a place no one has computed yet. read from
-// the gazetteer's index (index/places_index.parquet, 5 MB) with hyparquet range requests on the three columns the viewer needs
-// (place_id, name, collection, bbox), the first time a group with places that are not computed is opened or chosen: never in the
-// entry chunk. plain functions, tested with a synthetic reader.
+// the gazetteer's index (index/places_index.parquet, 5 MB) through the page's one client of the gazetteer (`gazetteerClient`,
+// @oceanmetrics/places, import()ed on the first need: never in the entry chunk), the first time a group with places that are
+// not computed is opened or chosen. the place picker (`<om-place-picker>`) reads through the same client (`pickerClient`), so
+// the index is fetched with one GET and decoded once, whichever asks first. plain functions, tested with a synthetic reader.
 import { bboxCentre } from '../../../src/coverage/centre.ts'
 import { store } from '../../../src/storage.ts'
 import { canonicalPlaceId } from '@oceanmetrics/catalog/report'
+import type { IndexPlace } from '@oceanmetrics/places'
+import type { PlacesClient } from '@oceanmetrics/places-ui'
 import type { CoverageIndex, Place } from './matrix.ts'
 import type { Layers, PlaceSet } from './data.ts'
 import type { PlaceSel } from './selection.ts'
 
-export const PLACES_INDEX_URL = store('gazetteer/index/places_index.parquet')
-export const INDEX_COLUMNS = ['place_id', 'name', 'collection', 'bbox']
+/** the gazetteer's root on this build's storage host (layers.json, the places index and the PMTiles under it) */
+export const GAZETTEER_BASE = store('gazetteer/')
+
+type Client = ReturnType<typeof import('@oceanmetrics/places').createClient>
+let client: Promise<Client> | null = null
+
+/**
+ * the page's one client of the gazetteer: the viewer's reads of the places index and the place picker's go through it, and
+ * its `loadIndex` keeps the rows, so the index is fetched once (before viewer 0.8.0 the viewer range-read four columns of it
+ * and the picker fetched it whole: 21 requests, 8.5 MB with no HTTP cache). made on the first call (a failure is not kept);
+ * `make` is the seam the tests use.
+ */
+export function gazetteerClient(make: () => Promise<Client> = () => import('@oceanmetrics/places').then(m => m.createClient({ base: GAZETTEER_BASE }))): Promise<Client> {
+  if (!client) {
+    client = make()
+    client.catch(() => { client = null })
+  }
+  return client
+}
+export const clearGazetteerClient = () => { client = null }
+
+/**
+ * the page's client as `<om-place-picker>` takes it (its `client` property, set before the element connects): a plain object
+ * at once, each method waiting for `gazetteerClient()`, so the element reads what the viewer reads and the import stays lazy
+ */
+export const pickerClient: PlacesClient = {
+  listLayers: opts => gazetteerClient().then(c => c.listLayers(opts)),
+  loadIndex: () => gazetteerClient().then(c => c.loadIndex()),
+  search: (q, opts) => gazetteerClient().then(c => c.search(q, opts)),
+  searchWithTotal: (q, opts) => gazetteerClient().then(c => c.searchWithTotal(q, opts)),
+}
 
 export type GazetteerPlaces = Map<string, Place[]>
 
@@ -33,22 +65,20 @@ export function placesByCollection(rows: readonly Record<string, unknown>[]): Ga
   return out
 }
 
-/** reads the three columns: range requests on the parquet file, else (a host without them) the whole file */
-export async function readIndexRows(url = PLACES_INDEX_URL, fetchFn: typeof fetch = fetch): Promise<Record<string, unknown>[]> {
-  const { asyncBufferFromUrl, parquetReadObjects } = await import('hyparquet')
-  try {
-    const file = await asyncBufferFromUrl({ url })
-    return await parquetReadObjects({ file, columns: INDEX_COLUMNS })
-  } catch {
-    const r = await fetchFn(url)
-    if (!r.ok) throw new Error(`places_index.parquet: HTTP ${r.status}`)
-    return await parquetReadObjects({ file: await r.arrayBuffer(), columns: INDEX_COLUMNS })
-  }
+/** a row of the client's index as `placesByCollection` reads it: the four fields the viewer needs, the bbox `[xmin, ymin, xmax, ymax]` as a box */
+export function indexRow(r: IndexPlace): Record<string, unknown> {
+  const b = r.bbox
+  return { place_id: r.place_id, name: r.name, collection: r.collection, bbox: b ? { xmin: b[0], ymin: b[1], xmax: b[2], ymax: b[3] } : null }
+}
+
+/** the index's rows, from the page's one client (the rows the place picker reads too) */
+export async function readIndexRows(get: () => Promise<Pick<Client, 'loadIndex'>> = gazetteerClient): Promise<Record<string, unknown>[]> {
+  return (await (await get()).loadIndex()).map(indexRow)
 }
 
 let cache: Promise<GazetteerPlaces> | null = null
 
-/** the gazetteer's places, fetched once per page (a failure is not cached); `read` is the seam the tests use */
+/** the gazetteer's places, read once per page (a failure is not cached); `read` is the seam the tests use */
 export function loadGazetteerPlaces(read: () => Promise<Record<string, unknown>[]> = () => readIndexRows()): Promise<GazetteerPlaces> {
   if (!cache) {
     cache = read().then(placesByCollection)

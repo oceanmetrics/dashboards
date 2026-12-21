@@ -37,7 +37,8 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // <om-timebar>, about 11.6 kB of it), loaded with the first grid layer
 // jsPicker (2026-12-21, viewer 0.7.0): the place picker, @oceanmetrics/places-ui's <om-place-picker> in its panel (PlacePanel.svelte,
 // loaded on the first open), the picker's map (PickerMap.svelte; MapLibre stays in the map chunk) and the gazetteer client the
-// element import()s when it connects (@oceanmetrics/places, with hyparquet's codecs, which the engine's chunk loads too)
+// element import()s when it connects (@oceanmetrics/places, with hyparquet's codecs, which the engine's chunk loads too). since viewer
+// 0.8.0 that client is the viewer's own (gazetteerPlaces.ts, the element's `client`), so a link that needs the gazetteer's places loads it too
 const BUDGET = { jsEntry: 110_000, jsRest: 219_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
