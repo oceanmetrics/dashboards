@@ -275,7 +275,13 @@ def test_with_the_pinned_engine_the_listed_change_passes_once_and_any_other_chan
 
 def test_the_list_has_the_91_changed_units_of_the_parity_units_each_with_the_mask_of_its_place_and_dataset():
   head, rows = mask_lines()
-  assert head == ["dataset", "variable", "place", "cells_old", "cells_new", "weight_sum_old", "weight_sum_new"]
+  assert head == ["dataset", "variable", "place", "cells_old", "cells_new", "weight_sum_old", "weight_sum_new", "dates_filled"]
+  # the days a unit's new file may add (om-extract 0.6.11): Coral Reef Watch's 1996-04-03, which the published files of
+  # five sanctuaries lack, on the ten dhw_5km lines and no other
+  filled = {(r[0], r[1], r[2]) for r in rows if r[7]}
+  assert {r[7] for r in rows if r[7]} == {"1996-04-03"}
+  assert filled == {("dhw_5km", v, f"ONMS:{p}") for v in ("CRW_SST", "CRW_BAA") for p in ("FGBNMS", "GFNMS", "HIHWNMS", "MBNMS", "NMSAS")}
+  rows = [r[:7] for r in rows]
   _, units = unit_rows()
   listed = [(r[2], r[0], r[1]) for r in rows]
   cadence = {(u[0], u[2], u[3]): u[4] for u in units}
