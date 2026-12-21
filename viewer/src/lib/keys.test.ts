@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareToggle, shortcutFor, SHORTCUTS } from './keys.ts'
+import { compareToggle, keyTarget, shortcutFor, SHORTCUTS } from './keys.ts'
 
 describe('the keyboard', () => {
   it('l (either case) is the compare toggle, as erddap-places\' lens key', () => {
@@ -14,6 +14,12 @@ describe('the keyboard', () => {
     expect(shortcutFor({ key: 'l', altKey: true })).toBeNull()
     expect(shortcutFor({ key: 'l', repeat: true })).toBeNull()
     expect(shortcutFor({ key: 'k' })).toBeNull()
+  })
+  it('regression: a key typed in a shadow root (the place picker\'s search box) is read where it was typed, not on the element', () => {
+    const input = { tagName: 'INPUT' }, host = { tagName: 'OM-PLACE-PICKER' }
+    expect(keyTarget({ composedPath: () => [input, host], target: host })).toBe(input)
+    expect(shortcutFor({ key: 'l', targetTag: keyTarget({ composedPath: () => [input, host], target: host })?.tagName })).toBeNull()
+    expect(keyTarget({ target: host })).toBe(host)
   })
   it('the toggle: on at the default second period, off clears t2, anom and swipe; no layer says so', () => {
     expect(compareToggle({ on: false, layer: 'grid:a:b', t2Default: '2016-07' })).toEqual({ t2: '2016-07' })

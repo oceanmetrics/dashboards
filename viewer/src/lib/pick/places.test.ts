@@ -4,8 +4,8 @@ import type { Layers } from '../data.ts'
 import { placesByCollection, placeUniverse } from '../gazetteerPlaces.ts'
 import { indexCoverage } from '../matrix.ts'
 import { DEFAULT_SPEC } from '../../../../src/report/spec.ts'
-import { multiLabel, placeGroups, placeLabel, placeSetInfos, selectionLine } from './places.ts'
-import { capNote, placePickTree, toggleSelectedPlaces } from './placesTree.ts'
+import { drawnGroups, multiLabel, placeGroups, placeLabel, placeSetInfos, selectionLine } from './places.ts'
+import { setCheck } from './placeEntries.ts'
 
 // a small synthetic coverage: two sanctuaries, Wells (a NERRS reserve), Pitcairn's EEZ (values in two collections: the sanctuaries' and mr_eez)
 const row = (o: Partial<CoverageRow>): CoverageRow => ({
@@ -77,73 +77,11 @@ describe('the groups the place picker lists', () => {
   })
 })
 
-describe('the tri-state place tree', () => {
-  const groups = placeGroups(idx.places, idx, layers)
-  it('a group is checked, mixed or unchecked by its chosen places and carries "n of N computed" and a gazetteer link', () => {
-    const t = placePickTree(groups, new Set(['ONMS:A', 'NERRS:WEL']))
-    expect(t.map(n => [n.key, n.state, n.hint])).toEqual([['noaa_sanctuaries', 'mixed', '2 of 20 computed'], ['noaa_nerrs', 'checked', '1 of 30 computed'], ['mr_eez', 'unchecked', '1 of 285 computed']])
-    expect(t[1].link).toEqual({ href: 'https://oceanmetrics.io/places/?layers=noaa_nerrs', label: 'in the gazetteer' })
-    expect(t[0].children.map(c => [c.key, c.state, c.hint])).toEqual([['ONMS:A', 'checked', 'ONMS:A'], ['ONMS:B', 'unchecked', 'ONMS:B']])
-  })
-  it('a search narrows the places listed and drops the groups with none, never the state of a group', () => {
-    const t = placePickTree(groups, new Set(['ONMS:A', 'ONMS:B']), 'beta')
-    expect(t.map(n => [n.key, n.state, n.children.map(c => c.key)])).toEqual([['noaa_sanctuaries', 'checked', ['ONMS:B']]])
-  })
-  it('a search matches the name or the id, in any case, and finds nothing for an unknown word', () => {
-    const find = (q: string) => placePickTree(groups, new Set(), q).map(n => [n.key, n.children.map(c => c.key)])
-    expect(find('WELLS')).toEqual([['noaa_nerrs', ['NERRS:WEL']]])
-    expect(find('onms:')).toEqual([['noaa_sanctuaries', ['ONMS:A', 'ONMS:B']]])
-    expect(find('marine')).toEqual([['noaa_sanctuaries', ['ONMS:A', 'ONMS:B']]])   // "Marine Sanctuary", not the id of the EEZ
-    expect(find('zzz')).toEqual([])
-    expect(find('  ').length).toBe(3)
-  })
-  it('a group the gazetteer\'s places are not read for is lazy (it opens, and the panel asks); once read it is not', () => {
-    const all = placeGroups(idx.places, idx, layers, { all: true })
-    const wind = placePickTree(all, new Set()).find(n => n.key === 'boem_wind_leases')!
-    expect(wind).toMatchObject({ lazy: true, hint: '0 of 52 computed', children: [], state: 'unchecked' })
-    expect(placePickTree(all, new Set(), '', [], { loading: true }).find(n => n.key === 'boem_wind_leases')!.note).toBe('Loading the places…')
-    const read = placeGroups(placeUniverse(idx, gaz, layers), idx, layers, { all: true, gazetteer: true })
-    const t = placePickTree(read, new Set(['BOEM:1'])).find(n => n.key === 'boem_wind_leases')!
-    expect(t.lazy).toBeUndefined()
-    expect(t.children.map(c => [c.key, c.label, c.state])).toEqual([['BOEM:1', 'Lease 1', 'checked'], ['BOEM:2', 'Lease 2', 'unchecked']])
-    expect(t.state).toBe('mixed')
-  })
-  it('a group longer than the cap lists its first places and says how to narrow it', () => {
-    const many = Array.from({ length: 500 }, (_, n) => ({ id: `PSGID:${n}`, name: `MPA ${String(n).padStart(4, '0')}`, coll: 'protectedseas_mpa' }))
-    const big = indexCoverage([row({})])
-    const g = placeGroups([...big.places, ...many], big, { noaa_sanctuaries: layers.noaa_sanctuaries, protectedseas_mpa: { title: 'ProtectedSeas MPAs', n: 500, geom: 'MultiPolygon' } }, { all: true, gazetteer: true })
-    const node = placePickTree(g, new Set(), '', [], { cap: 300 }).find(n => n.key === 'protectedseas_mpa')!
-    expect(node.children).toHaveLength(300)
-    expect(node.children[0].key).toBe('PSGID:0')
-    expect(node.note).toBe(capNote(300, 500))
-    expect(node.note).toMatch(/first 300 of 500 places/)
-    // a search past the cap finds the place; the note counts the hits
-    const hit = placePickTree(g, new Set(), 'MPA 0450', [], { cap: 300 }).find(n => n.key === 'protectedseas_mpa')!
-    expect(hit.children.map(c => c.key)).toEqual(['PSGID:450'])
-    expect(hit.note).toBeUndefined()
-  })
-})
-
-describe('a tick is a change of the selection\'s rules', () => {
-  const universe = placeUniverse(idx, gaz, layers)
-  const sel = DEFAULT_SPEC.places
-  it('a group on adds coll:<slug>; off with it the only rule leaves nothing chosen (none)', () => {
-    expect(toggleSelectedPlaces(sel, universe, { kind: 'collection', key: 'noaa_nerrs' }, true)).toEqual({ include: ['coll:noaa_sanctuaries', 'coll:noaa_nerrs'], exclude: [], context: false })
-    expect(toggleSelectedPlaces(sel, universe, { kind: 'collection', key: 'noaa_sanctuaries' }, false)).toEqual({ include: ['none'], exclude: [], context: false })
-  })
-  it('a place off is excluded (px); on again it comes back; a place in a group not chosen joins by id', () => {
-    const off = toggleSelectedPlaces(sel, universe, { kind: 'place', key: 'ONMS:A' }, false)
-    expect(off).toEqual({ include: ['coll:noaa_sanctuaries'], exclude: ['ONMS:A'], context: false })
-    expect(toggleSelectedPlaces(off, universe, { kind: 'place', key: 'ONMS:A' }, true)).toEqual(sel)
-    expect(toggleSelectedPlaces(sel, universe, { kind: 'place', key: 'NERRS:ACE' }, true).include).toEqual(['coll:noaa_sanctuaries', 'NERRS:ACE'])
-  })
-  it('a place that is not computed at all can be chosen', () => {
-    expect(toggleSelectedPlaces({ include: ['none'], exclude: [], context: false }, universe, { kind: 'place', key: 'BOEM:2' }, true).include).toEqual(['BOEM:2'])
-  })
-  it('a place set is one rule (set:<id>); an unknown set changes nothing', () => {
-    const sets = [{ id: 'political', title: 'Ocean by jurisdiction', groups: ['mr_eez', 'fao_high_seas'] }]
-    expect(toggleSelectedPlaces(sel, universe, { kind: 'collection', key: 'set:political' }, true, sets).include).toEqual(['coll:noaa_sanctuaries', 'set:political'])
-    expect(toggleSelectedPlaces(sel, universe, { kind: 'collection', key: 'set:nope' }, true, sets)).toBe(sel)
+describe('the groups the Map draws, marked in the picker', () => {
+  it('the chosen places\' groups, once each, under their canonical slugs', () => {
+    expect(drawnGroups([{ coll: 'noaa_sanctuaries' }, { coll: 'mr_eez' }, { coll: 'noaa_sanctuaries' }])).toEqual(['noaa_sanctuaries', 'mr_eez'])
+    expect(drawnGroups([{ coll: 'places' }])).toEqual(['noaa_sanctuaries'])
+    expect(drawnGroups([])).toEqual([])
   })
 })
 
@@ -191,18 +129,11 @@ describe('place sets in the picker', () => {
   it('the total is null while layers.json has not loaded', () => {
     expect(placeSetInfos(sets, placeGroups(idx2.places, idx2))[0].total).toBeNull()
   })
-  it('the set is a tick above the groups, ticked when all its places are, mixed when some are; it shows what it combines; a search lists none', () => {
+  it('the set is a tick above the picker, ticked when all its places are, mixed when some are', () => {
     const all = new Set(['MRGID:8439', 'MRGID:5668', 'FAOHS:21'])
-    const t = placePickTree(groups, all, '', infos)
-    expect(t.map(n => [n.kind, n.key, n.state, n.hint])).toEqual([
-      ['collection', 'set:political', 'checked', '3 of 303 computed · 2 groups'], ['collection', 'noaa_sanctuaries', 'unchecked', '1 of 20 computed'],
-      ['collection', 'mr_eez', 'checked', '2 of 285 computed'], ['collection', 'fao_high_seas', 'checked', '1 of 18 computed'],
-    ])
-    expect(t[0].desc).toBe('Exclusive Economic Zones + High seas by FAO area')
-    expect(t[0].children).toEqual([])
-    expect(placePickTree(groups, new Set(['FAOHS:21']), '', infos)[0].state).toBe('mixed')
-    expect(placePickTree(groups, new Set(), '', infos)[0].state).toBe('unchecked')
-    expect(placePickTree(groups, all, 'dutch', infos).map(n => n.key)).toEqual(['mr_eez'])
+    expect(setCheck(infos[0], all)).toBe('checked')
+    expect(setCheck(infos[0], new Set(['FAOHS:21']))).toBe('mixed')
+    expect(setCheck(infos[0], new Set())).toBe('unchecked')
   })
   it('the button names a set that is chosen whole, a group otherwise', () => {
     const all = new Set(['MRGID:8439', 'MRGID:5668', 'FAOHS:21'])
@@ -244,11 +175,5 @@ describe('the sanctuaries under their superseded names', () => {
     // a catalog of today computes ONMS:A and ONMS:B: nothing of the old collection comes back beside them
     const now = placesByCollection([{ place_id: 'NMS:A', name: 'Alpha', collection: 'places' }, { place_id: 'NMS:B', name: 'Beta', collection: 'places' }])
     expect(placeUniverse(idx, now, both)).toBe(idx.places)
-  })
-  it('a tick on a catalog from before the cut writes that catalog\'s own rule (names.ts gives the state its names)', () => {
-    const universe = placeUniverse(before, null, both)
-    const sel = { include: ['coll:places'], exclude: [], context: false }
-    expect(toggleSelectedPlaces(sel, universe, { kind: 'place', key: 'NMS:A' }, false)).toEqual({ include: ['coll:places'], exclude: ['NMS:A'], context: false })
-    expect(toggleSelectedPlaces(sel, universe, { kind: 'collection', key: 'places' }, false)).toEqual({ include: ['none'], exclude: [], context: false })
   })
 })

@@ -329,7 +329,7 @@
       <Notice kind="info" ondismiss={() => (keysOpen = false)}><span id="keys">Keyboard: {#each SHORTCUTS as k, i (i)}{#if i} · {/if}{#each k.keys as key, j (j)}{#if j}&nbsp;{/if}<kbd>{key}</kbd>{/each} {k.what}{/each}.</span></Notice>
     {/if}
     {#if catalog && idx && view.view !== 'place'}
-      <SelectBar bind:this={selectBar} {view} {catalog} {idx} {layers} {universe} places={chosen} indicators={selected} gazetteer={gaz != null} loading={gazLoading}
+      <SelectBar bind:this={selectBar} {view} {catalog} {idx} {layers} {universe} places={chosen} indicators={selected} gazetteer={gaz != null}
         ongazetteer={readGazetteer} onchange={patch} line={view.view !== 'matrix'} />
     {/if}
     {#if catalog}<ViewNav current={view.view} matrixHref={navMatrix} mapHref={navMap} reportHref={navReport} {placeName} />{/if}

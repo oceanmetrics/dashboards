@@ -184,7 +184,8 @@ if (edit) {
   check(await page.evaluate(() => !document.querySelector('.builder [role=checkbox]')), 'report: the builder has no selection tree of its own')
 }
 
-// the pickers, keys only: Tab to the button, Enter opens the panel (focus in its search box), arrows move through the tree or the
+// the pickers, keys only: Tab to the button, Enter opens the panel (focus in its search box; the place picker's `<om-place-picker>`
+// puts it on its start entry, the selection's group, and Shift+Tab reaches its search box), arrows move through the tree or the
 // results, Space or Enter chooses, Esc closes and focus returns to the button
 const fresh = async hash => {
   await page.goto('about:blank')
@@ -208,19 +209,56 @@ const closeWithEsc = async (t, what) => {
   check(/\btrig\b/.test((await focused())?.cls ?? '') && (await page.evaluate(() => !document.activeElement?.closest('.pop'))), `${what}: focus returns to its button`)
 }
 const hashChanged = (was, k) => page.waitForFunction((w, key) => location.hash !== w && location.hash.includes(key), { timeout: 5000 }, was, k).then(() => true, () => false)
+// the place picker is `<om-place-picker>` (@oceanmetrics/places-ui): its controls are in its shadow root, so the focus is read deep
+const deep = () => page.evaluate(() => {
+  let e = document.activeElement
+  const host = e?.tagName === 'OM-PLACE-PICKER'
+  while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement
+  return e ? { host, tag: e.tagName, type: e.getAttribute('type'), slug: e.dataset?.slug ?? null, cls: e.className?.toString() ?? '', label: e.getAttribute('aria-label') ?? e.textContent?.trim().slice(0, 60), sets: !!e.closest?.('.sets') } : null
+})
+const openPlaces = async (re, what) => {
+  const t = await tabUntil(f => f.tag === 'BUTTON' && /\btrig\b/.test(f.cls) && re.test(f.label ?? ''), 300)
+  check(!!t, `${what}: Tab reaches its button${t ? ` ("${t.f.label}")` : ''}`)
+  if (!t) return null
+  await page.keyboard.press('Enter')
+  check(await page.waitForSelector('.pop[role=dialog] om-place-picker', { timeout: 15000 }).then(() => true, () => false), `${what}: Enter opens the panel with <om-place-picker>`)
+  const start = await page.waitForFunction(() => {
+    let e = document.activeElement
+    while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement
+    return e?.dataset?.slug ?? null
+  }, { timeout: 30000 }).then(h => h.jsonValue(), () => null)
+  check(!!start, `${what}: focus is on the picker's start entry${start ? ` (${start})` : ''}`)
+  await page.keyboard.down('Shift'); await page.keyboard.press('Tab'); await page.keyboard.up('Shift')
+  const box = await deep()
+  check(box?.host && box.tag === 'INPUT' && box.type === 'search', `${what}: Shift+Tab reaches its search box`)
+  return t
+}
+// Esc clears the place picker's search first (the panel stays), then closes the panel
+const closePlaces = async (t, what) => {
+  for (let i = 0; i < 3 && await page.$('.pop'); i++) { await page.keyboard.press('Escape'); await new Promise(r => setTimeout(r, 150)) }
+  check(await page.waitForSelector('.pop', { hidden: true, timeout: 5000 }).then(() => true, () => false), `${what}: Esc closes the panel`)
+  check(/\btrig\b/.test((await focused())?.cls ?? '') && (await page.evaluate(() => !document.activeElement?.closest('.pop'))), `${what}: focus returns to its button`)
+}
+// type a search, ArrowDown from the search box to the hits, on down to the one wanted (the hits' order is the element's), Enter on it
+const chooseHit = async (q, want, what) => {
+  await page.keyboard.type(q)
+  const hit = await page.waitForFunction(() => !!document.querySelector('om-place-picker')?.shadowRoot?.querySelector('[data-r=hits] li button'), { timeout: 30000 }).then(() => true, () => false)
+  check(hit, `${what}: the search lists places`)
+  await page.keyboard.press('ArrowDown')
+  let at = await deep()
+  check(at?.host && at.tag === 'BUTTON', `${what}: ArrowDown moves from the search box to the first hit${at ? ` ("${at.label}")` : ''}`)
+  for (let i = 0; i < 8 && at && !want.test(at.label ?? ''); i++) { await page.keyboard.press('ArrowDown'); at = await deep() }
+  await page.keyboard.press('Enter')
+}
 
-// Matrix, places: search "channel", arrow to the result, Enter takes it off the selection (px=)
+// Matrix, places: search "Channel Islands", arrow to the hit, Enter takes it off the selection (px=: the sanctuaries stay one rule)
 await fresh('')
 let was = await page.evaluate(() => location.hash)
-let t = await openWith(/places?\b/, 'places picker')
+let t = await openPlaces(/places?\b/, 'places picker')
 if (t) {
-  await page.keyboard.type('channel')
-  await page.keyboard.press('ArrowDown')
-  check(await page.evaluate(() => document.activeElement?.matches('.pop button.cb')), 'places picker: ArrowDown moves from the search box to the first group in the results')
-  await page.keyboard.press('ArrowDown')   // the first result under it
-  await page.keyboard.press('Enter')
-  check(await hashChanged(was, 'px='), `places picker: Enter on a result toggles it (${await page.evaluate(() => location.hash)})`)
-  await closeWithEsc(t, 'places picker')
+  await chooseHit('Channel Islands', /Channel Islands National Marine Sanctuary/, 'places picker')
+  check(await hashChanged(was, 'px=ONMS:CINMS'), `places picker: Enter on a hit toggles it (${await page.evaluate(() => location.hash)})`)
+  await closePlaces(t, 'places picker')
 }
 // Matrix, indicators: arrow to the first box in the tree, Space unticks it (ix=)
 await fresh('')
@@ -239,25 +277,25 @@ for (const [view, hash] of [['map', '#view=map&ind=erddap:dhw_5km:CRW_SST:mean']
   await fresh(hash)
   check(await page.evaluate(() => !!document.querySelector('section.select')), `${view}: the Select section is there`)
   was = await page.evaluate(() => location.hash)
-  t = await openWith(/places?\b/, `${view}: places picker`)
+  t = await openPlaces(/places?\b/, `${view}: places picker`)
   if (t) {
-    await page.keyboard.type('channel')
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('Enter')
-    check(await hashChanged(was, 'px='), `${view}: places picker: Enter on a result toggles it (${await page.evaluate(() => location.hash)})`)
-    await closeWithEsc(t, `${view}: places picker`)
+    await chooseHit('Channel Islands', /Channel Islands National Marine Sanctuary/, `${view}: places picker`)
+    check(await hashChanged(was, 'px=ONMS:CINMS'), `${view}: places picker: Enter on a hit toggles it (${await page.evaluate(() => location.hash)})`)
+    await closePlaces(t, `${view}: places picker`)
   }
 }
-// the place set is the first row of the places picker: Enter on it writes pi=...set:political; Esc closes and focus returns to the button
+// the place set is a tick above the place picker: Shift+Tab from the search box reaches it, Space writes pi=...set:political; Esc closes
+// and focus returns to the button
 await fresh('#view=map&ind=obis:species&pi=coll:mr_eez')
 was = await page.evaluate(() => location.hash)
-t = await openWith(/Exclusive Economic Zones/, 'set picker')
+t = await openPlaces(/Exclusive Economic Zones/, 'set picker')
 if (t) {
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('Enter')
-  check(await hashChanged(was, 'set:political'), `set picker: Enter on the place set (${await page.evaluate(() => location.hash)})`)
-  await closeWithEsc(t, 'set picker')
+  await page.keyboard.down('Shift'); await page.keyboard.press('Tab'); await page.keyboard.up('Shift')
+  const box = await deep()
+  check(box?.sets && box.type === 'checkbox', 'set picker: Shift+Tab from the search box reaches the place set\'s tick')
+  await page.keyboard.press('Space')
+  check(await hashChanged(was, 'set:political'), `set picker: Space on the place set (${await page.evaluate(() => location.hash)})`)
+  await closePlaces(t, 'set picker')
 }
 // the Map's own indicator chooser lists the selection's indicators; "another indicator" opens the Select section's picker
 await fresh('#view=map&ind=erddap:dhw_5km:CRW_SST:mean')
@@ -286,17 +324,14 @@ if (t) {
     check(await page.waitForFunction(() => document.querySelector('.pop input[type=search]') && !!document.querySelector('.select .pop'), { timeout: 5000 }).then(() => true, () => false), '"Another metric" opens the Select section\'s indicator picker')
   }
 }
-// Place view, place: type "channel", ArrowDown, Enter goes to that place
+// Place view, place: type "Channel Islands", ArrowDown, Enter goes to that place
 await fresh('#view=place&place=ONMS:FKNMS')
 await page.waitForSelector('.pv .controls', { timeout: 30000 })
 was = await page.evaluate(() => location.hash)
-t = await openWith(/Florida Keys/, 'place picker')
+t = await openPlaces(/Florida Keys/, 'place picker')
 if (t) {
-  await page.keyboard.type('channel')
-  await page.keyboard.press('ArrowDown')   // the group the match is in
-  await page.keyboard.press('ArrowDown')   // the match
-  await page.keyboard.press('Enter')
-  check(await hashChanged(was, 'place=ONMS:CINMS'), `place picker: Enter on a result opens that place (${await page.evaluate(() => location.hash)})`)
+  await chooseHit('Channel Islands', /Channel Islands National Marine Sanctuary/, 'place picker')
+  check(await hashChanged(was, 'place=ONMS:CINMS'), `place picker: Enter on a hit opens that place (${await page.evaluate(() => location.hash)})`)
 }
 
 // the Place view's rows (IND-10): Tab reaches a metric's row, Enter opens its card under it (aria-expanded), Enter again closes it

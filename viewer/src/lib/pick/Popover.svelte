@@ -1,7 +1,8 @@
 <script lang="ts">
   // the shell of the two pickers: a button that states the selection, and the panel it opens (a popover under the button on
   // a wide screen, a full-width sheet at 600 px and below). Esc closes it and focus returns to the button; Tab stays inside
-  // while it is open; a click outside closes it. the panel's content is the caller's, and loaded only on the first open.
+  // while it is open (through a custom element's shadow tree too: the place picker's <om-place-picker>); a click outside closes
+  // it. the panel's content is the caller's, and loaded only on the first open.
   import { tick } from 'svelte'
   import { Button } from '@marinebon/ui'
   import type { Snippet } from 'svelte'
@@ -20,17 +21,32 @@
     end?: boolean
     /** called when the panel opens (the caller loads its content then) */
     onopen?: () => void
+    /** a wider and taller panel (the place picker: its table beside a map) */
+    wide?: boolean
     children: Snippet<[() => void]>
   }
-  let { label, kicker, icon, bare = false, end = false, onopen, children }: Props = $props()
+  let { label, kicker, icon, bare = false, end = false, onopen, wide = false, children }: Props = $props()
 
   let open = $state(false)
   let host = $state<HTMLDivElement>()
   const trigger = () => host?.querySelector<HTMLButtonElement>('button.trig')
   let panel = $state<HTMLDivElement>()
 
-  const focusables = () =>
-    [...(panel?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), summary, [tabindex]:not([tabindex="-1"])') ?? [])].filter(x => x.offsetParent !== null || x === document.activeElement)
+  const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex]'
+  /** the focus as deep as it goes (inside a custom element's shadow root) */
+  const deepActive = () => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a }
+  /** the panel's tab stops in the order Tab visits them: the flat tree, shadow roots and slots followed */
+  function focusables(): HTMLElement[] {
+    const out: HTMLElement[] = []
+    const at = deepActive()
+    const visit = (n: Element) => {
+      if (n instanceof HTMLSlotElement) { for (const a of n.assignedElements({ flatten: true })) visit(a); return }
+      if (n instanceof HTMLElement && n.matches(TABBABLE) && n.tabIndex >= 0 && (n === at || (typeof n.checkVisibility === 'function' ? n.checkVisibility() : n.offsetParent !== null))) out.push(n)
+      for (const k of n.shadowRoot ? n.shadowRoot.children : n.children) visit(k)
+    }
+    for (const k of panel?.children ?? []) visit(k)
+    return out
+  }
 
   async function toggle() {
     open = !open
@@ -53,9 +69,9 @@
     } else if (e.key === 'Tab') {
       const f = focusables()
       if (!f.length) return
-      const first = f[0], last = f[f.length - 1]
-      if (e.shiftKey && (document.activeElement === first || !panel?.contains(document.activeElement))) { e.preventDefault(); last.focus() }
-      else if (!e.shiftKey && (document.activeElement === last || !panel?.contains(document.activeElement))) { e.preventDefault(); first.focus() }
+      const first = f[0], last = f[f.length - 1], at = deepActive()
+      if (e.shiftKey && (at === first || !panel?.contains(document.activeElement))) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && (at === last || !panel?.contains(document.activeElement))) { e.preventDefault(); first.focus() }
     }
   }
   function onclick(e: MouseEvent) {
@@ -72,7 +88,7 @@
     <Icon name={icon} size={16} /><span class="val">{label}</span><Icon name="ui-expand" size={14} />
   </Button>
   {#if open}
-    <div bind:this={panel} class="pop" role="dialog" aria-label={kicker}>
+    <div bind:this={panel} class="pop" role="dialog" aria-label={kicker} style:--pop-w={wide ? '64rem' : null} style:--pop-h={wide ? '48rem' : null}>
       <div class="hd">
         <span class="mbon-label">{kicker}</span>
         <Button variant="quiet" size="sm" onclick={close}>Done</Button>
@@ -89,7 +105,7 @@
   .val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pop {
     position: absolute; z-index: 40; top: calc(100% + var(--space-1)); left: 0; display: grid; grid-template-rows: auto minmax(0, 1fr);
-    width: min(34rem, calc(100vw - 2 * var(--space-4))); max-height: min(34rem, 72dvh); background: var(--overlay-bg);
+    width: min(var(--pop-w, 34rem), calc(100vw - 2 * var(--space-4))); max-height: min(var(--pop-h, 34rem), 72dvh); background: var(--overlay-bg);
     border: 1px solid var(--overlay-border); border-radius: var(--radius-md); box-shadow: var(--overlay-shadow);
   }
   @media (min-width: 601px) { .end .pop { left: auto; right: 0; } }

@@ -1,6 +1,7 @@
 // the place picker's rules that the page needs before the panel opens, in plain functions: the groups (the gazetteer's polygon
-// collections, computed or not), the place sets and the words on the picker's button. the panel's own rules (search, tree,
-// ticks as rules) are in placesTree.ts, loaded with the panel.
+// collections, computed or not), the place sets, the words on the picker's button and the groups the Map draws. the panel's
+// own rules (the selection as the element's entries, a change as rules, the place sets' ticks) are in placeEntries.ts,
+// loaded with the panel.
 import { collTitle, groupRank } from '../data.ts'
 import type { Layers, PlaceSet } from '../data.ts'
 import { isPolygonLayer } from '../gazetteerPlaces.ts'
@@ -120,6 +121,9 @@ export function multiLabel(groups: GroupInfo[], chosen: ReadonlySet<string>, set
 export function selectionLine(placeLabel: string, indicators: number): string {
   return `${placeLabel} × ${plural(indicators, 'metric')}`
 }
+
+/** the groups (canonical slugs) of the chosen places: what the Map draws, marked `drawn` in the place picker */
+export const drawnGroups = (places: readonly Pick<Place, 'coll'>[]): string[] => [...new Set(places.map(p => canonicalColl(p.coll)))]
 
 /** what the place picker's button says in the Place view: the place's short name */
 export const placeLabel = (p: Pick<Place, 'name'> | null) => (p ? shortPlaceName(p.name) : 'Choose a place')

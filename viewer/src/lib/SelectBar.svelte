@@ -1,6 +1,6 @@
 <script lang="ts">
-  // the Select section, above the Matrix, Map and Report tabs: the one selection they share. a place picker (place sets, groups
-  // and places of the whole gazetteer, computed or not), an indicator picker (the vocabulary, the leads and show-empty switches
+  // the Select section, above the Matrix, Map and Report tabs: the one selection they share. a place picker (place sets, whole
+  // collections and places of the whole gazetteer, computed or not: `<om-place-picker>`), an indicator picker (the vocabulary, the leads and show-empty switches
   // and the tree) and a line of what is chosen. every tick is a change of the report spec's rules (pi, px, ii, ix: selection.ts,
   // report/tree.ts), so a view switch carries the selection and a link is the selection. the Order control (sort keys, grouping, reset)
   // is part of it too: the order (ps pg po is ig io) is shared by the Matrix, Map and Report like the rules. the Place view carries it in its hash
@@ -15,7 +15,7 @@
   import PlacePicker from './pick/PlacePicker.svelte'
   import IndicatorPicker from './pick/IndicatorPicker.svelte'
   import OrderPicker from './pick/OrderPicker.svelte'
-  import { multiLabel, placeGroups, placeSetInfos, selectionLine } from './pick/places.ts'
+  import { drawnGroups, multiLabel, placeGroups, placeSetInfos, selectionLine } from './pick/places.ts'
   import { multiIndicatorLabel } from './pick/indicators.ts'
 
   interface Props {
@@ -27,15 +27,14 @@
     universe: Place[]
     places: Place[]
     indicators: Indicator[]
-    /** the gazetteer's places are read / being read, and the way to ask for them */
+    /** the gazetteer's places are read, and the way to ask for them */
     gazetteer: boolean
-    loading: boolean
     ongazetteer: () => void
     onchange: (p: Partial<ViewState>) => void
     /** the line of what is chosen (the Matrix says it in its own sentence instead: one count, audit IND-08) */
     line?: boolean
   }
-  let { view, catalog, idx, layers, universe, places, indicators, gazetteer, loading, ongazetteer, onchange, line = true }: Props = $props()
+  let { view, catalog, idx, layers, universe, places, indicators, gazetteer, ongazetteer, onchange, line = true }: Props = $props()
 
   const sets = $derived(catalog.manifest.place_sets ?? [])
   const m = $derived(catalog.manifest)
@@ -45,11 +44,8 @@
   const groups = $derived(placeGroups(universe, idx, layers, { all: true, gazetteer, order: view.spec.order.places }))
   const placeWords = $derived(multiLabel(groups, chosenPlaces, placeSetInfos(sets, groups)))
   const setSelection = (sel: Partial<Selection>) => onchange({ spec: withSelection(view, sel).spec })
-  // the rules of a tick arrive with the panel (a tick only happens in an open panel)
-  async function tickPlace(node: { kind: 'collection' | 'place'; key: string }, on: boolean) {
-    const { toggleSelectedPlaces } = await import('./pick/placesTree.ts')
-    setSelection({ places: toggleSelectedPlaces(selectionOf(view).places, universe, node, on, sets) })
-  }
+  // the Map draws the selection's groups: the place picker marks them
+  const drawn = $derived(view.view === 'map' ? drawnGroups(places) : [])
 
   // ---- indicators ----
   const chosenInds = $derived(new Set(indicators.map(i => i.id)))
@@ -68,7 +64,7 @@
 
 <section class="select" aria-label="Selection: places and metrics">
   <div class="pickers">
-    <PlacePicker mode="multi" {idx} {universe} {layers} {sets} label={placeWords} chosen={chosenPlaces} ontoggle={tickPlace} {gazetteer} {loading} ongazetteer={ongazetteer} order={view.spec.order.places} />
+    <PlacePicker mode="multi" {idx} {universe} {layers} {sets} label={placeWords} sel={selectionOf(view).places} onselect={p => setSelection({ places: p })} {drawn} {gazetteer} {ongazetteer} />
     <IndicatorPicker bind:this={indPicker} mode="multi" label={multiIndicatorLabel(indicators.length, view.vocab, leadsOnly(view.spec.indicators))} indicators={m.indicators} vocabs={m.vocabularies}
       vocab={view.vocab} onvocab={v => onchange({ vocab: v })} chosen={chosenInds} {idx} places={computedChosen} nPlaces={places.length} ontoggle={tickInd}
       order={view.spec.order.indicators} leads={leadsOnly(view.spec.indicators)} onleads={v => setSelection({ indicators: setLeadsOnly(view.spec.indicators, v) })}

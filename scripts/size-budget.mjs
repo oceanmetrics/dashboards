@@ -7,7 +7,8 @@
 // package's `@oceanmetrics/map/cmems` slot and requests through cmemsLazy.ts, while the Map's chunk holds its list of layers), and the
 // Map's Copy picture (picture.ts, loaded on the first press; 2026-12-20), and the grid kind of the layer slot (gridKind.ts, loaded
 // with the first grid layer; 2026-12-21), and the layer's own steps with the time bar (LayerTime.svelte and <om-timebar>, loaded
-// with the first grid layer; 2026-12-21). outside every line, and printed: DuckDB-WASM's worker scripts
+// with the first grid layer; 2026-12-21), and the place picker (<om-place-picker> in its lazy panel, its map and the gazetteer client;
+// 2026-12-21). outside every line, and printed: DuckDB-WASM's worker scripts
 // and wasm (fetched by the engine's worker), the workers (.mjs), and the map package's COG protocol chunks (on the first
 // cog:// request, which no kind registered here makes). the report's Download (exportRun.ts, src/report/export/, and the
 // `docx` and `qrcode-generator` libraries they import()) has its own line too: it loads only when a file is asked for. chunks
@@ -34,7 +35,10 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // read 1.5 kB more than a laptop on this line at viewer 0.5.0; README "Size budget")
 // jsTime (2026-12-21): the layer's own steps and the time bar under the Map (LayerTime.svelte and @oceanmetrics/timebar's
 // <om-timebar>, about 11.6 kB of it), loaded with the first grid layer
-const BUDGET = { jsEntry: 110_000, jsRest: 219_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+// jsPicker (2026-12-21, viewer 0.7.0): the place picker, @oceanmetrics/places-ui's <om-place-picker> in its panel (PlacePanel.svelte,
+// loaded on the first open), the picker's map (PickerMap.svelte; MapLibre stays in the map chunk) and the gazetteer client the
+// element import()s when it connects (@oceanmetrics/places, with hyparquet's codecs, which the engine's chunk loads too)
+const BUDGET = { jsEntry: 110_000, jsRest: 219_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))
@@ -52,6 +56,10 @@ const isPicture = onlyFrom(r => r.endsWith('src/lib/map/picture.ts'))
 const isGrid = f => !isEngine(f) && onlyFrom(r => /src\/lib\/map\/grid(Kind|Source)\.ts$/.test(r))(f)
 // the layer's time under the Map: the LayerTime chunk and the time bar's element, which it import()s
 const isTime = onlyFrom(r => /src\/lib\/map\/LayerTime\.svelte$|@oceanmetrics\/timebar\//.test(r))
+// the place picker: what only its roots reach, and what they share with the engine alone (hyparquet's codecs: the gazetteer
+// client reads the places index with them, the engine its GeoParquet)
+const isPickerRoot = r => /src\/lib\/pick\/(PlacePanel|PickerMap)\.svelte$|@oceanmetrics\/places\/dist\//.test(r)
+const isPicker = f => (reachedBy.get(f) ?? []).some(isPickerRoot) && onlyFrom(r => isPickerRoot(r) || r.endsWith('src/lib/map/gridSource.ts'))(f)
 const EXPORT_LIBS = /node_modules\/(docx|qrcode-generator)\//
 const isExport = onlyFrom(r => /src\/report\/export\/|src\/lib\/report\/exportRun\.ts$/.test(r) || EXPORT_LIBS.test(r))
 const isCog = onlyFrom(r => /maplibre-cog-protocol|geotiff/.test(r))
@@ -74,13 +82,14 @@ if (!upfront.size) throw new Error('size budget: found no script in viewer/dist/
 const entry = { gz: sum(js.filter(x => upfront.has(x.f))) }
 const rows = [
   ['entry JS', entry?.gz ?? 0, BUDGET.jsEntry],
-  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f) && !isCmems(x.f) && !isExport(x.f) && !isPicture(x.f) && !isGrid(x.f) && !isTime(x.f))), BUDGET.jsRest],
+  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f) && !isCmems(x.f) && !isExport(x.f) && !isPicture(x.f) && !isGrid(x.f) && !isTime(x.f) && !isPicker(x.f))), BUDGET.jsRest],
   ['map JS', sum(js.filter(x => isMap(x.f))), BUDGET.jsMap],
   ['engine JS', sum(js.filter(x => isEngine(x.f))), BUDGET.jsEngine],
   ['cmems JS', sum(js.filter(x => isCmems(x.f))), BUDGET.jsCmems],
   ['picture JS', sum(js.filter(x => isPicture(x.f))), BUDGET.jsPicture],
   ['grid kind JS', sum(js.filter(x => isGrid(x.f))), BUDGET.jsGrid],
   ['time JS', sum(js.filter(x => isTime(x.f))), BUDGET.jsTime],
+  ['picker JS', sum(js.filter(x => isPicker(x.f))), BUDGET.jsPicker],
   ['export JS', sum(js.filter(x => isExport(x.f))), BUDGET.jsExport],
   ['CSS but map', sum(css.filter(x => !isMap(x.f) && !isReport(x.f))), BUDGET.css],
   ['report CSS', sum(css.filter(x => isReport(x.f))), BUDGET.cssReport],

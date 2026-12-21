@@ -26,6 +26,12 @@ export interface KeyLike {
 
 export type Shortcut = { kind: 'compare' }
 
+/**
+ * the element a key was typed in: the first of the event's composed path, so a key typed in a custom element's shadow root (the
+ * place picker's search box in `<om-place-picker>`) is read as typed in that box, not on the element; else the event's target
+ */
+export const keyTarget = <T>(e: { composedPath?: () => T[]; target: T | null }): T | null => e.composedPath?.()[0] ?? e.target
+
 export function shortcutFor(e: KeyLike): Shortcut | null {
   if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return null
   const tag = (e.targetTag ?? '').toUpperCase()
