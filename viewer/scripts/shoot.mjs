@@ -60,6 +60,13 @@ const FKNMS = 'view=place&place=ONMS:FKNMS'
 // Coral Reef Watch SST at its latest day (the demo), a link that names a day, the waiting line (the slabs held back), Copy picture
 const R1_FK = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&place=ONMS:FKNMS&layer=grid:dhw_5km:CRW_SST'
 const R1_DAY = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&place=ONMS:FKNMS&grain=day&t=2026-12-01&layer=grid:dhw_5km:CRW_SST'
+// round 3 (map_r3_*, 2026-12-21): the layer's own steps under the map. the talk's link as it is (no place, a month), a day of
+// Coral Reef Watch's daily record with the Florida Keys selected (the step controls and the time bar), MUR's monthly record
+// (its steps are months, written as months), and compare on a day
+const R3_DEMO = 'view=map&pi=ONMS:FKNMS&layer=grid:dhw_5km:CRW_SST&t=2024-07'
+const R3_DAY = 'view=map&pi=ONMS:FKNMS&place=ONMS:FKNMS&layer=grid:dhw_5km:CRW_SST&t=2024-07-15'
+const R3_MONTH = 'view=map&pi=ONMS:FKNMS&place=ONMS:FKNMS&layer=grid:jplMURSST41mday:sst&t=2024-07'
+const R3_COMPARE = R3_DAY + '&t2=2016-07'
 // Copernicus Marine's own tiles under the places (the cmems kind, 2026-12-20): a physics and a biogeochemistry layer of the two
 // monthly products over the Florida Keys, drawn by Copernicus Marine's WMTS for the whole ocean
 const CMEMS_AT = 'view=map&ind=erddap:dhw_5km:CRW_SST:mean&pi=coll:noaa_sanctuaries&place=ONMS:FKNMS&grain=month&t=2024-07&layer=cmems:'
@@ -451,6 +458,13 @@ const SHOTS = [
   ['map_r1_fknms_crw_oceanmetrics_dark_1280', 'oceanmetrics', 'dark', M1280, R1_FK],
   ['map_r1_fknms_crw_oceanmetrics_light_390', 'oceanmetrics', 'light', PHONE, R1_FK],
   ['map_r1_day_fknms_oceanmetrics_light_1280', 'oceanmetrics', 'light', M1280, R1_DAY],
+  ['map_r3_demo_fknms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, R3_DEMO],
+  ['map_r3_day_fknms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, R3_DAY],
+  ['map_r3_day_fknms_oceanmetrics_dark', 'oceanmetrics', 'dark', WIDE, R3_DAY],
+  ['map_r3_day_fknms_oceanmetrics_light_390', 'oceanmetrics', 'light', MAP_PHONE, R3_DAY],
+  ['map_r3_month_fknms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, R3_MONTH],
+  ['map_r3_compare_fknms_oceanmetrics_light', 'oceanmetrics', 'light', WIDE, R3_COMPARE],
+  ['map_r3_compare_fknms_oceanmetrics_dark_390', 'oceanmetrics', 'dark', MAP_PHONE, R3_COMPARE],
   ['map_r1_waiting_oceanmetrics_light_1280', 'oceanmetrics', 'light', M1280, SST + '&place=ONMS:FKNMS', addSstAndWait, holdSlabs],
   ['map_r1_waiting_oceanmetrics_dark_390', 'oceanmetrics', 'dark', PHONE, SST + '&place=ONMS:FKNMS', addSstAndWait, holdSlabs],
   ['map_r1_picture_oceanmetrics_light', 'oceanmetrics', 'light', M1280, R1_FK, copyPicture, allowClipboard],
@@ -617,7 +631,9 @@ try {
     page.on('pageerror', e => errors.push(String(e)))
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (m.text().startsWith('[om]')) console.log('  ', m.text()) })
     const embed = name.startsWith('embed_')
-    await page.goto(`${URL_BASE}${embed ? 'embed/' : ''}?brand=${brand}&theme=${theme}${DATAQ}${hash ? '#' + hash : ''}`, { waitUntil: 'networkidle0', timeout: 120000 })
+    // with --data the published catalog answers 404 to coverage/index.json until it has the parts, and the loader leaves that body
+    // unread, so the page is never idle by networkidle0's count: two requests may stay open then (the waits below say when it is ready)
+    await page.goto(`${URL_BASE}${embed ? 'embed/' : ''}?brand=${brand}&theme=${theme}${DATAQ}${hash ? '#' + hash : ''}`, { waitUntil: DATA ? 'networkidle2' : 'networkidle0', timeout: 120000 })
     await page.waitForSelector(embed ? 'main.embed[data-state=done]' : '.lens[data-state=done]', { timeout: 30000 })
     // a report is ready when its layout is drawn and no card or recomputation is still waiting
     if (hash.includes('view=report')) {

@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { interpolateColors } from '@oceanmetrics/map'
 import type { SliceCell } from '@oceanmetrics/map'
+import { toTimeAxis } from '@oceanmetrics/engine'
+import type { TimeAxis } from '@oceanmetrics/engine'
 import { gridKind, settledPool } from './gridKind.ts'
 import type { GridLayerSlot } from './gridKind.ts'
 
@@ -19,25 +21,41 @@ const axis = { down: false }
 // the batches prepared (their places and the cells the earlier ones held), and a gate that holds every slice while set
 const prepared: { ids: string[]; used: number }[] = []
 const gate: { p: Promise<void> | null } = { p: null }
-vi.mock('./gridSource.ts', () => ({
-  prepareGridSource: async (_c: unknown, _n: string, places: { id: string }[] = [], o: { used?: number; onstage?: (s: unknown) => void } = {}) => fail.next-- > 0 ? Promise.reject(new Error('jplMURSST41mday.json?longitude[...]: 404')) : (prepared.push({ ids: places.map(p => p.id), used: o.used ?? 0 }), o.onstage?.({ what: 'outlines', n: places.length }), {
-    left: [], cells: 2, lobes: 1, perPlace: places.map(p => ({ id: p.id, cells: 2, boundary: 0 })), extent: { start: '2002-06-16T00:00:00Z', end: '2026-09-16T00:00:00Z' },
-    stepFor: async (p: string) => { periods.push(p); if (axis.down) throw new Error('mur.json?time[...]: 503'); return STEPS[p] ?? null },
-    source: {
-      slice: async (t: string | null) => {
-        asked.push(t)
-        if (gate.p) await gate.p
-        if (broken.has(t ?? '')) throw new Error('404 Not Found from ERDDAP: <html>Not Found</html>')
-        // a place other than CINMS (a later batch) is one cell off Florida at 30
-        if (places.some(p => p.id !== 'ONMS:CINMS')) return [{ lat: 24.5, lon: -81, value: 30, weight: 1 }]
-        return VALUES[t ?? '2024-07-01'].map((v, i) => ({ lat: 34, lon: -120 + i * 0.25, value: v, weight: 1 }))
-      },
+// the whole time axis the engine chunk reads after the first slice (null: the server gave none), and the steps prefetched
+const whole: { axis: TimeAxis | null } = { axis: null }
+vi.mock('./gridSource.ts', async () => {
+  // the batch's slice cache is the engine's own (sliceCache.test.ts holds its rules), over the fake source below
+  const { sliceCache } = await import('@oceanmetrics/engine')
+  const { layerSteps } = await import('./layerSteps.ts')
+  return {
+    prepareGridSource: async (_c: unknown, _n: string, places: { id: string }[] = [], o: { used?: number; onstage?: (s: unknown) => void } = {}) => {
+      if (fail.next-- > 0) return Promise.reject(new Error('jplMURSST41mday.json?longitude[...]: 404'))
+      prepared.push({ ids: places.map(p => p.id), used: o.used ?? 0 })
+      o.onstage?.({ what: 'outlines', n: places.length })
+      const source = {
+        slice: async (t: string | null) => {
+          asked.push(t)
+          if (gate.p) await gate.p
+          if (broken.has(t ?? '')) throw new Error('404 Not Found from ERDDAP: <html>Not Found</html>')
+          // a place other than CINMS (a later batch) is one cell off Florida at 30
+          if (places.some(p => p.id !== 'ONMS:CINMS')) return [{ lat: 24.5, lon: -81, value: 30, weight: 1 }]
+          return (VALUES[t ?? '2024-07-01'] ?? VALUES[(t ?? '').slice(0, 10)] ?? [20, 21]).map((v, i) => ({ lat: 34, lon: -120 + i * 0.25, value: v, weight: 1 }))
+        },
+      }
+      return {
+        left: [], cells: 2, lobes: 1, perPlace: places.map(p => ({ id: p.id, cells: 2, boundary: 0 })), extent: { start: '2002-06-16T00:00:00Z', end: '2026-09-16T00:00:00Z' },
+        stepFor: async (p: string) => { periods.push(p); if (axis.down) throw new Error('mur.json?time[...]: 503'); return STEPS[p] ?? null },
+        source,
+        slices: sliceCache({ slice: (t, signal) => { o.onstage?.({ what: 'slice', day: t }); return source.slice(t) } }, { keep: 6 }),
+        timeAxis: async () => whole.axis,
+        stepsAt: (p: string | null) => (whole.axis ? layerSteps(whole.axis, p) : null),
+        anomaly: async (then: SliceCell[], now: SliceCell[]) => now.map((c, i) => ({ ...c, value: c.value! - then[i].value! })),
+        // the mean as the engine's SQL gives it (gridAnomaly.test.ts runs the real one)
+        mean: async (slices: SliceCell[][]) => slices[0].map((c, i) => ({ ...c, value: slices.reduce((a, s) => a + s[i].value!, 0) / slices.length })),
+      }
     },
-    anomaly: async (then: SliceCell[], now: SliceCell[]) => now.map((c, i) => ({ ...c, value: c.value! - then[i].value! })),
-    // the mean as the engine's SQL gives it (gridAnomaly.test.ts runs the real one)
-    mean: async (slices: SliceCell[][]) => slices[0].map((c, i) => ({ ...c, value: slices.reduce((a, s) => a + s[i].value!, 0) / slices.length })),
-  }),
-}))
+  }
+})
 
 const COLLECTION = { title: 'MUR monthly', 'erddap:base_url': 'https://erddap.example.org/erddap', 'erddap:dataset_id': 'mur', 'cube:variables': { sst: { type: 'data', description: 'sea surface temperature', unit: 'degree_C' } } }
 const fetchJson = (async () => ({ ok: true, json: async () => COLLECTION })) as unknown as typeof fetch
@@ -60,6 +78,8 @@ function strictMap() {
   }
 }
 const settle = () => new Promise(r => setTimeout(r, 20))
+// the engine chunk (the mock above, with the engine's slice cache) is loaded once before the first slot asks for it
+beforeAll(async () => { await import('./gridSource.ts') })
 const make = async () => (await gridKind(() => ({ places: [{ coll: 'noaa_sanctuaries', id: 'ONMS:CINMS' }], without: [] }))({ kind: 'grid', id: 'mur', variable: 'sst' }, { fetch: fetchJson })) as GridLayerSlot
 
 describe('the compare slot of the grid kind', () => {
@@ -296,13 +316,14 @@ describe('the step of the record a period draws (audit follow-up 2026-12-20: Mar
     axis.down = false
   })
 
-  it('the latest is left to the engine: no period is looked up', async () => {
+  it('the latest is the record\'s last step by the extent: no period is looked up', async () => {
     reset()
     const m = strictMap()
     const first = await makeMonthly()
     first.mount(m as never, null, null)
     await settle()
-    expect([periods, asked]).toEqual([[], [null]])
+    // the instant the engine asks for null, asked by name, so the latest is one slice in the cache before and after the axis is in
+    expect([periods, asked]).toEqual([[], ['2026-09-16T00:00:00Z']])
     expect(first.dayOf(null)).toBe('2026-09-16')
     first.unmount(m as never)
   })
@@ -384,5 +405,76 @@ describe('the places in batches: the selected place first, the others as they co
     expect(then.legend()!.ramp).toMatchObject({ min: 15, max: 30 })
     then.unmount(m as never)
     s.unmount(m as never)
+  })
+})
+
+describe('the layer\'s own steps and the steps fetched beforehand (engine 0.2.0: the time axis and the slice cache\'s prefetch)', () => {
+  // a daily record at noon: the 30th of June to the 3rd of July
+  const DAYS = ['2024-06-30', '2024-07-01', '2024-07-02', '2024-07-03']
+  const at = (d: string) => `${d}T12:00:00Z`
+  const daily = async () => (await gridKind(() => ({ places: [{ coll: 'noaa_sanctuaries', id: 'ONMS:CINMS' }], without: [] }))({ kind: 'grid', id: 'crw', variable: 'sst' }, { fetch: fetchJson })) as GridLayerSlot
+  const reset = () => {
+    asked.length = 0
+    for (const k of Object.keys(STEPS)) delete STEPS[k]
+    for (const d of DAYS) STEPS[d] = { day: d, at: at(d), inPeriod: true }
+    whole.axis = toTimeAxis(DAYS.map(at))
+  }
+
+  it('after the slice at t, the steps either side are fetched (the next first), so a step on is drawn from memory', async () => {
+    reset()
+    const m = strictMap()
+    const first = await daily()
+    first.mount(m as never, null, '2024-07-01')
+    await settle()
+    expect(asked).toEqual([at('2024-07-01'), at('2024-07-02'), at('2024-06-30')])
+    first.update('2024-07-02')
+    await settle()
+    // the 2nd from memory: only the step after it (the 3rd) is asked, beforehand; the 1st is held
+    expect(asked).toEqual([at('2024-07-01'), at('2024-07-02'), at('2024-06-30'), at('2024-07-03')])
+    expect(first.dayOf('2024-07-02')).toBe('2024-07-02')
+    first.unmount(m as never)
+    whole.axis = null
+  })
+
+  it('the slot says where a day stands on the record and the days either side, once the axis is in; Latest has nothing after it', async () => {
+    reset()
+    const m = strictMap()
+    const first = await daily()
+    expect(first.steps('2024-07-01')).toBeNull()
+    first.mount(m as never, null, '2024-07-01')
+    await settle()
+    expect(first.steps('2024-07-01')).toMatchObject({ day: '2024-07-01', prev: '2024-06-30', next: '2024-07-02', last: false, form: 'day' })
+    expect(first.steps(null)).toMatchObject({ day: '2024-07-03', prev: '2024-07-02', next: null, last: true })
+    first.unmount(m as never)
+    whole.axis = null
+  })
+
+  it('a server that gives no time axis: no steps to offer and nothing fetched beforehand, the slice drawn as before', async () => {
+    reset()
+    whole.axis = null
+    const m = strictMap()
+    const first = await daily()
+    first.mount(m as never, null, '2024-07-01')
+    await settle()
+    expect(asked).toEqual([at('2024-07-01')])
+    expect(first.steps('2024-07-01')).toBeNull()
+    expect(first.legend()!.ramp).toMatchObject({ min: 18, max: 22 })
+    first.unmount(m as never)
+  })
+
+  it('the compare slot fetches nothing beforehand: only the slot at t warms its neighbours', async () => {
+    reset()
+    const m = strictMap()
+    const first = await daily()
+    first.mount(m as never, null, '2024-07-01')
+    await settle()
+    const n = asked.length
+    const then = first.companion({ anom: false })
+    then.mount(m as never, null, '2024-07-03')
+    await settle()
+    expect(asked.slice(n)).toEqual([at('2024-07-03')])
+    then.unmount(m as never)
+    first.unmount(m as never)
+    whole.axis = null
   })
 })

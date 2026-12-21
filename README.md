@@ -424,8 +424,8 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
 - **One sentence, one bar, the map first** (audit round 1, IND-09). The Map opens with one sentence of what is drawn (`sentence.ts`
   `mapSentence`: the metric, how the places are coloured, which places and how many are mapped, the period; then the layer under them and
   its day, or the two periods of the compare mode), then one bar of controls (the metric, By month/year/decade, Colour by, Method,
-  Class, the layer select, Palette, Compare) as selects, then the map. The Period scrubber sits under the map (the "time strip", where
-  `<om-timebar>` goes once it is released). Under 600 px the controls fold behind one button ("Map controls: …"), so the map follows
+  Class, the layer select, Palette, Compare) as selects, then the map. The Period scrubber sits under the map (the "time strip"), and with a grid layer
+  the layer's own steps and the time bar under it (below). Under 600 px the controls fold behind one button ("Map controls: …"), so the map follows
   the sentence. On the frame, beside Flat / Globe and Full screen, **Copy picture** puts the map with the sentence over it and its legend
   (the classes with their counts, the layer's ramp) and the credit line under it, as one PNG, on the clipboard, or saves the file where
   the browser cannot copy one (`picture.ts`, a lazy chunk; the clipboard is asked inside the press, with the picture to come, for
@@ -495,6 +495,31 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   resets it; click sets t; arrows move t, Shift+arrows resize the window, Home/End and PageUp/PageDown jump. A drag asks for the period once,
   on release. The slice always shows the step at t; the window is the view's own (not in the hash) and is what the live series reads once
   it is on the Map (build week 3, 2026-11-13 to 11-19).
+- **The layer's own steps** (viewer 0.5.0; `@oceanmetrics/engine` 0.2.0's time axis): once a grid layer's first slice is drawn, the
+  dataset's whole time axis is read from its ERDDAP (`fetchTimeAxis`, one request: about 40 kB gzip for Coral Reef Watch's daily record
+  since 1985; until it is in, a period's step is read from a stretch of the axis around it, `gridStep.ts` `axisWindow`, as before).
+  Under the Period scrubber a row says the step drawn with **◀** the step before and **▶** the step after, both of the layer's own record,
+  and **Latest** (`LayerTime.svelte`, rules in `layerSteps.ts`). A daily layer's step is a day in the hash, `t=2024-07-15`; a monthly
+  layer's a month, `t=2024-08`, as the scrubber writes it; a yearly one's a year; two steps on one day are one move. The places read the
+  period that holds the day (`classes.ts` `readAt`). The step is the engine's `pickStep` (a period draws the first step inside it, so a
+  `t=2024-07` link still draws 1 July of a daily layer, and the step said is the step drawn). **The slices** are the engine's
+  `sliceCache` (one per batch of places, `gridSource.ts`; it was the viewer's `sliceCache.ts`): a step asked twice is fetched once and
+  shared by the slot at `t`, Then and the difference, and after each slice of the slot at `t` the steps either side of it are fetched
+  beforehand, one request at a time and only while nothing else is asked for (`prefetch`), so ◀ and ▶ draw from memory (the next day of
+  Coral Reef Watch at the Florida Keys drew in 7 ms, 2026-12-21). The latest is asked by the extent's last instant, so it is one slice before and
+  after the axis is in. The compare slot fetches nothing beforehand.
+- **The time bar** (`@oceanmetrics/timebar` 0.1.0's `<om-timebar>`, registered by `LayerTime.svelte` the first time it shows, so only
+  with a grid layer): the selected place's record of the map's metric (the one place drawn when none is selected), read from the values
+  file the Map already holds at the map's grain (`layerTime.ts` `barRecord`: no request of its own), with its cursor at `t` said at that
+  grain (a day of a daily layer stands in its year on a yearly record). A move of the cursor, its keys, Record high or low, Latest or Play
+  set `t` at the record's grain (`barT`; the event is cancelled and the bar follows the hash), and the history entry is replaced, as for
+  every change but compare. Play steps on once the map has drawn the step (`drawn`) and stops when the slice failed (`problem`). The
+  bar of 0.1.0 has Record high and Record low buttons (they move the cursor there) but draws no mark for them on the chart.
+- **A grid its server no longer holds is not offered** (viewer 0.5.0, `gridExtents.ts`): "Layer under the map" leaves out every
+  variable of a grid whose ERDDAP answered "Currently unknown datasetID" when the gazetteer last measured it
+  (`gazetteer/index/grid_extents.json`, `grids.<dataset>.error`, read once a page when the Map opens; on 2026-12-21 the ten CMEMS
+  grids USF took down). Any other error (a timeout, a certificate) leaves the grid offered, a layer the link names stays, and no
+  file, a failed answer or one that is not JSON leaves the menu as it was. The rule is the places page's (places #25).
 - **Compare: Then vs Now as two slices of one layer** (`compare.ts`; `t2=<period>` in the hash, shared like `t`, absent = off; the
   "Compare" Toggle beside the Period scrubber, its "Compare with" period and the "Difference" Toggle). The layer is drawn at `t` (the
   scrubber's) and a second grid slot of the same layer at `t2` (`gridSlot`'s `instance`, ids `slot:grid@t2`, map 0.2.3) sits just above
@@ -508,7 +533,7 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   or by its keys (arrows 5 %, Shift 1 %, Home/End, PageUp/PageDown), and its position is `swipe=` in the hash (0..1, three decimals,
   the middle left out; written on release, not on every frame of a drag), as erddap-places had it. Both slots
   draw on **one colour scale**, the union of the two slices' ranges (a `domain` function and `repaint()`), and share one slice per period
-  (`sliceCache.ts`: a period asked twice is fetched once; a request is aborted only when no slot waits for it). **`anom=1`** draws
+  (the engine's `sliceCache`, one per batch of places: a period asked twice is fetched once; a request is aborted only when no slot waits for it). **`anom=1`** draws
   `t2 - t` per cell, computed in the engine's SQL from the two slices (`gridAnomaly.ts`: both into DuckDB-WASM, `anomalySql`, NULL where
   either period has no data), on the diverging `balance` ramp symmetric about 0; as in erddap-places the swipe is hidden and the
   difference covers the map (the slot at `t` is hidden under it). The legend names both periods ("left of the handle 2016-07 · right
@@ -518,7 +543,7 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   anomaly series of the Time strip go with the live series (build week 3).
 - **The climatology Then** (build week 2, erddap-places parity row 32): `t2` may be a year range, `t2=2003-2012`, the mean per cell of
   that range's periods at the month of `t` (July 2003 .. July 2012 for `t=2024-07`; the month of the dataset's latest step when `t` is
-  absent). One slice per period through the shared slices (`sliceCache.ts`), at most three at once (`MEAN_CONCURRENCY`: the mirror
+  absent). One slice per period through the shared slices (the engine's `sliceCache`), at most three at once (`MEAN_CONCURRENCY`: the mirror
   drops requests under parallel load), averaged per cell in the engine's SQL (`gridAnomaly.ts` `meanRows`, `compare.ts` `meanSql`: NULL
   where no period has data). Years outside the dataset's record are left out, and at most 12 periods are averaged (`MAX_MEAN_PERIODS`,
   the first 12 inside the record); a period whose slice fails is left out of the mean and named. The legend says what the mean held:
@@ -553,7 +578,7 @@ values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` 
   place a third of a 390 px frame) and **the short way round the globe** (`placeBox`: the longitudes of every vertex as points on a
   circle, the box the circle less the widest gap, so Papahanaumokuakea is one box over 180 whether the tiles give it as two features or,
   at zoom 1 on a phone, as one whose ring runs from 177 to -162). **A period outside the layer's record draws its last (or first) step**
-  (`gridLayer.ts` `clampStep`, in the shared slices of `gridKind.ts`; `GridLayerSlot.stepOf`), and the legend says so: "2026-08 is
+  (`gridSlice.ts` `clampStep`, in the shared slices of `gridKind.ts`; `GridLayerSlot.stepOf`), and the legend says so: "2026-08 is
   past the record of this layer: its last step, 2025-09-01, is drawn" (`clampLine`; IMERG's final run ends months before the
   metrics). **Turning compare on or off is a history entry** (`hash.ts` `historyStep`; every other change rewrites the entry), so
   Back returns to the view before it and Forward again, the Map following in place (`keys.mjs`: "Back after compare off", "Forward").
@@ -730,7 +755,7 @@ People" (PPG-26-197).
 ## Size budget
 
 `node scripts/size-budget.mjs` after `npm run build`, in gzip: entry JS ≤ 110 kB, all JS except the map chunk ≤ 219 kB (200 until 2026-10-23, 205 until the bar, 210 until Try these, 212 until the Download, 214 until the audit rows, 218 until engine 0.2.0 and catalog 0.8.1),
-the map chunk (MapLibre, pmtiles and the map components) ≤ 330 kB, the report's Download (export JS) ≤ 140 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
+the map chunk (MapLibre, pmtiles and the map components) ≤ 330 kB, the report's Download (export JS) ≤ 140 kB, the layer's steps and the time bar (time JS) ≤ 16 kB, CSS except the map's ≤ 15 kB, the map's CSS ≤ 15 kB.
 At the first deploy (2026-10-20) the entry was 86.5 kB and the CSS 6.7 kB. The map chunk has its own budget because
 MapLibre is about 230 kB gzip and is loaded only when the Map view is opened. With the two pickers (2026-10-20) the entry is 107.0 kB and the CSS 14.98 kB (107.6 and 15.0 with the place sets: their code is the Map's or lives in the lazy panels, and their rules reuse `om-*` classes): the picker panels and their rules load on the first open, and rules that several components repeated live once in `viewer/src/app.css` as `om-*` classes (gzip is per file, so each copy cost bytes). Nothing was raised for the pickers. With the globe and full screen (2026-10-20) the entry is 108.1 kB (the hash key, three icons and the overlay tokens, which live in the inlined theme files) and the CSS 14.99 kB: the `--map-sea` and `--overlay-*` tokens and the Menu rule are in `brand/themes/*.css` (inlined in the JS), not in the entry CSS. Nothing was raised. With the shared selection and the Select section (2026-10-20) the entry was 109.7 kB and the CSS 14.9 kB before the merge with the globe and the report layouts (the toggling rules of `report/tree.ts` load with the first tick or removal, the gazetteer's index loader and the picker panels on first use; the Tree's look-alike CSS moved rather than grew).  After the three merges of 2026-10-20 (globe, report layouts, shared selection) the entry was 111.3 kB, over budget; the
 icon map was 31.5 kB of it, 19.4 kB of that the traced eov- paths, which most views never draw. The generator now writes them
@@ -757,6 +782,14 @@ two lazy chunks have lines of their own, as the `cmems` kind has: **picture JS**
 of Copy picture) and **grid kind JS** ≤ 6 kB (`gridKind.ts`, 3.7 kB, loaded with the first grid layer; before, it was in the map chunk).
 Moving the grid kind out paid for the rest: the map chunk reads 326.4 kB on a laptop (main 326.7; CI read 328.2 for main), the other JS
 215.9 of 218 (main 215.8). Nothing was raised.
+
+With the layer's own steps and the time bar (viewer 0.5.0, 2026-12-21) one more lazy chunk has a line of its own: **time JS** ≤ 16 kB
+(`LayerTime.svelte`, the ◀ ▶ Latest of the layer and `@oceanmetrics/timebar`'s `<om-timebar>`, which it registers on first use: 13.5 kB,
+11.6 of it the element; loaded with the first grid layer, never on a first load). The component has no stylesheet of its own (the CSS
+outside the map is at 14.9 of 15). The grid's rules that only the lazy chunks use (the gazetteer urls, the cell budget, `clampStep`, the
+title, credit and unit, `retryOnce` and `problemText`) moved from `gridLayer.ts` (in the map chunk) to `gridSlice.ts` (the grid kind's
+chunk, 4.5 of 6), which paid for the Map's lazy import and the gone grids' filter (`gridExtents.ts`): on a laptop the map chunk reads
+325.8 kB (main 326.4), the other JS 216.8 (main 217.5), the entry 106.6 (main 107.0). Nothing was raised.
 
 With the order (2026-10-20: the ordering rules, the Matrix's drag and drop and keys, the hash keys) the entry is 96.7 kB of 110 (+4.1), the CSS 14.5 kB of 15 (+1.5: the move buttons, the drop bars and the touch rules of the Matrix, the Order control reuses `om-*` classes), the other JS 195.9 kB of 200 (the Order panel, the picker orders and the table order; the map chunk 290.7 kB);
 the Order panel (`OrderPanel.svelte`) is a lazy chunk. Nothing was raised.

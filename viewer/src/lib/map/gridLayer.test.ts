@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  axisSteps, boxCells, budgetLobes, collectionUrl, dayWords, gridCredit, gridTitle, gridVia, layerChoices, leftOutLine, MIN_VIEW_PX, placesBigEnough, producersOf, sliceAt, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, unitLabel, waitingPlacesLine, waitingWords,
+  dayWords, layerChoices, leftOutLine, MIN_VIEW_PX, placesBigEnough, sliceAt, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, waitingPlacesLine, waitingWords,
 } from './gridLayer.ts'
+import { axisSteps, boxCells, budgetLobes, collectionUrl, gridCredit, gridTitle, gridVia, producersOf, unitLabel } from './gridSlice.ts'
 import type { MapPart } from './parts.ts'
 import { gridOutline } from '@oceanmetrics/map'
 

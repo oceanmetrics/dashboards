@@ -7,7 +7,9 @@
 // Alt+arrow and the Move buttons move a header, a drag onto another header of its group does, grouping off lifts the limit, and the Order control.
 // then the audit rows of 2026-12-20: the Place view's rows, a wrong place link, the Matrix's key and the tour for meetings.
 // last, build week 2: `l` turns the Map's compare mode on and off (t2), Back and Forward walk it (each turn is a history entry), `l` does
-// nothing while typing, goes to the layer select without a layer, and Help ▾ → Keyboard shortcuts lists it.
+// nothing while typing, goes to the layer select without a layer, and Help ▾ → Keyboard shortcuts lists it. then round 3 (2026-12-21):
+// a daily layer's own steps under the Map: Tab reaches "Next step", Enter steps a day (t=2024-07-16, the history entry replaced),
+// and Latest leaves t out.
 //   node viewer/scripts/keys.mjs [--url https://oceanmetrics.io/dashboards/] [--data <catalog base URL>]
 import puppeteer from 'puppeteer-core'
 
@@ -17,6 +19,9 @@ const URL_BASE = arg('--url', 'http://localhost:5181/')
 const DATA = arg('--data', '')
 // the query every page opens with: the light theme, and the catalog base when asked for
 const Q = '?theme=light' + (DATA ? `&data=${encodeURIComponent(DATA)}` : '')
+// with --data the published catalog answers 404 to coverage/index.json until it has the parts and the loader leaves that body
+// unread, so the page is never idle by networkidle0's count (shoot.mjs does the same)
+const IDLE = DATA ? 'networkidle2' : 'networkidle0'
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, defaultViewport: { width: 1440, height: 900 } })
 const page = await browser.newPage()
@@ -35,7 +40,7 @@ const tabUntil = async (pred, max = 600) => {
   return null
 }
 
-await page.goto(`${URL_BASE}${Q}#axes=p`, { waitUntil: 'networkidle0' })
+await page.goto(`${URL_BASE}${Q}#axes=p`, { waitUntil: IDLE })
 await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
 
 // a Matrix cell, its drawer, Esc, focus back
@@ -60,7 +65,7 @@ check(!!link, `Tab reaches a place link to the places page${link ? ` ("${link.f.
 if (link) check(await page.evaluate(() => document.activeElement?.getAttribute('target') === '_blank'), 'the place link opens in a new tab')
 // the Place view's controls
 await page.goto('about:blank')
-await page.goto(`${URL_BASE}${Q}#view=place&place=ONMS:CINMS`, { waitUntil: 'networkidle0' })
+await page.goto(`${URL_BASE}${Q}#view=place&place=ONMS:CINMS`, { waitUntil: IDLE })
 await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
 {
   const ctl = await tabUntil(f => f.tag === 'BUTTON', 60)
@@ -69,7 +74,7 @@ await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
 
 // the summary bar: the sort select, the pager, the fold (the political set, every indicator)
 await page.goto('about:blank')
-await page.goto(`${URL_BASE}${Q}#pi=set:political&ii=all`, { waitUntil: 'networkidle0' })
+await page.goto(`${URL_BASE}${Q}#pi=set:political&ii=all`, { waitUntil: IDLE })
 await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
 {
   const sel = await tabUntil(f => f.tag === 'SELECT', 200)
@@ -100,7 +105,7 @@ await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
 
 // the default matrix: indicators in rows, places in columns
 await page.goto('about:blank')   // a fresh load: a hash-only change would keep the page, and the focus, as it was
-await page.goto(`${URL_BASE}${Q}`, { waitUntil: 'networkidle0' })
+await page.goto(`${URL_BASE}${Q}`, { waitUntil: IDLE })
 await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
 const indRows = await page.evaluate(() => !!document.querySelector('table.matrix.indrows'))
 check(indRows, 'the default matrix has indicators in rows')
@@ -124,7 +129,7 @@ if (cell2) {
 // the way there and back: a cell -> its drawer -> "Open in place view" (the Place view opens on that indicator: its card
 // first, focus on its heading) -> the breadcrumb's Matrix link (the drawer reopens on the cell) -> Esc -> focus on the cell
 await page.goto('about:blank')
-await page.goto(`${URL_BASE}${Q}`, { waitUntil: 'networkidle0' })
+await page.goto(`${URL_BASE}${Q}`, { waitUntil: IDLE })
 await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
 const cell3 = await tabUntil(f => f.tag === 'BUTTON' && /\bcell\b/.test(f.cls))
 if (cell3) {
@@ -152,7 +157,7 @@ if (cell3) {
 // Tab to the first remove button of a kind, press Enter: the hash gets px= (place) or ix= (indicator), focus stays on a button
 for (const [kind, key] of [['place', 'px='], ['indicator', 'ix=']]) {
   await page.goto('about:blank')   // a fresh load: a hash-only change would keep the page, and the focus, as it was
-  await page.goto(`${URL_BASE}${Q}`, { waitUntil: 'networkidle0' })
+  await page.goto(`${URL_BASE}${Q}`, { waitUntil: IDLE })
   await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
   await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
   const rm = await tabUntil(f => f.tag === 'BUTTON' && f.kind === kind && /^Remove .* from the matrix$/.test(f.label ?? ''), 1500)
@@ -169,7 +174,7 @@ for (const [kind, key] of [['place', 'px='], ['indicator', 'ix=']]) {
 
 // the Report view: Tab reaches Edit, Enter opens the builder (preset, layout, style: no trees, the Select section above the tabs chooses)
 await page.goto('about:blank')
-await page.goto(`${URL_BASE}${Q}#view=report&pi=coll:noaa_sanctuaries&layout=scorecard`, { waitUntil: 'networkidle0' })
+await page.goto(`${URL_BASE}${Q}#view=report&pi=coll:noaa_sanctuaries&layout=scorecard`, { waitUntil: IDLE })
 await page.waitForSelector('.lens[data-state=done] .rv', { timeout: 30000 })
 const edit = await tabUntil(f => f.tag === 'BUTTON' && f.label === 'Edit', 80)
 check(!!edit, `report: Tab reaches the Edit button${edit ? ` (${edit.presses} presses)` : ''}`)
@@ -183,7 +188,7 @@ if (edit) {
 // results, Space or Enter chooses, Esc closes and focus returns to the button
 const fresh = async hash => {
   await page.goto('about:blank')
-  await page.goto(`${URL_BASE}${Q}${hash}`, { waitUntil: 'networkidle0' })
+  await page.goto(`${URL_BASE}${Q}${hash}`, { waitUntil: IDLE })
   await page.waitForSelector('.lens[data-state=done]', { timeout: 30000 })
   await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
 }
@@ -536,7 +541,7 @@ check(!(await page.evaluate(() => /[#&]t2=/.test(location.hash))), 'l while typi
 await page.evaluate(() => document.getElementById('k-probe')?.remove())
 // with no layer under the map, l goes to the layer select and says why
 await page.goto('about:blank')
-await page.goto(`${URL_BASE}${Q}#view=map&ind=erddap:dhw_5km:CRW_SST:mean`, { waitUntil: 'networkidle0' })
+await page.goto(`${URL_BASE}${Q}#view=map&ind=erddap:dhw_5km:CRW_SST:mean`, { waitUntil: IDLE })
 await page.waitForSelector('.map[data-state]', { timeout: 60000 })
 await page.keyboard.press('l')
 check(await page.evaluate(() => document.activeElement?.tagName === 'SELECT' && /Layer under the map/.test(document.activeElement?.closest('.group')?.textContent ?? '')), 'l without a layer: focus on the "Layer under the map" select')
@@ -548,6 +553,24 @@ check(kb, 'Help ▾ has "Keyboard shortcuts"')
 if (kb) {
   await page.evaluate(() => [...document.querySelectorAll('.mbon-menu .panel button')].find(b => /Keyboard/.test(b.textContent ?? ''))?.click())
   check(await page.waitForFunction(() => /compare two periods/.test(document.getElementById('keys')?.textContent ?? ''), { timeout: 5000 }).then(() => true, () => false), 'the Keyboard list names l (compare two periods)')
+}
+
+// round 3: the layer's own steps (LayerTime.svelte), by keys alone
+await page.goto('about:blank')
+await page.goto(`${URL_BASE}${Q}#view=map&pi=ONMS:FKNMS&place=ONMS:FKNMS&layer=grid:dhw_5km:CRW_SST&t=2024-07-15`, { waitUntil: 'domcontentloaded' })
+const stepsIn = await page.waitForFunction(() => [...document.querySelectorAll('.steps button')].some(b => /^Next step/.test(b.getAttribute('aria-label') ?? '')), { timeout: 120000 }).then(() => true, () => false)
+check(stepsIn, 'a daily layer shows its own steps under the map (◀ ▶ Latest)')
+if (stepsIn) {
+  const len0 = await page.evaluate(() => history.length)
+  const next = await tabUntil(f => /^Next step/.test(f.label ?? ''))
+  check(!!next, `Tab reaches "Next step"${next ? ` (${next.presses} presses)` : ''}`)
+  await page.keyboard.press('Enter')
+  check(await page.waitForFunction(() => /[#&]t=2024-07-16(&|$)/.test(location.hash), { timeout: 10000 }).then(() => true, () => false), `Enter on Next step: t=2024-07-16 (${await page.evaluate(() => location.hash)})`)
+  check(await page.evaluate(() => history.length) === len0, 'a step replaces the history entry (no new one)')
+  const latest = await tabUntil(f => f.label === 'Latest', 10)
+  check(!!latest, 'Tab from Next step reaches Latest')
+  await page.keyboard.press('Enter')
+  check(await page.waitForFunction(() => !/[#&]t=/.test(location.hash), { timeout: 10000 }).then(() => true, () => false), 'Enter on Latest: t left out of the hash')
 }
 
 await browser.close()

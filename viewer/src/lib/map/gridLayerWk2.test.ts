@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import { PatientFetchError } from '@oceanmetrics/engine'
 import { RAMPS } from '@oceanmetrics/map'
-import { cellCountLine, cellReadout, cellRows, clampLine, clampStep, datasetMissing, latLonText, MISSING_DATASET, palOf, paletteShown, problemText, rampChoices, readoutPlace, retryOnce, saysDatasetMissing } from './gridLayer.ts'
+import { cellCountLine, cellReadout, cellRows, clampLine, latLonText, MISSING_DATASET, palOf, paletteShown, rampChoices, readoutPlace, saysDatasetMissing } from './gridLayer.ts'
+import { clampStep, datasetMissing, problemText, retryOnce } from './gridSlice.ts'
 
 describe('the cells sliced, in the legend (row 19)', () => {
   const pp = [{ id: 'NMS:CINMS', cells: 2345, boundary: 210 }, { id: 'NMS:MBNMS', cells: 61234, boundary: 1890 }, { id: 'NMS:TBNMS', cells: 0, boundary: 0 }]

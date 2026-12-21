@@ -16,7 +16,8 @@
   // the cell under the pointer (or a tap) is read out beside it and in the legend, the legend counts the cells sliced (in all
   // and per place), and a failed slice gets a Retry. `l` turns the compare mode on and off (keys.ts).
   // the layout (audit 2026-12-19: the map started below five strips of controls): one sentence of what is drawn (sentence.ts),
-  // one bar of controls, the map, and under it the Period strip, where the time bar goes once `<om-timebar>` is released.
+  // one bar of controls, the map, and under it the Period strip; with a grid layer the layer's own steps (◀ ▶ Latest) and the
+  // time bar (`<om-timebar>`, the selected place's record) join it, from a lazy chunk (LayerTime.svelte).
   // the grid layer slices the selected place first, then the places that come into view (gridLayer.ts `sliceOrder`), and the
   // map says what it waits on (gridLayer.ts `waitingWords`). Copy picture makes the map, its legend and credit one PNG (picture.ts)
   import { onMount, untrack } from 'svelte'
@@ -43,6 +44,7 @@
   import type { MapItem } from './classes.ts'
   import { dataCredit, partsCredit, slotCredit } from './credit.ts'
   import { parseLayerKey, registerSlotKind, slotFor } from './layerSlot.ts'
+  import { loadGoneGrids, withoutGone } from './gridExtents.ts'
   import type { LayerSlot, SlotKind } from './layerSlot.ts'
   import { CMEMS_KIND, isCmemsLayer, SERVER_DRAWN_LINE, withCmemsChoices } from './cmemsChoices.ts'
   import type { CmemsSlot } from './cmemsKind.ts'
@@ -253,7 +255,10 @@
     } catch (e) { slotError = `The layer ${layerKey} cannot be drawn here (${e instanceof Error ? e.message : String(e)}).` }
     return () => { live = false }
   })
-  const layerOptions = $derived(withCmemsChoices(withDefaultLayer(layerChoices(m.indicators, ind, view.layer))))
+  // a grid its server no longer holds is left out (gridExtents.ts: the gazetteer's last measure, read once a page); the link's layer stays
+  let gone = $state.raw<Set<string> | null>(null)
+  onMount(() => { loadGoneGrids().then(g => { gone = g }) })
+  const layerOptions = $derived(withoutGone(withCmemsChoices(withDefaultLayer(layerChoices(m.indicators, ind, view.layer))), gone, view.layer))
   // Copernicus Marine's tiles are drawn by its server: no second period, no difference, no palette of ours (cmemsLayer.ts)
   const serverDrawn = $derived(isCmemsLayer(view.layer))
   const cm = $derived((slot as CmemsSlot | null)?.serverDrawn ? (slot as CmemsSlot) : null)
@@ -348,6 +353,11 @@
     const later = waitingPlacesLine(notSliced)
     return line + (moved ? ` · ${moved}` : '') + (left ? ` · ${left}` : '') + (later ? ` · ${later}` : '')
   })
+
+  // the layer's own steps and the time bar: their own chunk, loaded with the first grid layer (LayerTime.svelte)
+  let LayerTime = $state.raw<typeof import('./LayerTime.svelte').default | null>(null)
+  const gslot = $derived((slot as GridLayerSlot | null)?.steps ? (slot as GridLayerSlot) : null)
+  $effect(() => { if (gslot && !LayerTime) import('./LayerTime.svelte').then(c => { LayerTime = c.default }) })
 
   // the day the layer's slice drew, under the Period scrubber: the period is the indicator's, the step the layer's (gridLayer.ts sliceAt)
   const layerDay = $derived.by(() => {
@@ -619,7 +629,7 @@
           <p class="msg" role="status">{gaz ? 'Drawing the places…' : 'Reading the place layers from the gazetteer…'}</p>
         {/if}
       </div>
-      <!-- the Period strip under the map: the time bar (<om-timebar>) takes this place once it is released -->
+      <!-- the Period strip under the map, and with a grid layer its own steps and the time bar -->
       <div class="timebar">
         {#if periods.length > 1}
           <TimeScrubber label="Period" n={periods.length} value={idxNow} {win} defaultWin={winDefault} format={periodWord} formatEdge={periodPlain}
@@ -629,6 +639,7 @@
         {/if}
         {#if valuesError}<span class="warn" role="status">The record did not load, so only the latest period is shown ({valuesError}).</span>{/if}
         {#if layerDay}<span class="hint layer-day">Layer under the places: {layerDay}</span>{/if}
+        {#if LayerTime && gslot}<LayerTime slot={gslot} tick={slotTick} {view} {values} {model} {ind} loading={!values && !valuesError} {onpatch} />{/if}
       </div>
       <p class="credits">
         {credit}
