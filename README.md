@@ -138,7 +138,7 @@ custom element's shadow root too, arrow keys move through the list). A tick is a
   (`PlacePanel.svelte`): **every polygon collection of the gazetteer** (`layers.json`; lines and points are not offered), computed or not,
   grouped by theme with its number of places; one search over places and collections; a collection's places as a table (filter, Chosen
   only, Choose all, Choose none, 100 a page) beside a **map** of them (`PickerMap.svelte`, bound by `bindPickerMap`: a click chooses a
-  place, the place under the pointer lights its row; a collection with no PMTiles of ours, such as Marine Regions' EEZs, draws nothing and
+  place, the place under the pointer lights its row; a collection the gazetteer has no PMTiles for draws nothing, and
   the table still chooses); the chosen places and whole collections as chips. The element reads the gazetteer through `@oceanmetrics/places`
   (`layers.json` when it opens, `index/places_index.parquet` on the first search or collection opened). **Choose all is the whole
   collection** (`choose-all="collection"`): one chip and the rule `coll:<slug>`; unticking one of its places keeps the rule and excludes

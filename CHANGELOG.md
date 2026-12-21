@@ -8,8 +8,8 @@ The place picker is `@oceanmetrics/places-ui`'s `<om-place-picker>` (`@oceanmetr
 IND-11: the place picker was a list of names and ids with no map; the Dashboards part of PLT-01).
 
 - **A map in the place picker.** A collection's places are a table beside a map of them: a click on the map chooses a place, the place
-  under the pointer lights its row, and the map frames the collection when it opens. A collection with no tiles of ours (Marine
-  Regions' EEZs, the high seas by FAO area) draws nothing and the table still chooses. On a phone the map is a band above the table.
+  under the pointer lights its row, and the map frames the collection when it opens. A collection the gazetteer has no tiles for
+  draws nothing, and the table still chooses. On a phone the map is a band above the table.
 - **The collections by theme** (Protection, Habitat, Energy, Boundaries, ...), each with its number of places and its kind of place; one
   search over places and collections; a collection's places with a filter, Chosen only, Choose all and Choose none, 100 a page, with
   each place's area; the chosen places as chips with ×.
