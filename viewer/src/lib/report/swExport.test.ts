@@ -73,11 +73,11 @@ describe('planSwBundle', () => {
     expect(plan.stem).toMatch(/^sanctuarywatch_[0-9a-f]{12}$/)
     expect(planSwBundle([A], [SST], results, ctx()).stem).toBe('sanctuarywatch_NMS_A')
   })
-  it('the file list is the job\'s: a folder per figure with data.json, settings.json, settings.md, captions.md, alt.txt, and figures.csv', () => {
+  it('the file list is the job\'s: a folder per figure with data.json, data.csv, settings.json, settings.md, captions.md, alt.txt, and figures.csv', () => {
     const files = swBundleFiles(plan.figures, { line: 'c-line', ref: 'c-ref', window: 'c-win', off: 'c-off' }, 'Interactive')
     expect(files.map(f => f.path)).toEqual([
-      ...['data.json', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `NMS_A__sst/${n}`),
-      ...['data.json', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `NMS_B__sst/${n}`),
+      ...['data.json', 'data.csv', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `NMS_A__sst/${n}`),
+      ...['data.json', 'data.csv', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `NMS_B__sst/${n}`),
       'figures.csv',
     ])
     const data = JSON.parse(files[0].text)

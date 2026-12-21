@@ -67,15 +67,23 @@ jobs:
           export PATH=/opt/homebrew/bin:$PATH
           uv run python -m om_indicators.store get indicators/coverage.parquet "$RUNNER_TEMP/published_coverage.parquet"
           npm run -s changes:build -- catalog --prev "$RUNNER_TEMP/published_coverage.parquet"
-      # the SanctuaryWatch pilot figures (plan §7): the bundle for CINMS, its PNGs drawn by the deployed embed route,
-      # published under indicators/sanctuarywatch/ so each figure.png keeps a stable URL. a failure here never blocks
-      # the catalog
-      - name: SanctuaryWatch figures (CINMS)
+      # the SanctuaryWatch files (plan §7) for every sanctuary: per figure data.json, data.csv, figure.png (drawn by the
+      # deployed embed route) and the text files, an index.json per place and one for the collection, published under
+      # indicators/sanctuarywatch/ so each keeps a stable URL that sites read live (fk-esr-info's data.csv, the plugin's
+      # External image). a failure here never blocks the catalog, but it is said: a warning on the run and a line in its
+      # summary (the step failed quietly from 2026-10-23 to 2026-12-21 on a stale import)
+      - name: SanctuaryWatch files (every sanctuary)
+        id: sanctuarywatch
         continue-on-error: true
         run: |
           export PATH=/opt/homebrew/bin:$PATH
           CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-            node --experimental-strip-types scripts/sanctuarywatch_bundle.ts --place ONMS:CINMS --catalog catalog --png
+            node --experimental-strip-types scripts/sanctuarywatch_bundle.ts --coll noaa_sanctuaries --catalog catalog --png
+      - name: say a failed SanctuaryWatch step
+        if: steps.sanctuarywatch.outcome == 'failure'
+        run: |
+          echo "::warning title=SanctuaryWatch files not rebuilt::the SanctuaryWatch step failed; the published files under indicators/sanctuarywatch/ keep yesterday's values (see that step's log)"
+          echo "**SanctuaryWatch files not rebuilt**: the step failed; see its log." >> "$GITHUB_STEP_SUMMARY"
       - name: publish
         if: github.event_name == 'schedule' || inputs.publish
         run: scripts/publish_catalog.sh catalog

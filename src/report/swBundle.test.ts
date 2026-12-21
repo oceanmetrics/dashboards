@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { assess } from '@oceanmetrics/status'
-import { swCaptions, swDataJson, swFiguresCsv, swSettings, swStagingRow } from './sanctuarywatch.ts'
+import { swCaptions, swDataCsv, swDataJson, swFiguresCsv, swSettings, swStagingRow } from './sanctuarywatch.ts'
 import type { SwFigure } from './sanctuarywatch.ts'
 import { swBundleFiles, swFigureFiles } from './swBundle.ts'
 
@@ -18,11 +18,12 @@ const A = fig('ONMS:CINMS', 'Channel Islands', 'erddap:sst'), B = fig('ONMS:FKNM
 
 describe('swFigureFiles', () => {
   it('a figure\'s five text files, in the order the job writes them', () => {
-    expect(swFigureFiles(A, COLORS).map(f => f.name)).toEqual(['data.json', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'])
+    expect(swFigureFiles(A, COLORS).map(f => f.name)).toEqual(['data.json', 'data.csv', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'])
   })
   it('each file is what sanctuarywatch.ts builds', () => {
-    const [data, settings, , captions, alt] = swFigureFiles(A, COLORS)
+    const [data, csv, settings, , captions, alt] = swFigureFiles(A, COLORS)
     expect(JSON.parse(data.text)).toEqual(swDataJson(A))
+    expect(csv.text).toBe(swDataCsv(A))
     expect(JSON.parse(settings.text)).toEqual(swSettings(A, COLORS))
     expect(captions.text).toBe(swCaptions(A).md)
     expect(alt.text).toBe(A.alt + '\n')
@@ -34,8 +35,8 @@ describe('swBundleFiles', () => {
   const files = swBundleFiles([A, B], COLORS, 'Interactive')
   it('a folder per place and indicator, then figures.csv', () => {
     expect(files.map(f => f.path)).toEqual([
-      ...['data.json', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `ONMS_CINMS__erddap_sst/${n}`),
-      ...['data.json', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `ONMS_FKNMS__erddap_sst/${n}`),
+      ...['data.json', 'data.csv', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `ONMS_CINMS__erddap_sst/${n}`),
+      ...['data.json', 'data.csv', 'settings.json', 'settings.md', 'captions.md', 'alt.txt'].map(n => `ONMS_FKNMS__erddap_sst/${n}`),
       'figures.csv',
     ])
   })
