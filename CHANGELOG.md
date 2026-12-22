@@ -2,6 +2,23 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.10.0 (2026-12-22)
+
+- **The 15 Copernicus Marine series come from Copernicus Marine again.** Salinity, bottom temperature, mixed layer
+  depth, pH, DIC, pCO2, oxygen, nitrate, phosphate, silicate, iron, chlorophyll, phytoplankton, zooplankton and primary
+  production at the 18 sanctuaries came from USF IMaRS's ERDDAP re-serves, which USF dropped on 2026-12-21. Their 270
+  units are now computed by om-extract 0.7.0 from Copernicus Marine's own STAC and ARCO Zarr stores (`--cmems`), with no
+  ERDDAP: the same rule, mask and SQL, the surface level, the analysis-forecast record ended 15 days before the run
+  (2021-10 to 2026-11 for the monthly ones; the daily physics to 15 days ago), weekly. Florida Keys gets them for the
+  first time under its NOAA outline.
+- **The metric ids change**: `erddap:cmems_salinity:so:mean` is `copernicus:cmems_mod_glo_phy-so_anfc_0.083deg_P1M-m:so:mean`,
+  and so on for the 15 (`config/indicators.yml`); a saved link to an old id finds no metric. The `copernicus` family
+  (`manifest.PRODUCERS`: om-extract, the dataset cited by Copernicus Marine's line, described by Copernicus Marine's STAC)
+  is read by the same adapter. The shorts say "2021–" where they said "2021–25".
+- The accept list of the mask fix keeps 22 lines: the 69 USF units left with their units. The Python package
+  (`om-indicators`) goes to 0.3.0 (the family, `manifest.copernicus_dataset()`, `erddap_places.dataset_doc()`,
+  `requests.job_family()`).
+
 ## 0.9.1 (2026-12-21)
 
 - **Papahanaumokuakea's grid slice shows on the national map.** `@oceanmetrics/map` 0.4.2 never simplifies a grid slot's

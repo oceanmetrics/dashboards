@@ -977,3 +977,23 @@ def test_read_extra_items_from_a_file(tmp_path):
   p.write_text(json.dumps({"not": "a list"}))
   with pytest.raises(ValueError):
     ep.read_extra_items(str(p))
+
+
+# ---- the Copernicus Marine series (om-extract 0.7.0: read from Copernicus Marine's own ARCO stores) ----
+
+def test_a_copernicus_marine_dataset_is_the_copernicus_family_and_an_erddap_one_stays_erddap():
+  assert ep.indicator_id("cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m", "dissic", False) == \
+    "copernicus:cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m:dissic:mean"
+  assert ep.indicator_id("cmems_salinity", "so", False) == "erddap:cmems_salinity:so:mean"     # the USF re-serve's id
+  assert ep.indicator_id("dhw_5km", "CRW_BAA", True) == "erddap:dhw_5km:CRW_BAA:share"
+
+
+def test_the_dataset_of_a_copernicus_marine_item_is_read_from_its_stac_never_from_an_erddap_collection():
+  from fake_cm_stac import DS, fetch_json
+  urls = []
+  doc = ep.dataset_doc(fetch_json(urls), "https://storage.example/gazetteer", DS)
+  assert urls and not any("/erddap/" in u for u in urls)
+  assert doc["cube:variables"]["dissic"]["unit"] == "mol m-3" and doc["sci:citation"].startswith("E.U. Copernicus Marine")
+  seen = []
+  ep.dataset_doc(lambda u: seen.append(u) or {"id": "erddap/dhw_5km"}, "https://storage.example/gazetteer", "dhw_5km")
+  assert seen == ["https://storage.example/gazetteer/erddap/dhw_5km/collection.json"]

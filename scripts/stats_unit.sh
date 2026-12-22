@@ -4,7 +4,10 @@
 # 2026-10-24, week 1: the compare gate).
 #
 #   stats_unit.sh compute OUT          om-extract run (the chunked engine and its stats item) into OUT/gazetteer/stats
-#                                      and OUT/run, for REQ_PLACE, REQ_COLL, REQ_DATASET, REQ_VARIABLE (check-job's)
+#                                      and OUT/run, for REQ_PLACE, REQ_COLL, REQ_DATASET, REQ_VARIABLE (check-job's). a
+#                                      Copernicus Marine dataset (`cmems_mod_...`, `cmems_obs...`) is read from
+#                                      Copernicus Marine's own STAC and ARCO store (`--cmems`, om-extract 0.7.0), never
+#                                      through an ERDDAP; any other dataset from its gazetteer ERDDAP collection
 #   stats_unit.sh gate OUT             the published file of the same unit from the storage host (if any) against the
 #                                      engine's: `om-extract compare --allow-newer` (the criterion of 2026-10-23 on the
 #                                      published window, the engine's newer days allowed; no published file is the
@@ -37,7 +40,8 @@
 # OM_CADENCE (daily: `due`, the default, runs the units due on the day; `all` every unit), OM_TODAY (daily: the UTC date
 # the cadence is read against, yyyy-mm-dd; default today).
 #
-# the accept list, config/mask_changes_2026-12.tsv: the 91 units whose mask gains cells from om-extract 0.6.8 on. the gate
+# the accept list, config/mask_changes_2026-12.tsv: the units whose mask gains cells from om-extract 0.6.8 on (91, then 22
+# once the USF cmems_* units left on 2026-12-22). the gate
 # passes it to the engine (`compare --accept-mask`) when the engine has that option (0.6.9), with the published file's
 # provenance beside the published file; an older engine is called as before. so the switch is the om-extract `rev` in
 # pyproject.toml (then `uv lock`): moving it to 0.6.9 or later brings the new mask and the list together. the rule itself
@@ -54,6 +58,8 @@ ACCEPT_MASK="$(dirname "$SELF")/../config/mask_changes_2026-12.tsv"
 
 need() { for v in "$@"; do [ -n "${!v:-}" ] || { echo "error: $v is not set" >&2; exit 2; }; done; }
 key() { echo "gazetteer/stats/$REQ_DATASET/$REQ_VARIABLE/$REQ_PLACE.parquet"; }
+# a Copernicus Marine dataset id (om_extract.readers.arco.is_cmems)
+is_cmems() { [[ "$1" =~ ^cmems_(mod|obs)[-_] ]]; }
 tag() { echo "$REQ_DATASET/$REQ_VARIABLE/$REQ_PLACE"; }
 
 compute() {
@@ -62,10 +68,15 @@ compute() {
   # the place from the gazetteer (a reference collection from the runner's private copy, PLACES_INTERNAL), the whole
   # record through the chunk store (kept between runs outside the checkout, so a run fetches only the chunks it lacks),
   # and erddap-places' stats/ layout with its STAC item under OUT/gazetteer/stats
+  local -a src
+  if is_cmems "$REQ_DATASET"; then
+    src=(--cmems "$REQ_DATASET")
+  else
+    src=(--collection "https://storage.oceanmetrics.io/gazetteer/erddap/$REQ_DATASET/collection.json")
+  fi
   rm -rf "$out"
   mkdir -p "$out"
-  uv run om-extract run \
-    --collection "https://storage.oceanmetrics.io/gazetteer/erddap/$REQ_DATASET/collection.json" \
+  uv run om-extract run "${src[@]}" \
     --place "$REQ_PLACE" --coll "$REQ_COLL" --var "$REQ_VARIABLE" \
     --chunks "${OM_CHUNKS:-$HOME/.cache/oceanmetrics/chunks}" \
     --stats-dir "$out/gazetteer/stats" --out "$out/run"
@@ -164,7 +175,7 @@ due() {
 }
 
 daily() {
-  local units=$1 root=$2 tries outage=0 i ok place coll dataset variable cadence rest d t k v rc notdue=0
+  local units=$1 root=$2 tries outage=0 i ok place coll dataset variable cadence rest d t k v rc fam notdue=0
   local -a published=() passed=() refused=() skipped=() failed=() gone=()
   local gone_ds=" "
   local wait="${OM_RETRY_WAIT:-600}" max="${OM_TRIES:-4}" mode="${OM_CADENCE:-due}" today="${OM_TODAY:-$(date -u +%F)}"
@@ -186,8 +197,9 @@ daily() {
     # the unit checked like any job (check-job), then passed on as REQ_*
     d="$root/$(printf '%s_%s_%s' "$dataset" "$variable" "$place" | tr ':/' '--')"
     mkdir -p "$d"
-    jq -n --arg place "$place" --arg coll "$coll" --arg dataset "$dataset" --arg variable "$variable" \
-      '{place: $place, coll: $coll, dataset: $dataset, variable: $variable, indicator: ("erddap:" + $dataset + ":" + $variable + ":mean")}' \
+    if is_cmems "$dataset"; then fam=copernicus; else fam=erddap; fi
+    jq -n --arg place "$place" --arg coll "$coll" --arg dataset "$dataset" --arg variable "$variable" --arg fam "$fam" \
+      '{place: $place, coll: $coll, dataset: $dataset, variable: $variable, indicator: ($fam + ":" + $dataset + ":" + $variable + ":mean")}' \
       > "$d/job.json"
     if ! uv run python -m om_indicators.requests check-job "$d/job.json" > "$d/job.env"; then
       failed+=("$dataset/$variable/$place (a malformed unit)"); continue

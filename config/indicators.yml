@@ -74,8 +74,10 @@ indicators:
     category: {onms: habitat, names: biological, eov: ocean-colour}
     eov_match: related
 
-  # ---- erddap-places: CMEMS Global Ocean Physics (monthly, USF IMaRS ERDDAP) ----
-  - id: "erddap:cmems_altimetry:tob:mean"
+  # ---- Copernicus Marine global physics analysis-forecast, from its own ARCO stores (om-extract, no ERDDAP) ----
+  # until 2026-12-21 these were `erddap:cmems_altimetry:*` and `erddap:cmems_salinity:so` of the USF IMaRS ERDDAP re-serves,
+  # which USF dropped; the series, place by place, are recomputed from Copernicus Marine (scripts/parity_units.tsv)
+  - id: "copernicus:cmems_mod_glo_phy_anfc_0.083deg_P1D-m:tob:mean"
     title: Sea bottom temperature (CMEMS)
     short: Bottom temperature
     variable: bottom-temperature
@@ -85,7 +87,7 @@ indicators:
     decimals: 2
     category: {onms: water-quality, names: physical-chemical, eov: subsurface-temperature}
     eov_match: exact
-  - id: "erddap:cmems_altimetry:mlotst:mean"
+  - id: "copernicus:cmems_mod_glo_phy_anfc_0.083deg_P1D-m:mlotst:mean"
     title: Mixed layer depth (CMEMS)
     short: Mixed layer depth
     variable: mixed-layer-depth
@@ -95,7 +97,7 @@ indicators:
     decimals: 1
     category: {onms: water-quality, names: physical-chemical, eov: physics}
     eov_match: discipline
-  - id: "erddap:cmems_salinity:so:mean"
+  - id: "copernicus:cmems_mod_glo_phy-so_anfc_0.083deg_P1M-m:so:mean"
     title: Sea surface salinity (CMEMS, 0.5 m)
     short: Salinity
     variable: salinity
@@ -106,12 +108,12 @@ indicators:
     category: {onms: water-quality, names: physical-chemical, eov: sea-surface-salinity}
     eov_match: exact
 
-  # ---- erddap-places: CMEMS Global Biogeochemistry (monthly, surface 0.5 m) ----
-  # the CMEMS analysis-forecast on the IMaRS ERDDAP (2021-10 to 2025-02): each variable that the long BGC hindcast
+  # ---- Copernicus Marine global biogeochemistry analysis-forecast (monthly, surface 0.5 m), from its own ARCO stores ----
+  # the CMEMS analysis-forecast (2021-10 on; until 2026-12-21 `erddap:cmems_biogeochem_*` of the IMaRS ERDDAP): each variable that the long BGC hindcast
   # (eco-indicators, 1993-) also carries is not preferred, and the hindcast leads the series.
-  - id: "erddap:cmems_biogeochem_carbon:ph:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m:ph:mean"
     title: pH (CMEMS analysis, 0.5 m)
-    short: pH (2021–25)
+    short: pH (2021–)
     variable: ph
     preferred: false
     series: cmems-carbonate
@@ -120,7 +122,7 @@ indicators:
     decimals: 3
     category: {onms: water-quality, names: physical-chemical, eov: inorganic-carbon}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_carbon:dissic:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m:dissic:mean"
     title: Dissolved inorganic carbon (CMEMS analysis, 0.5 m)
     short: DIC
     variable: dic
@@ -129,9 +131,9 @@ indicators:
     decimals: 3
     category: {onms: water-quality, names: physical-chemical, eov: inorganic-carbon}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_co2:spco2:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-co2_anfc_0.25deg_P1M-m:spco2:mean"
     title: Surface pCO₂ (CMEMS analysis)
-    short: pCO₂ (2021–25)
+    short: pCO₂ (2021–)
     variable: pco2
     preferred: false
     series: cmems-carbonate
@@ -139,9 +141,9 @@ indicators:
     decimals: 1
     category: {onms: water-quality, names: physical-chemical, eov: inorganic-carbon}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_pp:o2:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-bio_anfc_0.25deg_P1M-m:o2:mean"
     title: Dissolved oxygen (CMEMS analysis, 0.5 m)
-    short: Oxygen (2021–25)
+    short: Oxygen (2021–)
     variable: oxygen
     preferred: false
     series: cmems-oxygen
@@ -150,9 +152,9 @@ indicators:
     decimals: 1
     category: {onms: water-quality, names: physical-chemical, eov: oxygen}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_nutrients:no3:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-nut_anfc_0.25deg_P1M-m:no3:mean"
     title: Nitrate (CMEMS analysis, 0.5 m)
-    short: Nitrate (2021–25)
+    short: Nitrate (2021–)
     variable: nitrate
     preferred: false
     series: cmems-nutrients
@@ -161,9 +163,9 @@ indicators:
     decimals: 2
     category: {onms: water-quality, names: physical-chemical, eov: nutrients}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_nutrients:po4:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-nut_anfc_0.25deg_P1M-m:po4:mean"
     title: Phosphate (CMEMS analysis, 0.5 m)
-    short: Phosphate (2021–25)
+    short: Phosphate (2021–)
     variable: phosphate
     preferred: false
     series: cmems-nutrients
@@ -171,9 +173,9 @@ indicators:
     decimals: 3
     category: {onms: water-quality, names: physical-chemical, eov: nutrients}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_nutrients:si:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-nut_anfc_0.25deg_P1M-m:si:mean"
     title: Silicate (CMEMS analysis, 0.5 m)
-    short: Silicate (2021–25)
+    short: Silicate (2021–)
     variable: silicate
     preferred: false
     series: cmems-nutrients
@@ -181,9 +183,9 @@ indicators:
     decimals: 2
     category: {onms: water-quality, names: physical-chemical, eov: nutrients}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_nutrients:fe:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-nut_anfc_0.25deg_P1M-m:fe:mean"
     title: Dissolved iron (CMEMS analysis, 0.5 m)
-    short: Iron (2021–25)
+    short: Iron (2021–)
     variable: iron
     preferred: false
     series: cmems-nutrients
@@ -191,7 +193,7 @@ indicators:
     decimals: 5
     category: {onms: water-quality, names: physical-chemical, eov: nutrients}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_phyto:chl:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-pft_anfc_0.25deg_P1M-m:chl:mean"
     title: Chlorophyll-a (CMEMS analysis, 0.5 m)
     short: Chl-a (model, 2021–25)
     variable: chl
@@ -202,9 +204,9 @@ indicators:
     decimals: 2
     category: {onms: water-quality, names: biological, eov: ocean-colour}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_phyto:phyc:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-pft_anfc_0.25deg_P1M-m:phyc:mean"
     title: Phytoplankton carbon (CMEMS analysis, 0.5 m)
-    short: Phytoplankton (2021–25)
+    short: Phytoplankton (2021–)
     variable: phytoplankton
     preferred: false
     series: cmems-plankton
@@ -212,7 +214,7 @@ indicators:
     decimals: 2
     category: {onms: living-resources, names: biological, eov: phytoplankton}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_zoo:zooc:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-plankton_anfc_0.25deg_P1M-m:zooc:mean"
     title: Zooplankton carbon (CMEMS analysis, 0.5 m)
     short: Zooplankton
     variable: zooplankton
@@ -221,7 +223,7 @@ indicators:
     decimals: 2
     category: {onms: living-resources, names: biological, eov: zooplankton}
     eov_match: exact
-  - id: "erddap:cmems_biogeochem_pp:nppv:mean"
+  - id: "copernicus:cmems_mod_glo_bgc-bio_anfc_0.25deg_P1M-m:nppv:mean"
     title: Primary production (CMEMS analysis, 0.5 m)
     short: NPP (model, 2021–25)
     variable: npp

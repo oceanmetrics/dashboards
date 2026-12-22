@@ -104,6 +104,26 @@ def test_erddap_dataset_names_the_stac_collection_id_erddap_places_links_by():
   assert (d["id"], d["collection"]) == ("IMERG_monthly_global_precip", "erddap/imerg_monthly_global_precip")
 
 
+def test_copernicus_dataset_is_described_by_copernicus_marines_stac_never_an_erddap():
+  # 2026-12-22: the 15 Copernicus Marine series are read from Copernicus Marine's own ARCO stores (om-extract 0.7.0):
+  # their dataset is the product and the item of its newest version in Copernicus Marine's STAC
+  from fake_cm_stac import DS, ITEM, PRODUCT, fetch_json
+  urls = []
+  d = m.copernicus_dataset(DS, fetch_json(urls))
+  assert all(u.startswith("https://stac.marine.copernicus.eu/") and "x-cop-client=oceanmetrics-extract" in u for u in urls)
+  assert d["id"] == DS and d["stac"] == ITEM and d["license"] == "CC-BY-4.0"
+  assert d["title"] == f"Global Ocean Biogeochemistry Analysis and Forecast: {DS}"
+  assert d["via"] == f"https://data.marine.copernicus.eu/product/{PRODUCT}/description"
+  assert d["doi"] == "https://doi.org/10.48670/moi-00015"
+  assert d["citation"] == ("E.U. Copernicus Marine Service Information; Global Ocean Biogeochemistry Analysis and Forecast; "
+                           "https://doi.org/10.48670/moi-00015")
+  assert d["providers"][0] == {"name": "Mercator Ocean International", "roles": ["producer"]}
+  assert d["_variables"]["dissic"]["unit"] == "mol m-3"
+  prod = m.PRODUCERS["copernicus"]
+  assert prod["cite_dataset"] and prod["name"] == "om-extract" and "ARCO store at Copernicus Marine" in prod["method"]["continuous"]
+  assert m.GRID_FAMILIES == ("erddap", "copernicus")
+
+
 def test_provenance_dataset_keeps_only_the_keys_the_provenance_schema_allows():
   d = dataset_of(None) | {"collection": "erddap/dhw_5km"}
   p = m.provenance_dataset(d)
@@ -329,17 +349,17 @@ def test_the_bgc_hindcast_leads_the_carbonate_oxygen_nutrient_and_plankton_serie
     assert lead == [bgc.format(var)], series
 
 
-def test_long_cmems_records_are_preferred_over_the_short_erddap_ones_of_the_same_variable():
+def test_long_cmems_records_are_preferred_over_the_analysis_forecast_ones_of_the_same_variable():
   entries, _ = m.load_config()
-  for long_id, short_id in (("cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:bottomT:mean", "erddap:cmems_altimetry:tob:mean"),
-                            ("cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:mlotst:mean", "erddap:cmems_altimetry:mlotst:mean"),
-                            ("cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so:mean", "erddap:cmems_salinity:so:mean"),
-                            ("cmems:cmems_obs-oc_glo_bgc-plankton_my_l4-multi-4km_P1M:CHL:mean", "erddap:cmems_biogeochem_phyto:chl:mean"),
+  for long_id, short_id in (("cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:bottomT:mean", "copernicus:cmems_mod_glo_phy_anfc_0.083deg_P1D-m:tob:mean"),
+                            ("cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:mlotst:mean", "copernicus:cmems_mod_glo_phy_anfc_0.083deg_P1D-m:mlotst:mean"),
+                            ("cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:so:mean", "copernicus:cmems_mod_glo_phy-so_anfc_0.083deg_P1M-m:so:mean"),
+                            ("cmems:cmems_obs-oc_glo_bgc-plankton_my_l4-multi-4km_P1M:CHL:mean", "copernicus:cmems_mod_glo_bgc-pft_anfc_0.25deg_P1M-m:chl:mean"),
                             *((f"cmems:cmems_mod_glo_bgc_my_0.25deg_P1M-m:{v}:mean", short) for v, short in (
-                              ("ph", "erddap:cmems_biogeochem_carbon:ph:mean"), ("spco2", "erddap:cmems_biogeochem_co2:spco2:mean"),
-                              ("o2", "erddap:cmems_biogeochem_pp:o2:mean"), ("no3", "erddap:cmems_biogeochem_nutrients:no3:mean"),
-                              ("po4", "erddap:cmems_biogeochem_nutrients:po4:mean"), ("si", "erddap:cmems_biogeochem_nutrients:si:mean"),
-                              ("fe", "erddap:cmems_biogeochem_nutrients:fe:mean"), ("phyc", "erddap:cmems_biogeochem_phyto:phyc:mean")))):
+                              ("ph", "copernicus:cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m:ph:mean"), ("spco2", "copernicus:cmems_mod_glo_bgc-co2_anfc_0.25deg_P1M-m:spco2:mean"),
+                              ("o2", "copernicus:cmems_mod_glo_bgc-bio_anfc_0.25deg_P1M-m:o2:mean"), ("no3", "copernicus:cmems_mod_glo_bgc-nut_anfc_0.25deg_P1M-m:no3:mean"),
+                              ("po4", "copernicus:cmems_mod_glo_bgc-nut_anfc_0.25deg_P1M-m:po4:mean"), ("si", "copernicus:cmems_mod_glo_bgc-nut_anfc_0.25deg_P1M-m:si:mean"),
+                              ("fe", "copernicus:cmems_mod_glo_bgc-nut_anfc_0.25deg_P1M-m:fe:mean"), ("phyc", "copernicus:cmems_mod_glo_bgc-pft_anfc_0.25deg_P1M-m:phyc:mean")))):
     assert entries[long_id]["variable"] == entries[short_id]["variable"]
     assert entries[long_id]["preferred"] and not entries[short_id]["preferred"]
 

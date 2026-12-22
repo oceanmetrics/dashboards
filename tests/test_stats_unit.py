@@ -38,6 +38,7 @@ FAKE_UV = f"""#!/bin/sh
 [ "$1" = --group ] && shift 2
 if [ "$1" = om-extract ] && [ "$2" = run ]; then
   echo "$REQ_PLACE" >> "$FAKE_LOG.compute"
+  echo "$*" >> "$FAKE_LOG.args"
   if [ -n "${{FAKE_FAIL:-}}" ] && echo "$REQ_PLACE" | grep -Eq "$FAKE_FAIL"; then echo "HTTP 503 from PacIOOS" >&2; exit 1; fi
   if [ -n "${{FAKE_GONE:-}}" ] && echo "$REQ_DATASET" | grep -Eq "$FAKE_GONE"; then
     echo "error: 404 Not Found from ERDDAP: Error {{" >&2
@@ -129,6 +130,31 @@ def test_a_unit_identical_to_the_published_file_passes_and_is_published(tmp_path
   assert g.returncode == 0 and line == "dhw_5km/CRW_SST/ONMS:CINMS verdict: PASS -> exact"
   assert p.returncode == 0 and len(published(tmp_path)) == 1
   assert published(tmp_path)[0][-2:] == ["stats", "gazetteer/stats"]
+
+
+def test_a_copernicus_marine_unit_is_computed_from_its_own_store_and_an_erddap_one_from_its_collection(tmp_path):
+  # 2026-12-22: a Copernicus Marine dataset (cmems_mod_...) is read by `om-extract run --cmems` from Copernicus Marine's
+  # STAC and ARCO store, never through an ERDDAP; any other dataset from its gazetteer ERDDAP collection
+  cm = "cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m"
+  env = {**setup(tmp_path, stats(), stats()), "REQ_DATASET": cm, "REQ_VARIABLE": "dissic"}
+  assert sh(env, "compute", str(tmp_path / "a")).returncode == 0
+  assert sh({**env, "REQ_DATASET": "dhw_5km", "REQ_VARIABLE": "CRW_SST"}, "compute", str(tmp_path / "b")).returncode == 0
+  first, second = (tmp_path / "log.args").read_text().splitlines()
+  assert f"--cmems {cm} " in first and "--collection" not in first and "erddap" not in first
+  assert "--collection https://storage.oceanmetrics.io/gazetteer/erddap/dhw_5km/collection.json " in second
+  assert "--cmems" not in second
+
+
+def test_the_daily_job_names_a_copernicus_marine_unit_by_the_copernicus_family(tmp_path):
+  cm = "cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m"
+  env = {**setup(tmp_path, stats(), None, code=404), "OM_CADENCE": "all"}
+  units = tmp_path / "units.tsv"
+  units.write_text(f"place\tcoll\tdataset\tvariable\tcadence\nONMS:MBNMS\tnoaa_sanctuaries\t{cm}\tdissic\tweekly\n")
+  r = sh(env, "daily", str(units), str(tmp_path / "daily"))
+  job = json.loads((tmp_path / "daily" / f"{cm}_dissic_ONMS-MBNMS" / "job.json").read_text())
+  assert job["indicator"] == f"copernicus:{cm}:dissic:mean", r.stdout + r.stderr
+  env_lines = (tmp_path / "daily" / f"{cm}_dissic_ONMS-MBNMS" / "job.env").read_text()
+  assert "REQ_FAMILY=copernicus" in env_lines
 
 
 def test_the_keys_of_a_unit_are_built_from_its_own_place_id(tmp_path):
@@ -273,7 +299,9 @@ def test_with_the_pinned_engine_the_listed_change_passes_once_and_any_other_chan
   assert n == 0 and line.startswith("FAIL -> differs: mean: max rel") and "the published file's provenance says 66" in line
 
 
-def test_the_list_has_the_91_changed_units_of_the_parity_units_each_with_the_mask_of_its_place_and_dataset():
+def test_the_list_has_the_22_changed_units_of_the_parity_units_each_with_the_mask_of_its_place_and_dataset():
+  # 91 units from 2026-12-20; the 69 of the USF cmems_* re-serves left with their units on 2026-12-22 (the Copernicus
+  # Marine series are first publishes under Copernicus Marine's ids)
   head, rows = mask_lines()
   assert head == ["dataset", "variable", "place", "cells_old", "cells_new", "weight_sum_old", "weight_sum_new", "dates_filled"]
   # the days a unit's new file may add (om-extract 0.6.11): Coral Reef Watch's 1996-04-03, which the published files of
@@ -285,10 +313,11 @@ def test_the_list_has_the_91_changed_units_of_the_parity_units_each_with_the_mas
   _, units = unit_rows()
   listed = [(r[2], r[0], r[1]) for r in rows]
   cadence = {(u[0], u[2], u[3]): u[4] for u in units}
-  assert len(rows) == 91 and len(set(listed)) == 91 and set(listed) <= set(cadence)
+  assert len(rows) == 22 and len(set(listed)) == 22 and set(listed) <= set(cadence)
+  assert not any(ds.startswith("cmems_") for _, ds, _ in listed)
   by = [cadence[u] for u in listed]
-  assert (by.count("daily"), by.count("weekly"), by.count("monthly")) == (10, 2, 79)
-  assert {p.removeprefix("ONMS:") for p, _, _ in listed} == {"CHNMS", "FGBNMS", "FKNMS", "GFNMS", "HIHWNMS", "MBNMS", "NMSAS", "PMNM"}
+  assert (by.count("daily"), by.count("weekly"), by.count("monthly")) == (10, 2, 10)
+  assert {p.removeprefix("ONMS:") for p, _, _ in listed} == {"CHNMS", "FGBNMS", "GFNMS", "HIHWNMS", "MBNMS", "NMSAS", "PMNM"}
   mask = {}
   for ds, _, place, *m in rows:
     assert mask.setdefault((ds, place), m) == m                        # one mask per place and dataset
@@ -523,14 +552,19 @@ NMS18 = {"ONMS:CBNMS", "ONMS:CHNMS", "ONMS:CINMS", "ONMS:FGBNMS", "ONMS:FKNMS", 
          "ONMS:LONMS", "ONMS:MBNMS", "ONMS:MBPR", "ONMS:MNMS", "ONMS:NMSAS", "ONMS:OCNMS", "ONMS:PMNM", "ONMS:SBNMS", "ONMS:TBNMS",
          "ONMS:WSCNMS"}
 REEF4 = {"ONMS:FKNMS", "ONMS:HIHWNMS", "ONMS:NMSAS", "ONMS:PMNM"}
-MONTHLY = [("IMERG_monthly_global_precip", "precipitation"), ("moda_npp_mo_glob", "npp"), ("cmems_salinity", "so"),
-           *(("cmems_biogeochem_nutrients", v) for v in ("fe", "no3", "po4", "si")),
-           ("cmems_biogeochem_phyto", "chl"), ("cmems_biogeochem_phyto", "phyc"), ("cmems_biogeochem_pp", "nppv"),
-           ("cmems_biogeochem_pp", "o2"), ("cmems_biogeochem_carbon", "dissic"), ("cmems_biogeochem_carbon", "ph"),
-           ("cmems_biogeochem_co2", "spco2"), ("cmems_biogeochem_zoo", "zooc"), ("cmems_altimetry", "mlotst"),
-           ("cmems_altimetry", "tob")]
+MONTHLY = [("IMERG_monthly_global_precip", "precipitation"), ("moda_npp_mo_glob", "npp")]
+# the 15 Copernicus Marine variables (2026-12-22): read from Copernicus Marine's own ARCO stores under its dataset ids
+# (om-extract --cmems, no ERDDAP), weekly; until then the USF IMaRS re-serves (cmems_salinity ...), monthly
+USF_TO_CM = {'cmems_salinity': 'cmems_mod_glo_phy-so_anfc_0.083deg_P1M-m', 'cmems_altimetry': 'cmems_mod_glo_phy_anfc_0.083deg_P1D-m', 'cmems_biogeochem_carbon': 'cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m', 'cmems_biogeochem_co2': 'cmems_mod_glo_bgc-co2_anfc_0.25deg_P1M-m', 'cmems_biogeochem_nutrients': 'cmems_mod_glo_bgc-nut_anfc_0.25deg_P1M-m', 'cmems_biogeochem_phyto': 'cmems_mod_glo_bgc-pft_anfc_0.25deg_P1M-m', 'cmems_biogeochem_pp': 'cmems_mod_glo_bgc-bio_anfc_0.25deg_P1M-m', 'cmems_biogeochem_zoo': 'cmems_mod_glo_bgc-plankton_anfc_0.25deg_P1M-m'}
+COPERNICUS = [(USF_TO_CM[ds], v) for ds, v in (
+  ("cmems_salinity", "so"), *(("cmems_biogeochem_nutrients", v) for v in ("fe", "no3", "po4", "si")),
+  ("cmems_biogeochem_phyto", "chl"), ("cmems_biogeochem_phyto", "phyc"), ("cmems_biogeochem_pp", "nppv"),
+  ("cmems_biogeochem_pp", "o2"), ("cmems_biogeochem_carbon", "dissic"), ("cmems_biogeochem_carbon", "ph"),
+  ("cmems_biogeochem_co2", "spco2"), ("cmems_biogeochem_zoo", "zooc"), ("cmems_altimetry", "mlotst"),
+  ("cmems_altimetry", "tob"))]
 SERIES_CADENCE = {("dhw_5km", "CRW_SST"): "daily", ("dhw_5km", "CRW_BAA"): "daily",
-                  **{s: "monthly" for s in MONTHLY}, ("noaa_aoml_seascapes_8day", "CLASS"): "weekly"}
+                  **{s: "monthly" for s in MONTHLY}, **{s: "weekly" for s in COPERNICUS},
+                  ("noaa_aoml_seascapes_8day", "CLASS"): "weekly"}
 
 
 def unit_rows():

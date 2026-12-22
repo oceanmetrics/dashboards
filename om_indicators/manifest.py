@@ -53,6 +53,22 @@ PRODUCERS = {
         "mean of its 12 months."),
     },
   },
+  "copernicus": {
+    "name": "om-extract", "url": "https://github.com/oceanmetrics/extract",
+    "catalog": storage_url("gazetteer/stats/collection.json", host=STORAGE),
+    "n_meaning": "time steps of the dataset averaged into the period (days or months)",
+    "cite_dataset": True,
+    "method": {
+      "kind": "precomputed-exact",
+      "code": "https://github.com/oceanmetrics/indicators/blob/main/om_indicators/adapters/erddap_places.py",
+      "continuous": (
+        "Read from the dataset's own ARCO store at Copernicus Marine, at its surface level. The place polygon masks the "
+        "dataset's own grid (a cell is in when its centre falls inside; boundary cells carry their partial-area weight) "
+        "and om-extract averages each time step over the place, with the rule and SQL of the gazetteer statistics. An "
+        "analysis-forecast record ends 15 days before the run, so no forecast day is in it. A month is the mean of its "
+        "time steps, written only when the record covers the whole month; a year is the mean of its 12 months."),
+    },
+  },
   "sdg": {
     "name": "places/proto/eez_indicators",
     "url": "https://github.com/oceanmetrics/places/tree/main/proto/eez_indicators",
@@ -201,6 +217,21 @@ def erddap_dataset(dataset_id: str, fetch: Callable[[str], dict], gazetteer: str
   }
 
 
+def copernicus_dataset(dataset_id: str, fetch: Callable[[str], dict]) -> dict:
+  """a Copernicus Marine dataset whose statistics om-extract reads from its ARCO store (the `copernicus` family), as
+  `erddap_dataset()` gives an ERDDAP one: title, providers, licence, DOI, the product page and the variables from
+  Copernicus Marine's STAC (om_extract.readers.arco: the newest version), `stac` the dataset's STAC item. `fetch` reads
+  JSON (the manifest's cached fetcher)"""
+  from om_extract.readers import arco
+  c = arco.dataset_collection(arco.describe(dataset_id, lambda url: json.dumps(fetch(url)).encode()))
+  return {**erddap_dataset(dataset_id, lambda _url: c),
+          "stac": next(lk["href"] for lk in c["links"] if lk["rel"] == "self")}
+
+
+# the families of the gazetteer statistics of a grid: an ERDDAP's and a Copernicus Marine ARCO store's (one rule, one adapter)
+GRID_FAMILIES = ("erddap", "copernicus")
+
+
 def provenance_dataset(d: dict) -> dict:
   """`erddap_dataset()` as provenance.dataset (contract 1.2): the keys the platform schema values-provenance allows, so the
   adapter states the same dataset the manifest would look up (the lookup-only `collection`, `stac` and `_variables` stay out)"""
@@ -255,7 +286,7 @@ def build_manifest(values: dict[str, dict], entries: dict[str, dict], vocabs: di
     prod = PRODUCERS[fam]
     # the producer's own statement of its dataset (provenance.dataset, contract 1.1) wins over any lookup
     stated = (v.get("prov") or {}).get("dataset")
-    if stated and fam == "erddap":
+    if stated and fam in GRID_FAMILIES:
       # erddap-places files state the dataset too (contract 1.2), but the manifest also needs what only the collection
       # holds: the collection id, the STAC link and the variables (classes, descriptions)
       ds = {**dataset_of(ind_id), **stated}
@@ -282,7 +313,7 @@ def build_manifest(values: dict[str, dict], entries: dict[str, dict], vocabs: di
       "collections": sorted(v["colls"], key=lambda c: c["coll"]),
     }
     if kind == "categorical":
-      var = ind_id.split(":")[2] if fam == "erddap" else None
+      var = ind_id.split(":")[2] if fam in GRID_FAMILIES else None
       classes = variables.get(var, {}).get("erddap-places:classes") if var else None
       out["classes"] = classes or {c: c for c in sorted(v["classes"], key=lambda c: (len(c), c))}
       if e.get("ordinal"):
@@ -290,9 +321,10 @@ def build_manifest(values: dict[str, dict], entries: dict[str, dict], vocabs: di
     elif e.get("ordinal"):
       raise ValueError(f"{ind_id}: ordinal applies to categorical indicators only")
     if out["description"] is None:
-      what = variables.get(ind_id.split(":")[2], {}).get("description") if fam == "erddap" else None
+      what = variables.get(ind_id.split(":")[2], {}).get("description") if fam in GRID_FAMILIES else None
       out["description"] = (f"{(what or e['title']).capitalize()} from {ds['title']}, " +
-                            ("area-weighted over the place, as monthly and yearly means." if fam == "erddap" else "joined to the place."))
+                            ("area-weighted over the place, as monthly and yearly means." if fam in GRID_FAMILIES
+                             else "joined to the place."))
     eez_note = f"EEZ boundaries: {eez_attribution}" if fam == "sdg" and eez_attribution and not stated else None
     out["citation"] = citation(out, version, eez_note, bool(prod.get("cite_dataset")))
     inds.append({k: x for k, x in out.items() if x is not None})
@@ -389,6 +421,8 @@ def run(out: Path = Path("catalog"), sdg_values: Path | None = None, cache: Path
     fam, rest = ind_id.split(":", 1)
     if fam == "erddap":
       return erddap_dataset(rest.split(":")[0], fetch)
+    if fam == "copernicus":
+      return copernicus_dataset(rest.split(":")[0], fetch)
     if fam == "sdg":
       if sdg is None:
         raise ValueError(f"{ind_id}: its values carry no provenance.dataset; pass --sdg-values (the prototype's values.json)")

@@ -270,9 +270,10 @@ def check_job(job: dict[str, str]) -> dict[str, str]:
 
 def job_family(job: dict[str, str]) -> str:
   """which producer runs a job, from its indicator id (checked), never from the triage's word: `cmems` = the Copernicus
-  Marine place producer (a maintainer-approved request), `erddap` = erddap-places"""
+  Marine place producer (a maintainer-approved request), `erddap` = the gazetteer statistics of an ERDDAP grid,
+  `copernicus` = those of a Copernicus Marine ARCO store (both scripts/stats_unit.sh compute)"""
   fam = check_job(job)["indicator"].split(":", 1)[0]
-  if fam not in ("cmems", "erddap"):
+  if fam not in ("cmems", "erddap", "copernicus"):
     raise ValueError(f"no producer runs a {fam!r} job")
   return fam
 
