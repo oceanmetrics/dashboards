@@ -2,6 +2,14 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.10.2 (2026-12-22)
+
+- **Sea ice only where it can occur, on the Map too.** "Layer under the map" offers Copernicus Marine's nine sea-ice
+  fields only when the places drawn reach 35 N or 50 S, the rule the places pages use (`@oceanmetrics/map` 0.4.3,
+  `withCmemsChoices(choices, { box, current })`). The box is `cmemsWiring.ts` `menuBox`: a whole group by its extent, a
+  group drawn in part by the centres of the places chosen (by its extent when one has no centre, and always for a
+  derived group), so the Florida Keys alone get none and the sanctuaries all nine. A sea-ice layer a link names is kept.
+
 ## 0.10.1 (2026-12-22)
 
 - A dispatched request for a Copernicus Marine dataset (`cmems_mod_...`) names its metric `copernicus:<dataset>:<variable>:mean`,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GRID_TO_CMEMS } from '@oceanmetrics/map/cmems'
 import type { CmemsSlot, CmemsSlotOptions } from '@oceanmetrics/map/cmems'
 import { historyStep, parseHash, serializeHash } from '../hash.ts'
-import { choosePatch, depthChoices, depthPatch, depthValue, depthWords, drawnLayer, isCmemsLayer, layerMenu, redirectPatch, SERVER_DRAWN_LINE } from './cmemsWiring.ts'
+import { choosePatch, depthChoices, depthPatch, depthValue, depthWords, drawnLayer, isCmemsLayer, layerMenu, menuBox, redirectPatch, SERVER_DRAWN_LINE } from './cmemsWiring.ts'
 import { parseLayerKey, registerSlotKind, slotFor } from './layerSlot.ts'
 
 // the Map's wiring of `@oceanmetrics/map/cmems` (map 0.4.0). the kind's own rules (the month drawn, the dataset that holds it, the
@@ -139,5 +139,37 @@ describe('the kind as the Map registers it (lazily, from the package)', () => {
     s.update({ depth: null })
     expect(sources.get('slot:cmems')!.tiles[0]).not.toContain('ELEVATION')
     expect(depthValue(s.depth(), s.depths())).toBe('')
+  })
+})
+
+
+describe('sea ice only where it can occur (map 0.4.3)', () => {
+  const ICE = new Set(['siconc', 'sithick', 'usi', 'vsi', 'sialb', 'siage', 'ist', 'sivelo', 'sisnthick'])
+  const ice = (out: { value: string }[]) => out.filter(c => isCmemsLayer(c.value) && ICE.has(c.value.split(':')[2])).length
+  const SANCT = { home: { bbox: [-172, -14.6, -82, 47.9] }, only: null, derived: false }          // the sanctuaries, whole
+  const FK_ONLY = { home: { bbox: [-172, -14.6, -82, 47.9] }, only: ['ONMS:FKNMS'], derived: false } // one of them, chosen
+  const PLACES = [{ id: 'ONMS:FKNMS', lat: 24.6, lon: -81.6 }, { id: 'ONMS:OCNMS', lat: 47.9, lon: -124.9 }]
+
+  it('the box is a whole group\'s extent, or the centres of the places chosen in a group', () => {
+    expect(menuBox([SANCT] as never, PLACES)).toEqual([-172, -14.6, -82, 47.9])
+    expect(menuBox([FK_ONLY] as never, PLACES)).toEqual([-81.6, 24.6, -81.6, 24.6])
+    expect(menuBox([{ ...FK_ONLY, only: ['ONMS:FKNMS', 'ONMS:OCNMS'] }] as never, PLACES)).toEqual([-124.9, 24.6, -81.6, 47.9])
+    expect(menuBox([], PLACES)).toBeNull()
+  })
+  it('a chosen place with no centre, or a derived part, counts by its group\'s extent (never hide what a place may need)', () => {
+    expect(menuBox([{ ...FK_ONLY, only: ['ONMS:XX'] }] as never, PLACES)).toEqual(SANCT.home.bbox)
+    expect(menuBox([{ ...FK_ONLY, derived: true }] as never, PLACES)).toEqual(SANCT.home.bbox)
+  })
+  it('the Florida Keys alone get no sea-ice layer; the sanctuaries, or no box, get all nine', () => {
+    const none = [{ value: '', label: 'None' }]
+    expect(ice(layerMenu(none, null, null, menuBox([FK_ONLY] as never, PLACES)))).toBe(0)
+    expect(ice(layerMenu(none, null, null, menuBox([SANCT] as never, PLACES)))).toBe(9)
+    expect(ice(layerMenu(none, null, null))).toBe(9)
+  })
+  it('a sea-ice layer the link names is kept at the Florida Keys', () => {
+    const SICONC = 'cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:siconc'
+    const out = layerMenu([{ value: '', label: 'None' }], null, SICONC, menuBox([FK_ONLY] as never, PLACES))
+    expect(out.filter(c => c.value === SICONC)).toHaveLength(1)
+    expect(ice(out)).toBe(1)
   })
 })
