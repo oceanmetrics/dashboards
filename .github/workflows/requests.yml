@@ -50,7 +50,8 @@
 # on a label from anyone else.
 #
 # workflow_dispatch: the same run job without an issue (the place, collection, dataset and variable as inputs; the
-# indicator is erddap:<dataset>:<variable>:mean, checked by check-job like any job). triage and the comment-and-close steps
+# indicator is erddap:<dataset>:<variable>:mean, or copernicus:... for a Copernicus Marine dataset (cmems_mod_..., read
+# from Copernicus Marine's own store), checked by check-job like any job). triage and the comment-and-close steps
 # are skipped and the job writes its summary to the run page instead. `publish` (default false) is the dispatch's
 # OM_STATS_PUBLISH: true uploads the stats files and rebuilds the catalog, false is a dry run; OM_STATS_PUBLISH itself
 # applies to issue runs only.
@@ -105,6 +106,11 @@ on:
         type: choice
         options: [all, due]
         default: all
+      refetch_filled:
+        description: "daily only: fetch again the chunks that hold the days of config/filled_days.tsv (a one-off: the day then reaches the published files)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -227,7 +233,7 @@ jobs:
         run: |
           export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
           jq -n --arg place "$IN_PLACE" --arg coll "$IN_COLL" --arg dataset "$IN_DATASET" --arg variable "$IN_VARIABLE" \
-            '{place: $place, coll: $coll, dataset: $dataset, variable: $variable, indicator: ("erddap:" + $dataset + ":" + $variable + ":mean")}' > job.json
+            '{place: $place, coll: $coll, dataset: $dataset, variable: $variable, indicator: ((if ($dataset | test("^cmems_(mod|obs)[-_]")) then "copernicus:" else "erddap:" end) + $dataset + ":" + $variable + ":mean")}' > job.json
           uv run python -m om_indicators.requests check-job job.json >> "$GITHUB_ENV"
       - name: daily cap (automatic runs only; a maintainer's `run` label is not capped)
         id: cap
@@ -434,6 +440,8 @@ jobs:
           # the schedule runs the units due that day by their cadence column (daily, weekly on Mondays, monthly on the
           # 1st, ledger week 6); a dispatch every unit unless it asks for `due`
           OM_CADENCE: ${{ github.event_name == 'schedule' && 'due' || inputs.cadence }}
+          # a dispatch's one-off: the chunks holding config/filled_days.tsv's days are fetched again (never the schedule)
+          OM_REFETCH_FILLED: ${{ github.event_name == 'workflow_dispatch' && inputs.refetch_filled }}
         run: |
           export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
           rm -rf out

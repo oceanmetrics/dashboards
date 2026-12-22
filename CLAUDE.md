@@ -189,7 +189,9 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   passes (ledger 2026-10-24): `scripts/stats_unit.sh gate` reads the published file of the same unit from the storage host and
   runs `om-extract compare --allow-newer` (the criterion on the published window; the engine's days after its last date
   allowed; no published file is the first publish; the 22 units of `config/mask_changes_2026-12.tsv` may change once by the
-  mask fix of om-extract 0.6.8, through `--accept-mask`, when the pinned engine has that option: README). A Copernicus Marine
+  mask fix of om-extract 0.6.8, through `--accept-mask`, when the pinned engine has that option: README; the days of
+  `config/filled_days.tsv`, a day the server came to serve later such as Coral Reef Watch's 1996-04-03, may be added inside
+  the window through `--allow-filled`, and the daily dispatch's `refetch_filled` fetches their chunks again once). A Copernicus Marine
   dataset (`cmems_mod_...`) is computed by `om-extract run --cmems` from Copernicus Marine's own STAC and ARCO store, never
   through an ERDDAP (om-extract 0.7.0; its metrics are `copernicus:<dataset>:<variable>:mean`, the `copernicus` family of
   `manifest.PRODUCERS`, read by the same erddap_places adapter). The `daily` job (09:30 UTC) runs the 346 parity units of

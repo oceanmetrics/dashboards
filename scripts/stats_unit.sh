@@ -55,11 +55,14 @@ SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 HOST="${OM_STORAGE_HOST:-https://storage.oceanmetrics.io}"
 BUCKET=oceanmetrics.io-public
 ACCEPT_MASK="$(dirname "$SELF")/../config/mask_changes_2026-12.tsv"
+FILLED_DAYS="$(dirname "$SELF")/../config/filled_days.tsv"
 
 need() { for v in "$@"; do [ -n "${!v:-}" ] || { echo "error: $v is not set" >&2; exit 2; }; done; }
 key() { echo "gazetteer/stats/$REQ_DATASET/$REQ_VARIABLE/$REQ_PLACE.parquet"; }
 # a Copernicus Marine dataset id (om_extract.readers.arco.is_cmems)
 is_cmems() { [[ "$1" =~ ^cmems_(mod|obs)[-_] ]]; }
+# the days config/filled_days.tsv names for a dataset (comma-separated; empty for none)
+filled_days() { awk -F'\t' -v d="$1" '$1 == d { print $2 }' "$FILLED_DAYS" 2> /dev/null | head -n 1; }
 tag() { echo "$REQ_DATASET/$REQ_VARIABLE/$REQ_PLACE"; }
 
 compute() {
@@ -68,7 +71,11 @@ compute() {
   # the place from the gazetteer (a reference collection from the runner's private copy, PLACES_INTERNAL), the whole
   # record through the chunk store (kept between runs outside the checkout, so a run fetches only the chunks it lacks),
   # and erddap-places' stats/ layout with its STAC item under OUT/gazetteer/stats
-  local -a src
+  local -a src refetch=()
+  local days
+  days=$(filled_days "$REQ_DATASET")
+  # a one-off (the daily dispatch's refetch_filled): fetch again the chunks that hold the dataset's filled days
+  if [ "${OM_REFETCH_FILLED:-false}" = true ] && [ -n "$days" ]; then refetch=(--refetch "$days"); fi
   if is_cmems "$REQ_DATASET"; then
     src=(--cmems "$REQ_DATASET")
   else
@@ -76,15 +83,15 @@ compute() {
   fi
   rm -rf "$out"
   mkdir -p "$out"
-  uv run om-extract run "${src[@]}" \
+  uv run om-extract run "${src[@]}" "${refetch[@]+"${refetch[@]}"}" \
     --place "$REQ_PLACE" --coll "$REQ_COLL" --var "$REQ_VARIABLE" \
     --chunks "${OM_CHUNKS:-$HOME/.cache/oceanmetrics/chunks}" \
     --stats-dir "$out/gazetteer/stats" --out "$out/run"
 }
 
 gate() {
-  local out=$1 eng ref url code rc src args line help
-  local -a accept=()
+  local out=$1 eng ref url code rc src args line help days
+  local -a accept=() filled=()
   need REQ_PLACE REQ_DATASET REQ_VARIABLE
   eng="$out/gazetteer/stats/$REQ_DATASET/$REQ_VARIABLE/$REQ_PLACE.parquet"
   mkdir -p "$out/compare"
@@ -119,10 +126,13 @@ gate() {
       || rm -f "$out/compare/published.provenance.json"
     accept=(--accept-mask "$ACCEPT_MASK")
   fi
+  # the days the dataset's server came to serve later (config/filled_days.tsv), for an engine that reads them (0.7.1)
+  days=$(filled_days "$REQ_DATASET")
+  if [ -n "$days" ] && [[ "$help" == *--allow-filled* ]]; then filled=(--allow-filled "$days"); fi
   echo "reference: $src" > "$out/compare/reference.txt"
   echo "$(tag): engine $eng ($(wc -c < "$eng" | tr -d ' ') B) against $src"
   rc=0
-  uv run om-extract compare "$eng" "${args[@]}" --allow-newer "${accept[@]+"${accept[@]}"}" \
+  uv run om-extract compare "$eng" "${args[@]}" --allow-newer "${accept[@]+"${accept[@]}"}" "${filled[@]+"${filled[@]}"}" \
     --json "$out/compare/compare.json" > "$out/compare/compare.txt" 2>&1 || rc=$?
   cat "$out/compare/compare.txt"
   # the verdict and its reasons as one line

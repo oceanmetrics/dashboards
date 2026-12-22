@@ -2,6 +2,16 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.10.1 (2026-12-22)
+
+- A dispatched request for a Copernicus Marine dataset (`cmems_mod_...`) names its metric `copernicus:<dataset>:<variable>:mean`,
+  as the daily job does since 0.10.0 (`requests.yml`; the step's jq is run by a test).
+- **Coral Reef Watch's 3 April 1996 can reach the published files.** Nine sanctuaries' `dhw_5km` files (both variables)
+  lack it: their chunks were fetched before the ERDDAP served that day. `config/filled_days.tsv` names it;
+  `stats_unit.sh gate` hands it to `om-extract compare --allow-filled` (om-extract 0.7.1), so a fresh fetch that adds it
+  passes, and the daily dispatch's `refetch_filled` input (`OM_REFETCH_FILLED`, never the schedule) has `compute` fetch
+  again the chunks that hold it (`--refetch`), once.
+
 ## 0.10.0 (2026-12-22)
 
 - **The 15 Copernicus Marine series come from Copernicus Marine again.** Salinity, bottom temperature, mixed layer

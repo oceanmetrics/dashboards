@@ -1,5 +1,6 @@
 """the requests workflow's safety rules, read from the YAML: the issue never reaches a script through ${{ }}, a Copernicus
 Marine request runs only on a maintainer's `run` label, and the producer is chosen from the checked job."""
+import json
 import re
 from pathlib import Path
 
@@ -148,11 +149,15 @@ ON = WF.get("on", WF.get(True))                      # PyYAML reads the key `on`
 def test_the_dispatch_takes_a_place_a_collection_a_dataset_a_variable_and_publish_off_by_default():
   inputs = ON["workflow_dispatch"]["inputs"]
   assert set(inputs) == {"place", "coll", "dataset", "variable", "publish", "reference_version", "daily", "units",
-                         "cadence"}
+                         "cadence", "refetch_filled"}
   for k in ("place", "coll", "dataset", "variable"):
     # not required since the daily dispatch (2026-10-24), which takes none; check-job refuses an empty one
     assert inputs[k]["required"] is False and inputs[k]["type"] == "string"
   assert inputs["publish"]["type"] == "boolean" and inputs["publish"]["default"] is False
+  # a one-off of the daily dispatch: fetch again the chunks that hold config/filled_days.tsv's days (never the schedule)
+  assert inputs["refetch_filled"]["type"] == "boolean" and inputs["refetch_filled"]["default"] is False
+  env = next(s for s in WF["jobs"]["daily"]["steps"] if s.get("id") == "units")["env"]
+  assert env["OM_REFETCH_FILLED"] == "${{ github.event_name == 'workflow_dispatch' && inputs.refetch_filled }}"
   assert "issues" in ON                                  # the issue events are still there
 
 
@@ -170,8 +175,16 @@ def test_the_dispatch_job_is_built_from_environment_and_checked_like_any_other()
   assert s["if"] == "github.event_name == 'workflow_dispatch'"
   assert s["env"] == {"IN_PLACE": "${{ inputs.place }}", "IN_COLL": "${{ inputs.coll }}",
                       "IN_DATASET": "${{ inputs.dataset }}", "IN_VARIABLE": "${{ inputs.variable }}"}
-  assert "check-job job.json" in s["run"] and '"erddap:" + $dataset + ":" + $variable + ":mean"' in s["run"]
+  assert "check-job job.json" in s["run"]
   assert "inputs." not in s["run"]
+  # the family by the dataset (2026-12-22): a Copernicus Marine dataset is the copernicus family, any other erddap
+  import subprocess
+  jq = s["run"].split("jq -n", 1)[1].split("> job.json", 1)[0]
+  for ds, fam in (("cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m", "copernicus"), ("dhw_5km", "erddap"), ("cmems_salinity", "erddap")):
+    env = {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "IN_PLACE": "ONMS:MBNMS", "IN_COLL": "noaa_sanctuaries",
+           "IN_DATASET": ds, "IN_VARIABLE": "v"}
+    out = subprocess.run(["bash", "-c", "jq -n" + jq], env=env, capture_output=True, text=True, check=True).stdout
+    assert json.loads(out)["indicator"] == f"{fam}:{ds}:v:mean"
   # the issue's own steps do not run on a dispatch
   assert step("check the job again")["if"] == "github.event_name != 'workflow_dispatch'"
   dl = next(x for x in RUN["steps"] if x.get("uses", "").startswith("actions/download-artifact"))

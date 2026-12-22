@@ -61,9 +61,12 @@ if [ "$1" = om-extract ] && [ "$2" = compare ] && [ -n "${{FAKE_COMPARE:-}}" ]; 
   # an engine `old` (no --accept-mask: the call is logged and the installed one compares) or `new` (it passes a unit that
   # is in the list it is given, when the published provenance is beside the published file), whatever is installed
   if [ "$3" = --help ]; then
-    echo "  --allow-newer"; [ "$FAKE_COMPARE" = new ] && echo "  --accept-mask LIST"; exit 0
+    echo "  --allow-newer"; [ "$FAKE_COMPARE" != old ] && echo "  --accept-mask LIST"
+    [ "$FAKE_COMPARE" = filled ] && echo "  --allow-filled DAYS"; exit 0
   fi
   echo "$*" >> "$FAKE_LOG.compare"
+  # `filled`: an engine with --allow-filled (om-extract 0.7.1); the call is logged and it passes
+  if [ "$FAKE_COMPARE" = filled ]; then echo "verdict: PASS -> filled"; exit 0; fi
   if [ "$FAKE_COMPARE" = new ]; then
     prov="${{4%.parquet}}.provenance.json"
     while [ $# -gt 0 ]; do [ "$1" = --accept-mask ] && list=$2; shift; done
@@ -266,6 +269,33 @@ def test_a_listed_unit_without_a_published_provenance_is_refused(tmp_path):
   env = {**setup(tmp_path, stats(bump=1e-3), stats()), "FAKE_COMPARE": "new", "REQ_PLACE": "ONMS:FGBNMS"}
   g, p, line = unit(tmp_path, env)
   assert g.returncode == 1 and not (tmp_path / "out/compare/published.provenance.json").exists() and published(tmp_path) == []
+
+
+def test_an_engine_with_allow_filled_gets_the_dataset_s_filled_days_and_an_older_one_does_not(tmp_path):
+  # om-extract 0.7.1: Coral Reef Watch's 1996-04-03 (config/filled_days.tsv) may be added inside the published window
+  env = {**setup(tmp_path, stats(), stats()), "FAKE_COMPARE": "filled", "FAKE_REF_PROV": '{"mask_cells": 215}'}
+  unit(tmp_path, env)
+  assert " --allow-filled 1996-04-03 --json " in log(tmp_path, "compare")[0]
+  (tmp_path / "log.compare").unlink()
+  unit(tmp_path, {**env, "REQ_DATASET": "sst_mon", "REQ_VARIABLE": "sst"})     # a dataset the list does not name
+  assert "--allow-filled" not in log(tmp_path, "compare")[0]
+  (tmp_path / "log.compare").unlink()
+  unit(tmp_path, {**env, "FAKE_COMPARE": "new"})                                # an engine without the option
+  assert "--allow-filled" not in log(tmp_path, "compare")[0]
+
+
+def test_compute_refetches_the_filled_days_only_when_asked(tmp_path):
+  env = setup(tmp_path, stats(), stats())
+  assert sh(env, "compute", str(tmp_path / "a")).returncode == 0
+  assert sh({**env, "OM_REFETCH_FILLED": "true"}, "compute", str(tmp_path / "b")).returncode == 0
+  assert sh({**env, "OM_REFETCH_FILLED": "true", "REQ_DATASET": "sst_mon"}, "compute", str(tmp_path / "c")).returncode == 0
+  plain, asked, other = (tmp_path / "log.args").read_text().splitlines()
+  assert "--refetch" not in plain and " --refetch 1996-04-03 " in asked and "--refetch" not in other
+
+
+def test_the_filled_days_list_names_dhw_5km_s_1996_04_03():
+  rows = [l.split("\t") for l in (ROOT / "config/filled_days.tsv").read_text().splitlines() if l and not l.startswith("#")]
+  assert rows == [["dataset", "days"], ["dhw_5km", "1996-04-03"]]
 
 
 def test_a_first_publish_gets_no_list(tmp_path):
