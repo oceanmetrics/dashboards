@@ -406,6 +406,25 @@ def earlier_place_ids(place_id: str) -> list[str]:
   return [f"{old}:{rest}" for old, new in sorted(SUPERSEDED_AUTHORITIES.items()) if sep and rest and new == auth]
 
 
+def is_usf_reserve(dataset_id: str) -> bool:
+  """whether a dataset id is one of USF IMaRS's ERDDAP re-serves of Copernicus Marine (`cmems_altimetry`, `cmems_salinity`,
+  `cmems_biogeochem_*`): a `cmems_` id that is not Copernicus Marine's own (`is_cmems`: `cmems_mod_...`, `cmems_obs...`)"""
+  return dataset_id.startswith("cmems_") and not is_cmems(dataset_id)
+
+
+def drop_usf_reserves(items: list[tuple[str, dict]]) -> tuple[list[tuple[str, dict]], list[str]]:
+  """the Items less those of a USF IMaRS re-serve (`is_usf_reserve`), and the dropped ones as `dataset/variable/place`.
+  the `copernicus:` family replaced them on 2026-12-21; their files stay in the store, never deleted"""
+  keep, dropped = [], []
+  for loc, it in items:
+    p = it["properties"]
+    if is_usf_reserve(p["erddap-places:dataset_id"]):
+      dropped.append(f"{p['erddap-places:dataset_id']}/{p['erddap-places:variable']}/{p['erddap-places:place_id']}")
+    else:
+      keep.append((loc, it))
+  return keep, sorted(dropped)
+
+
 def earlier_items(collection: dict) -> dict[str, str]:
   """{`items/<id>.json`: `dataset/variable/place`}: for every unit the stats collection lists as pending
   (`erddap-places:pending`: a unit with no Item yet), the Items of the place's earlier ids, relative to the stats
@@ -639,6 +658,10 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
       if not any(f"{it['properties']['erddap-places:dataset_id']}/{it['properties']['erddap-places:variable']}" == s
                  for _, it in items):
         raise ValueError(f"--only {s!r} matches no item in {base}")
+  # a USF IMaRS re-serve of Copernicus Marine (`cmems_altimetry`, `cmems_salinity`, `cmems_biogeochem_*`) is no longer read:
+  # USF dropped them on 2026-12-21 and the `copernicus:` family recomputes those series from Copernicus Marine's own stores.
+  # their Items stay in the store and on the requests list, so they are skipped here and named in the summary
+  items, usf = drop_usf_reserves(items)
   if not items:
     raise ValueError(f"no items in {base}")
 
@@ -676,7 +699,8 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
   summary: dict = {"files": [], "empty": [], "partial": [], "items": len(loaded), "unknown_classes": [],
                    "retired": sorted({f"{c}/{pid}" for _, _, c, pid in retired}),
                    "superseded": sorted(f"{ds}/{var}/{pid}" for ds, var, _, pid in superseded),
-                   "carried": sorted(f"{ds}/{var}/{pid}" for ds, var, _, pid in carried), "pending": pending}
+                   "carried": sorted(f"{ds}/{var}/{pid}" for ds, var, _, pid in carried), "pending": pending,
+                   "usf_reserves": usf}
   places_seen: set[str] = set()
   for (ds, var, coll), es in sorted(groups.items()):
     meta = datasets[ds].get("cube:variables", {}).get(var)

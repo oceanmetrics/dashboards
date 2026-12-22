@@ -139,8 +139,8 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   (`2003-2012`): the mean per cell of its periods at the month of `t`, at most `MAX_MEAN_PERIODS` (12) slices, three at once, averaged in the engine's SQL
   (`meanRows`/`meanSql`). Build week 2's other parity rows: the cell readout (`GridSlot.cellAt`, map 0.3.1; words in `gridLayer.ts` `cellReadout`, a box
   beside the pointer and a "Cell:" legend line), the cells sliced in the legend (`cellCountLine`, `cellRows`; the mask counted per place in `gridSource.ts`),
-  every ERDDAP request through `patientFetch` and a Retry on a failed slice (`GridSlot.retry()`, `problemText`), the palette (`pal=`, `rampChoices`,
-  `GridSlot.setRamp`; the anomaly keeps `balance`), and `l` for compare on and off (`viewer/src/lib/keys.ts`, Help ▾ → Keyboard shortcuts; update `SHORTCUTS`
+  every ERDDAP request through `patientFetch` and a Retry on a failed slice (`GridSlot.retry()`, `problemText`), the palette (`pal=`, chosen on the
+  scale, `@oceanmetrics/map/ramp`'s `<om-ramp>` in `MapLegend.svelte`, Copernicus Marine's tiles too; `GridSlot.setRamp`; the anomaly keeps `balance`), and `l` for compare on and off (`viewer/src/lib/keys.ts`, Help ▾ → Keyboard shortcuts; update `SHORTCUTS`
   and `keys.mjs` when a key changes). The second pass (`map_wk2b_*`): a selected place is framed with `bounds.ts` `fitPadding` (by the frame's size) over
   `placeBox` (the shortest arc over all its vertices: never a box per feature, which read PMNM as the world at zoom 1); a period outside the layer's
   record slices its last or first step (`clampStep` in `gridSlice.ts`, inside the shared slices; `stepOf`, `clampLine` in the legend); a period inside it slices the step of the layer's own record, asked at the instant the server holds it (`gridStep.ts` `pickStep` over the server's time axis, `GridSource.stepFor`: the first step in the period, which is the month on a `P1M` record and else the day; never the date as ERDDAP rounds it, which drew February for March on a record held at mid-month), and `dayOf` is that step's day; turning compare on or off pushes a

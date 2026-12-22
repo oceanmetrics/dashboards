@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { PatientFetchError } from '@oceanmetrics/engine'
 import { RAMPS } from '@oceanmetrics/map'
-import { cellCountLine, cellReadout, cellRows, clampLine, latLonText, MISSING_DATASET, palOf, paletteShown, rampChoices, readoutPlace, saysDatasetMissing } from './gridLayer.ts'
+import { cellCountLine, cellReadout, cellRows, clampLine, latLonText, MISSING_DATASET, palOf, paletteShown, readoutPlace, saysDatasetMissing } from './gridLayer.ts'
 import { clampStep, datasetMissing, problemText, retryOnce } from './gridSlice.ts'
 
 describe('the cells sliced, in the legend (row 19)', () => {
@@ -33,18 +33,9 @@ describe('the palette (rows 30, 82)', () => {
     expect(palOf('nope', RAMPS)).toBeNull()
     expect(palOf('Viridis', RAMPS)).toBeNull()
     expect(palOf(null, RAMPS)).toBeNull()
-  })
-  it('the choices: the default named first, then the ramps by kind, each also reversed (a cyclic ramp once)', () => {
-    const c = rampChoices('thermal', RAMPS)
-    expect(c[0]).toEqual({ value: '', label: 'Default (thermal)' })
-    expect(c[1]).toEqual({ value: 'viridis', label: 'viridis', group: 'Sequential' })
-    expect(c[2]).toEqual({ value: 'viridis_r', label: 'viridis, reversed', group: 'Sequential' })
-    expect(c).toContainEqual({ value: 'spectral_r', label: 'Spectral, reversed', group: 'Diverging' })
-    expect(c.filter(o => o.value.startsWith('phase'))).toEqual([{ value: 'phase', label: 'phase', group: 'Cyclic' }])
-    // the groups come in one run each, as the select draws them
-    const groups = c.slice(1).map(o => o.group)
-    expect([...new Set(groups)]).toEqual(['Sequential', 'Diverging', 'Cyclic'])
-    expect(c.length).toBe(1 + 2 * (Object.keys(RAMPS).length - 1) + 1)
+    // the scale's menu sends '' for the layer's own: the hash drops pal; map 0.5.0's four palettes are ramps too
+    expect(palOf('', RAMPS)).toBeNull()
+    expect(palOf('plasma_r', RAMPS)).toBe('plasma_r')
   })
 })
 

@@ -40,7 +40,10 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // loaded on the first open), the picker's map (PickerMap.svelte; MapLibre stays in the map chunk) and the gazetteer client the
 // element import()s when it connects (@oceanmetrics/places, with hyparquet's codecs, which the engine's chunk loads too). since viewer
 // 0.8.0 that client is the viewer's own (gazetteerPlaces.ts, the element's `client`), so a link that needs the gazetteer's places loads it too
-const BUDGET = { jsEntry: 110_000, jsRest: 221_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+// jsScale (2026-12-22, viewer 0.11.0): the layer's colour scale, @oceanmetrics/map 0.5.0's <om-ramp> (rampDefine, 5.5 kB, import()ed when a
+// layer is drawn) and the ramps as data (ramps, 2.8 kB), which every map root shares and which sat in the map chunk until the element
+// imported it too
+const BUDGET = { jsEntry: 110_000, jsRest: 221_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, jsScale: 10_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))
@@ -70,6 +73,8 @@ const gz = f => gzipSync(readFileSync(join(DIST, f)), { level: 9 }).length
 // MapCanvas is shared by the Map view and the report's two maps (the locator and the Map sheet), so MapLibre sits in its own chunk;
 // MapTable is the Map view's table, which the Map sheet shows too
 const isMap = f => f.startsWith('MapView-') || f.startsWith('MapCanvas-') || f.startsWith('MapTable-')
+// the colour scale and the ramps as data (@oceanmetrics/map's rampDefine.js and ramps.js, Vite's chunks of the same names)
+const isScale = f => f.startsWith('rampDefine-') || f.startsWith('ramps-')
 const isReport = f => ['ReportView-', 'LocatorMap-', 'MapSheet-', 'PrintableMap-'].some(p => f.startsWith(p))
 const all = files.filter(f => f.endsWith('.js')).map(f => ({ f, gz: gz(f) }))
 const outside = all.filter(x => isDuck(x.f) || isCog(x.f))
@@ -84,7 +89,7 @@ if (!upfront.size) throw new Error('size budget: found no script in viewer/dist/
 const entry = { gz: sum(js.filter(x => upfront.has(x.f))) }
 const rows = [
   ['entry JS', entry?.gz ?? 0, BUDGET.jsEntry],
-  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f) && !isCmems(x.f) && !isExport(x.f) && !isPicture(x.f) && !isGrid(x.f) && !isTime(x.f) && !isPicker(x.f))), BUDGET.jsRest],
+  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f) && !isCmems(x.f) && !isExport(x.f) && !isPicture(x.f) && !isGrid(x.f) && !isTime(x.f) && !isPicker(x.f) && !isScale(x.f))), BUDGET.jsRest],
   ['map JS', sum(js.filter(x => isMap(x.f))), BUDGET.jsMap],
   ['engine JS', sum(js.filter(x => isEngine(x.f))), BUDGET.jsEngine],
   ['cmems JS', sum(js.filter(x => isCmems(x.f))), BUDGET.jsCmems],
@@ -92,6 +97,7 @@ const rows = [
   ['grid kind JS', sum(js.filter(x => isGrid(x.f))), BUDGET.jsGrid],
   ['time JS', sum(js.filter(x => isTime(x.f))), BUDGET.jsTime],
   ['picker JS', sum(js.filter(x => isPicker(x.f))), BUDGET.jsPicker],
+  ['scale JS', sum(js.filter(x => isScale(x.f))), BUDGET.jsScale],
   ['export JS', sum(js.filter(x => isExport(x.f))), BUDGET.jsExport],
   ['CSS but map', sum(css.filter(x => !isMap(x.f) && !isReport(x.f))), BUDGET.css],
   ['report CSS', sum(css.filter(x => isReport(x.f))), BUDGET.cssReport],

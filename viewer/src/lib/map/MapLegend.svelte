@@ -17,6 +17,12 @@
     /** the layer's colour ramp, low to high (its numbers are in the layer line too) */
     ramp?: { min: number; max: number; colors: string[] } | null
     rampUnit?: string | null
+    /** the palette chosen ('' = the layer's own), the layer's own, and those its server draws (Copernicus Marine's tiles) */
+    palette?: string
+    ownPalette?: string
+    palettes?: readonly string[] | null
+    /** set when the palette can be chosen (a click on the scale): the choice, '' for the layer's own */
+    onpalette?: ((id: string) => void) | null
     /** the cells sliced, in one line (gridLayer.ts `cellCountLine`), and per place (`cellRows`) */
     counts?: string | null
     rows?: { id: string; name: string; cells: string; boundary: string }[]
@@ -27,8 +33,9 @@
     /** set when another layer can stand in for a failed one (startLayer.ts `fallbackLayer`): its button */
     alt?: { label: string; onclick: () => void } | null
   }
-  let { model, unit = '', layer = '', ramp = null, rampUnit = '', counts = null, rows = [], cell = '', onretry = null, alt = null }: Props = $props()
-  const fmt = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2))
+  let { model, unit = '', layer = '', ramp = null, rampUnit = '', palette = '', ownPalette = '', palettes = null, onpalette = null, counts = null, rows = [], cell = '', onretry = null, alt = null }: Props = $props()
+  // the scale is @oceanmetrics/map's <om-ramp> (as on the places pages and the Atlas), defined by a chunk of its own
+  $effect(() => { if (ramp) import('@oceanmetrics/map/ramp/define').catch(() => {}) })
   const none = $derived(model.items.filter(i => i.k == null).length)
 </script>
 
@@ -53,10 +60,10 @@
     <p class="note">Relative to each place’s own record, not better or worse.</p>
   {/if}
   {#if ramp}
-    <div class="ramp" role="img" aria-label="layer colours from {fmt(ramp.min)} to {fmt(ramp.max)}{rampUnit ? ` ${rampUnit}` : ''}">
-      <span class="bar" style:background="linear-gradient(to right, {ramp.colors.join(', ')})"></span>
-      <span class="ends"><span>{fmt(ramp.min)}</span><span>{fmt(ramp.max)}{rampUnit ? ` ${rampUnit}` : ''}</span></span>
-    </div>
+    <!-- the layer's colours, low and high at ticks under the ends; with a palette to choose, a click opens the palettes -->
+    <om-ramp class="ramp" label="Layer colours" colors={ramp.colors.join(',')} min={ramp.min} max={ramp.max} units={rampUnit ?? ''}
+      choose={onpalette ? '' : undefined} palette={palette} default-palette={ownPalette} palettes={palettes?.join(',') ?? ''}
+      onpalettechange={(e: CustomEvent<{ palette: string }>) => onpalette?.(e.detail.palette)}></om-ramp>
   {/if}
   {#if layer}<p class="note">{layer}</p>{/if}
   {#if onretry || alt}
@@ -90,9 +97,7 @@
   .w { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-strong); }
   .n { flex: none; font-variant-numeric: tabular-nums; color: var(--text-body); }
   .empty .w, .empty .n { color: var(--text-body); }
-  .ramp { display: grid; gap: 2px; }
-  .bar { display: block; height: 0.7rem; border-radius: 2px; border: 1px solid var(--border-strong); }
-  .ends { display: flex; justify-content: space-between; font: var(--text-xs) / 1.2 var(--font-mono); color: var(--text-body); }
+  .ramp { display: block; font: var(--text-xs) / 1.2 var(--font-mono); }
   .note { margin: 0; font: var(--type-small); color: var(--text-body); overflow-wrap: anywhere; }
   .cell { color: var(--text-strong); font-variant-numeric: tabular-nums; }
   .retry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
