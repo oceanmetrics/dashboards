@@ -2,6 +2,11 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.5 (2026-12-22)
+
+- `@oceanmetrics/nav` 0.5.1: a redraw of the top bar (a theme change, for one) keeps its phone menu open and the search field's
+  text and focus.
+
 ## 0.11.4 (2026-12-22)
 
 - **The top bar's "Search places" suggests places as you type** (`@oceanmetrics/nav` 0.5.0), from the gazetteer's index
