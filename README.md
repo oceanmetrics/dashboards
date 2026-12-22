@@ -713,6 +713,20 @@ Anyone with a GitHub account can ask for a metric the catalog does not hold yet 
    that is not listed is gated as ever. **The switch is the om-extract `rev` in `pyproject.toml`** (and `uv lock`): an
    engine without the option (to 0.6.8) is called exactly as before; 0.6.9 or later brings the new mask and the list
    together, and each listed unit is replaced the next time it is due. When all are, the list does nothing and can go.
+   Since 2026-12-22 it has 22 lines: the 69 of the USF `cmems_*` re-serves left with their units (below).
+
+   **The Copernicus Marine series, read from Copernicus Marine (2026-12-22).** The 15 Copernicus Marine variables of the
+   sanctuaries (salinity, bottom temperature, mixed layer depth, carbonate system, oxygen, nutrients, plankton and
+   production) came from USF IMaRS's ERDDAP re-serves (`cmems_salinity`, `cmems_altimetry`, `cmems_biogeochem_*`), which
+   USF dropped on 2026-12-21. Their 270 units in `scripts/parity_units.tsv` now name Copernicus Marine's own dataset ids
+   (`cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m` ...), weekly, and `stats_unit.sh compute` runs `om-extract run --cmems
+   <dataset>` for them (om-extract 0.7.0): the dataset of the newest version from Copernicus Marine's STAC, its
+   `geoChunked` Zarr store read anonymously over HTTPS, at the surface level, the analysis-forecast record ended 15 days
+   before the run; the same rule, mask and SQL as every grid, and no ERDDAP. Their metrics are
+   `copernicus:<dataset>:<variable>:mean` (the `copernicus` family of `manifest.PRODUCERS`: om-extract, the dataset cited
+   by Copernicus Marine's line), read by the same adapter (`erddap_places.py`: `indicator_id()`, `dataset_doc()`), each
+   first published under its new key. The old `erddap:cmems_*` ids are gone with their source; the USF-era files stay in
+   the store.
 
    **Daily.** At 09:30 UTC the `daily` job runs the parity units of `scripts/parity_units.tsv` that are due that day by
    their `cadence` column: `daily` (the 18 sanctuaries × `dhw_5km` CRW_SST and CRW_BAA), `monthly` on the 1st (the

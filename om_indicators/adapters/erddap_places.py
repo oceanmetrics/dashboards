@@ -3,6 +3,8 @@
 reads the STAC collection `gazetteer/stats` (one item per dataset x variable x place, each pointing at a parquet of
 daily rows) and writes one values file per (dataset, variable) through `contract.write_values()`. indicators:
 
+  (a Copernicus Marine dataset, `cmems_mod_...`, read by om-extract from Copernicus Marine's own ARCO store: the family
+  `copernicus:` in place of `erddap:`, the dataset described by Copernicus Marine's STAC: `dataset_doc()`)
   continuous variable   erddap:<dataset>:<variable>:mean    value = mean_wt (area-weighted daily mean), unit = STAC unit,
                                                             sd = the cell SD (`sd` of the stats file) where the month is one
                                                             time step (monthly datasets), else null
@@ -85,6 +87,7 @@ from typing import Any, Callable, Iterable, Sequence
 
 import pyarrow.parquet as pq
 import requests
+from om_extract.readers.arco import is_cmems
 from om_extract.places import LEGACY_COLLECTION, SANCTUARIES_COLLECTION, SUPERSEDED_AUTHORITIES, canonical_coll, canonical_place_id
 from om_extract.stac import item_id
 from om_extract.storage import storage_host_from_env, storage_url
@@ -570,7 +573,19 @@ def _commit() -> str | None:
 
 
 def indicator_id(dataset: str, variable: str, categorical: bool) -> str:
-  return f"erddap:{dataset}:{variable}:{'share' if categorical else 'mean'}"
+  """`erddap:<dataset>:<variable>:mean|share`, or `copernicus:...` for a Copernicus Marine dataset (`is_cmems()`), whose
+  statistics om-extract reads from Copernicus Marine's own ARCO store, never through an ERDDAP (om-extract 0.7.0)"""
+  fam = "copernicus" if is_cmems(dataset) else "erddap"
+  return f"{fam}:{dataset}:{variable}:{'share' if categorical else 'mean'}"
+
+
+def dataset_doc(read_json: Callable[[str], dict], gazetteer: str, dataset: str) -> dict:
+  """the dataset collection an Item's dataset is described by: the gazetteer's `erddap/<dataset>/collection.json`, or for
+  a Copernicus Marine dataset the same fields from Copernicus Marine's STAC (om_extract.readers.arco.dataset_collection())"""
+  if is_cmems(dataset):
+    from om_extract.readers import arco
+    return arco.dataset_collection(arco.describe(dataset, lambda url: json.dumps(read_json(url)).encode()))
+  return read_json(_child(gazetteer, f"erddap/{dataset}/collection.json"))
 
 
 def data_location(item_loc: str, item: dict, stats_dir: str) -> str:
@@ -639,7 +654,7 @@ def run(out: Path, base: str = DEFAULT_BASE, cache: Path = Path("cache/erddap-pl
     raise ValueError(f"every item in {base} is of a place the gazetteer index no longer lists")
   pending = sorted(waiting - {f"{ds}/{var}/{canonical_place_id(pid)}" for ds, var, _, pid in names})
 
-  datasets = {d: f.read_json(_child(gazetteer, f"erddap/{d}/collection.json"))
+  datasets = {d: dataset_doc(f.read_json, gazetteer, d)
               for d in sorted({it["properties"]["erddap-places:dataset_id"] for _, it in items})}
 
   def load(entry: tuple[str, dict]) -> dict:
