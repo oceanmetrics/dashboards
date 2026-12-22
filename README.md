@@ -827,7 +827,9 @@ to `src/icons/icon-paths-eov.ts`, loaded the first time an eov- glyph draws, and
 
 With the bar's place suggestions (2026-12-22, viewer 0.11.4) `viewer/src/lib/navSuggest.ts` with `@oceanmetrics/nav/suggest` has a line of
 its own, **suggest JS** ≤ 3 kB (2.2 kB, loaded after the first paint). It reaches `@oceanmetrics/places` only through the gazetteer
-client's dynamic import: a static import of `layerLabel` moved the package's chunks and read 303.8 kB on the line below. Nothing was raised.
+client's dynamic import: a static import of `layerLabel` moved the package's chunks and read 303.8 kB on the line below. Raised the same day:
+**all JS except the map chunk, 221 to 223 kB.** The wiring in the entry (+0.3 kB) read 220.6 kB on a laptop and 221.2 kB in CI, and the deploy
+stopped; 223 keeps CI's 1.6 kB of room.
 
 With Copernicus Marine's tiles (2026-12-20) the lazy chunk of the `cmems` kind (`cmemsKind.ts` with its rules and requests, 3.9 kB) has a
 line of its own, **cmems JS** ≤ 6 kB, as the engine has: it loads only when a Copernicus Marine layer is chosen. The Map's chunk took the
