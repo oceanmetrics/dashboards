@@ -1,6 +1,6 @@
 // the names a view state carries, through the alias (names.ts): canonical in the hash, the catalog's own in the views
 import { describe, expect, it } from 'vitest'
-import { CANONICAL, catalogNames, renameRule, renameState } from './names.ts'
+import { CANONICAL, RENAMED_METRICS, canonicalMetricId, catalogNames, renameRule, renameState } from './names.ts'
 import { DEFAULT_STATE, parseHash, serializeHash } from './hash.ts'
 import { DEFAULT_SPEC } from '../../../src/report/spec.ts'
 import type { ReportSpec } from '../../../src/report/spec.ts'
@@ -87,5 +87,38 @@ describe('a link, a catalog from before the cut and the next write', () => {
     const s = renameState(DEFAULT_STATE, old)
     expect(s.spec.places.include).toEqual(['coll:places'])
     expect(serializeHash(s)).toBe('')
+  })
+})
+
+// regression `old-copernicus-links` (2026-12-22): the 15 Copernicus Marine metrics were `erddap:cmems_*` ids until
+// 2026-12-21 (USF's ERDDAP) and are `copernicus:` ids since; a link of before opens the same metric
+describe('a metric under its old id', () => {
+  const PH = 'copernicus:cmems_mod_glo_bgc-car_anfc_0.25deg_P1M-m:ph:mean'
+  it('each of the 15 old ids names the Copernicus Marine metric of the same variable and statistic', () => {
+    const pairs = Object.entries(RENAMED_METRICS)
+    expect(pairs).toHaveLength(15)
+    for (const [was, now] of pairs) {
+      expect(was).toMatch(/^erddap:cmems_[a-z0-9_]+:[a-z0-9]+:mean$/)
+      expect(now).toMatch(/^copernicus:cmems_mod_glo_[a-z0-9-]+_anfc_[0-9.]+deg_P1[DM]-m:[a-z0-9]+:mean$/)
+      expect(now.split(':').slice(2)).toEqual(was.split(':').slice(2))
+    }
+    expect(new Set(Object.values(RENAMED_METRICS)).size).toBe(15)
+  })
+  it('any other id or rule stays as it is', () => {
+    expect([PH, 'erddap:dhw_5km:CRW_SST:mean', '*', 'all', 'cat:onms:water-quality', 'series:cmems-carbonate', 'g:cmems-carbonate'].map(canonicalMetricId))
+      .toEqual([PH, 'erddap:dhw_5km:CRW_SST:mean', '*', 'all', 'cat:onms:water-quality', 'series:cmems-carbonate', 'g:cmems-carbonate'])
+  })
+  it('an old link opens the metric: the cell, the Map\'s ind, the rules and the custom order, and is written with the new id', () => {
+    const s = parseHash('#ii=erddap:cmems_biogeochem_carbon:ph:mean,cat:onms:habitat&ix=erddap:cmems_salinity:so:mean&is=custom&io=g:cmems-carbonate,erddap:cmems_biogeochem_carbon:ph:mean&cell=ONMS:FKNMS|erddap:cmems_biogeochem_carbon:ph:mean')
+    expect(s.cell).toEqual({ place: 'ONMS:FKNMS', indicator: PH })
+    expect(s.spec.indicators).toEqual({ include: [PH, 'cat:onms:habitat'], exclude: ['copernicus:cmems_mod_glo_phy-so_anfc_0.083deg_P1M-m:so:mean'] })
+    expect(s.spec.order.indicators.custom).toEqual(['g:cmems-carbonate', PH])
+    expect(serializeHash(s)).not.toContain('erddap:cmems_')
+    expect(parseHash('#view=map&ind=erddap:cmems_altimetry:tob:mean').ind).toBe('copernicus:cmems_mod_glo_phy_anfc_0.083deg_P1D-m:tob:mean')
+  })
+  it('a catalog\'s own names (an old catalog) leave metric ids alone', () => {
+    const old = catalogNames(['NMS:CINMS'], ['places'])
+    const s = { ...DEFAULT_STATE, cell: { place: 'NMS:CINMS', indicator: 'erddap:cmems_salinity:so:mean' } }
+    expect(renameState(s, old).cell?.indicator).toBe('erddap:cmems_salinity:so:mean')
   })
 })

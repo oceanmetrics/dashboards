@@ -2,6 +2,14 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.2 (2026-12-22)
+
+- An old link to a Copernicus Marine metric opens it. The 15 metrics were `erddap:cmems_*` ids (USF's ERDDAP) until
+  2026-12-21 and are `copernicus:<dataset>:<variable>:mean` since 0.10.0. A link that names one by its old id, in the open
+  cell, the Map's metric, the selection (`ii`, `ix`) or the custom order (`io`), now reads it under its new id and writes
+  that id back (`names.ts` `RENAMED_METRICS`, regression `old-copernicus-links`). A catalog's own names leave metric ids
+  alone. JS but map 219.8 of 221 kB.
+
 ## 0.11.1 (2026-12-22)
 
 - `@oceanmetrics/map` 0.5.1: the line of a Copernicus Marine layer names its palette in words ("viridis, reversed", not
