@@ -2,6 +2,11 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.3 (2026-12-22)
+
+- `@oceanmetrics/map` 0.5.2: the Map's colour scale keeps its colours in Windows high contrast (forced colors) and in
+  print, where browsers otherwise drop background colours; its edge and marker take the system's colours.
+
 ## 0.11.2 (2026-12-22)
 
 - An old link to a Copernicus Marine metric opens it. The 15 metrics were `erddap:cmems_*` ids (USF's ERDDAP) until
