@@ -24,6 +24,7 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // fold and pager (README "Size budget"), and to 210 kB on 2026-10-23 for the shared bar's lazy chunk (@oceanmetrics/nav, 4.9 kB; README "Size budget"),
 // and to 212 kB on 2026-10-23 for Help -> Try these and the Map tab's subtitle (finding the map's features; README "Size budget")
 // and to 214 kB on 2026-12-20 for the report's Download menu, the Reports definition and the split the cmems kind made (README "Size budget")
+// cmems JS raised 6 -> 7 kB on 2026-12-22 (viewer 0.11.6): map 0.5.2 -> 0.7.0 for the swipe; the chunk's growth is map 0.6.0's (README "Size budget")
 // and to 218 kB on 2026-12-20 for the audit rows of the viewer (the Place view's rows, the Matrix's sentence and key, the tour, the
 // gazetteer lookup of a wrong place link and the plain help: 215.8 kB, plus CI's 1.6 kB; README "Size budget"), and to 219 kB on
 // 2026-12-21 for engine 0.2.0 and catalog 0.8.1 (viewer 0.4.1: 218.0 kB on CI), and to 221 kB on 2026-12-21 for the Report's one
@@ -47,7 +48,7 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // after the first paint; 2.2 kB). without its line JS but map read 222.8 kB of 221; no other line raised
 // jsRest 221 -> 223 kB on 2026-12-22 (0.11.4): the bar's suggestions wiring in the entry (+0.3 kB; the module itself has its own line)
 // read 220.6 kB on a laptop and 221.2 in CI, and the deploy stopped; 223 keeps CI's 1.6 kB of room (README "Size budget")
-const BUDGET = { jsSuggest: 3_000, jsEntry: 110_000, jsRest: 223_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, jsScale: 10_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+const BUDGET = { jsSuggest: 3_000, jsEntry: 110_000, jsRest: 223_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 7_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, jsScale: 10_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))

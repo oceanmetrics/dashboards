@@ -1,38 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { anomalyDomain, anomalySql, clampSwipe, compareLegendLine, defaultT2, keySwipe, scissorBox, swipeX, unionRange } from './compare.ts'
+import { anomalyDomain, anomalySql, compareLegendLine, defaultT2, unionRange } from './compare.ts'
 
-describe('the swipe geometry (one map: the second slot cut by the scissor box)', () => {
-  it('the handle sits at the fraction of the box, kept off the edges (erddap-places clipFor\'s inset, here the handle\'s x)', () => {
-    expect(swipeX(0.5, 1280)).toBe(640)
-    expect(swipeX(0.25, 390)).toBe(98)
-    expect(swipeX(0, 390)).toBe(8)
-    expect(swipeX(1.4, 1000)).toBe(980)
-    expect(clampSwipe(Number.NaN)).toBe(0.5)
-  })
-  it('the scissor box is the left of the handle, whole height, in drawing-buffer pixels from the bottom-left', () => {
-    // 1280 css px at a device pixel ratio of 2: the buffer is 2560 wide, the line at 1280 buffer px = 640 css px
-    expect(scissorBox(0.5, 2560, 1800)).toEqual([0, 0, 1280, 1800])
-    // a phone at 3x: 390 css px, the handle at 30 %
-    expect(scissorBox(0.3, 1170, 1500)).toEqual([0, 0, 351, 1500])
-    expect(scissorBox(-1, 1000, 600)).toEqual([0, 0, 20, 600])
-  })
-  it('regression: the slot at t is cut to the right of the handle, so it does not show through the slot at t2 on the left', () => {
-    expect(scissorBox(0.5, 2560, 1800, 'right')).toEqual([1280, 0, 1280, 1800])
-    expect(scissorBox(0.3, 1170, 1500, 'right')).toEqual([351, 0, 819, 1500])
-    // the two boxes meet at the handle and cover the buffer once
-    const [l, r] = [scissorBox(0.37, 999, 10, 'left'), scissorBox(0.37, 999, 10, 'right')]
-    expect(l[2] + r[2]).toBe(999)
-    expect(r[0]).toBe(l[2])
-  })
-  it('the handle\'s keys: arrows 5 %, Shift 1 %, PageUp/PageDown 25 %, Home and End to the edges, other keys nothing', () => {
-    expect(keySwipe('ArrowLeft', false, 0.5)).toBeCloseTo(0.45, 10)
-    expect(keySwipe('ArrowRight', true, 0.5)).toBeCloseTo(0.51, 10)
-    expect(keySwipe('PageDown', false, 0.1)).toBe(0.02)
-    expect(keySwipe('Home', false, 0.5)).toBe(0.02)
-    expect(keySwipe('End', false, 0.5)).toBe(0.98)
-    expect(keySwipe('a', false, 0.5)).toBeNull()
-  })
-})
+// the swipe geometry and keys are tested in `@oceanmetrics/map/compare` (map 0.7.0), where they moved
 
 describe('the second period', () => {
   const ps = ['2016-07-01', '2017-07-01', '2018-07-01', '2019-07-01']

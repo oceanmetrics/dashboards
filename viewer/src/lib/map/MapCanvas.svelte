@@ -60,9 +60,9 @@
   import type { LayerSlot } from './layerSlot.ts'
   import { GRID_LAYER } from '@oceanmetrics/map'
   import type { GridSlot } from '@oceanmetrics/map'
-  import { isYearRange, scissorBox } from './compare.ts'
+  import { isYearRange } from './compare.ts'
   import type { CellProps } from '@oceanmetrics/map'
-  import { placeSwipePairs } from './swipeLayers.ts'
+  import { placeSwipePairs, scissorBox } from '@oceanmetrics/map/compare'
 
   interface Props {
     parts: MapPart[]
