@@ -46,7 +46,7 @@
   import { parseLayerKey, registerSlotKind, slotFor } from './layerSlot.ts'
   import { loadGoneGrids } from './gridExtents.ts'
   import type { LayerSlot } from './layerSlot.ts'
-  import { choosePatch, depthChoices, depthPatch, depthValue, drawnLayer, isCmemsLayer, layerMenu, redirectPatch, SERVER_DRAWN_LINE } from './cmemsWiring.ts'
+  import { choosePatch, depthChoices, depthPatch, depthValue, drawnLayer, isCmemsLayer, layerMenu, redirectPatch, SERVER_DRAWN_LINE, menuBox } from './cmemsWiring.ts'
   import type { CmemsSlot, CmemsSlotOptions } from '@oceanmetrics/map/cmems'
   import type { GridLayerSlot } from './gridKind.ts'
   import { cellCountLine, cellReadout, cellRows, clampLine, dayWords, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, placesBigEnough, rampChoices, readoutPlace, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, waitingPlacesLine, waitingWords } from './gridLayer.ts'
@@ -267,7 +267,8 @@
   let gone = $state.raw<Set<string> | null>(null)
   onMount(() => { loadGoneGrids().then(g => { gone = g }) })
   // the grids of the metrics (less the gone ones and those with a tile equivalent), then the Copernicus Marine tiles by product
-  const layerOptions = $derived(layerMenu(withDefaultLayer(layerChoices(m.indicators, ind, layerKey)), gone, layerKey))
+  // with the box of the places drawn: Copernicus Marine's sea-ice layers only where sea ice can occur (map 0.4.3)
+  const layerOptions = $derived(layerMenu(withDefaultLayer(layerChoices(m.indicators, ind, layerKey)), gone, layerKey, menuBox(parts, idx?.places ?? [])))
   // Copernicus Marine's tiles are drawn by its server: no second period, no difference, no palette of ours (SERVER_DRAWN_LINE)
   const serverDrawn = $derived(isCmemsLayer(layerKey))
   const cm = $derived((slot as CmemsSlot | null)?.serverDrawn ? (slot as CmemsSlot) : null)

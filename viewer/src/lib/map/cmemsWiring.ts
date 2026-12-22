@@ -8,8 +8,12 @@
 import { gridToCmems, isCmemsLayer, withCmemsChoices } from '@oceanmetrics/map/cmems'
 export { isCmemsLayer, SERVER_DRAWN_LINE } from '@oceanmetrics/map/cmems'
 import type { ViewState } from '../hash.ts'
+import type { Place } from '../matrix.ts'
+import { unionBoxes } from './bounds.ts'
+import type { Box4 } from './bounds.ts'
 import { withoutGone } from './gridExtents.ts'
 import type { LayerChoice } from './gridLayer.ts'
+import type { MapPart } from './parts.ts'
 
 // ---- the layer drawn, and the old links ----
 
@@ -35,10 +39,29 @@ export const choosePatch = (value: string): Pick<ViewState, 'layer'> & Partial<P
 /**
  * "Layer under the map": the grids of the metrics (gridLayer.ts `layerChoices`) less those that have a tile equivalent (they open
  * it: the link's would only redirect) and less those whose server no longer holds them (gridExtents.ts), then the Copernicus
- * Marine tile layers grouped by product (`withCmemsChoices`: one of them is never also "From the link")
+ * Marine tile layers grouped by product (`withCmemsChoices`: one of them is never also "From the link"). With the box of the
+ * places drawn (`menuBox`), Copernicus Marine's sea-ice layers only where sea ice can occur (map 0.4.3, the rule the places
+ * pages read too); the layer the link names is kept
  */
-export function layerMenu(choices: readonly LayerChoice[], gone: ReadonlySet<string> | null, layer: string | null): LayerChoice[] {
-  return withoutGone(withCmemsChoices(choices.filter(c => !gridToCmems(c.value))), gone, layer)
+export function layerMenu(choices: readonly LayerChoice[], gone: ReadonlySet<string> | null, layer: string | null, box: Box4 | null = null): LayerChoice[] {
+  return withoutGone(withCmemsChoices(choices.filter(c => !gridToCmems(c.value)), { box, current: layer }), gone, layer)
+}
+
+/**
+ * the box of the places the Map draws, for the menu's sea-ice rule: each part's own extent, or for a part that draws only the
+ * chosen places of its group the centres of those places (a place's `lat`/`lon`, the centre of its bbox); a part whose chosen
+ * places have no centre, or a derived part, counts by its own extent (loose: never hide a layer a place may need). null when
+ * nothing is drawn (the menu then offers every layer)
+ */
+export function menuBox(parts: readonly Pick<MapPart, 'home' | 'only' | 'derived'>[], places: readonly Pick<Place, 'id' | 'lat' | 'lon'>[]): Box4 | null {
+  const at = new Map(places.map(p => [p.id, p]))
+  const boxes: Box4[] = parts.map(part => {
+    if (!part.only || part.derived) return part.home.bbox as Box4
+    const pts = part.only.map(id => at.get(id))
+    if (!pts.length || pts.some(p => p?.lat == null || p?.lon == null)) return part.home.bbox as Box4
+    return unionBoxes(pts.map(p => [p!.lon!, p!.lat!, p!.lon!, p!.lat!] as Box4))!
+  })
+  return unionBoxes(boxes)
 }
 
 // ---- depths ----
