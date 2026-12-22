@@ -159,7 +159,9 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   (gzip is per file, so a copy in every stylesheet costs): the CSS budget was met that way, not raised.
 - **The top bar is `@oceanmetrics/nav`'s `<om-nav current="indicators">`** (npm dependency; Ocean Metrics instance only): the lens word, the Help `Menu`, Feedback and `ThemeToggle` go in its slot, `theme` comes from the
   viewer's resolved theme (`navAttrs()`), `changes-href` is `https://oceanmetrics.io/alerts/`. It is registered by `if (brand !== 'mbon') import('@oceanmetrics/nav/define')` in `main.ts` (a lazy chunk, 4.9 kB; a static
-  import would make the MBON instance pay for it, which keeps the kit `Header`). Never copy the bar back into the viewer.
+  import would make the MBON instance pay for it, which keeps the kit `Header`). Never copy the bar back into the viewer. Since 0.11.4 the bar's search suggests places as one types: `App.svelte` attaches `@oceanmetrics/nav/suggest` through
+  `viewer/src/lib/navSuggest.ts` (lazy, after the first paint) with `pickerClient` and `placesPageHref`; that module imports nothing of the entry and reaches `@oceanmetrics/places` only by
+  dynamic import (size lines `suggest JS`, `JS but map`).
 - **"Watch these places" / "Watch this place"** link to `https://oceanmetrics.io/alerts/` with the report's own rules (`watchHref()`, `src/report/watch.ts`: `pi px ii ix title`, or `place=<id>` for one place and nothing else) and the Place view's
   `place=<id>` (`watchPlaceHref()`). The keys are the form's (`oceanmetrics.github.io` `static/js/alerts.js`); a change there is a change here, with its tests.
 - **Statuses are statistical, never better/worse.** No ONMS colours, no ▲ ▬ ▼; glyphs `st-above|within|below`,

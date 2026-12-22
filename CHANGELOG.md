@@ -2,6 +2,13 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.4 (2026-12-22)
+
+- **The top bar's "Search places" suggests places as you type** (`@oceanmetrics/nav` 0.5.0), from the gazetteer's index
+  through the place picker's client: the name, its layer and its id, at most 8, one per place. The arrows and Enter, or a
+  click, open the place's page on the places site; Enter with nothing chosen searches there as before. A lazy chunk
+  loaded after the first paint, with its own size line (`suggest JS`, 2.2 kB gzip of 3); the entry grew 0.3 kB (107.3 of 110).
+
 ## 0.11.3 (2026-12-22)
 
 - `@oceanmetrics/map` 0.5.2: the Map's colour scale keeps its colours in Windows high contrast (forced colors) and in
