@@ -2,6 +2,12 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.1 (2026-12-22)
+
+- `@oceanmetrics/map` 0.5.1: the line of a Copernicus Marine layer names its palette in words ("viridis, reversed", not
+  the server's style `cmap:viridis,inverse`) and says the range is the one Copernicus Marine sets, no longer that its
+  colours are fixed.
+
 ## 0.11.0 (2026-12-22)
 
 - **One colour scale, with the palette chosen on it.** The Map's layer scale is `@oceanmetrics/map` 0.5.0's `<om-ramp>`, the
