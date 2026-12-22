@@ -2,6 +2,14 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.7 (2026-12-22)
+
+- A page left open over a deploy reloads itself once into the new build when it next loads a part whose file the deploy
+  removed, instead of failing: the Map stayed on "Loading the map..." with a 404 for the old `MapView` chunk until a hard
+  refresh (seen 2026-12-22). Both entries, the viewer and the embed route, call `@oceanmetrics/nav/fresh`
+  `reloadOnStaleChunks()` (nav ^0.6.0) before they mount; it never reloads twice within a minute. The MBON instance gets
+  it too (it is not the bar).
+
 ## 0.11.6 (2026-12-22)
 
 - The compare swipe's rules come from `@oceanmetrics/map/compare` (`@oceanmetrics/map` ^0.7.0), shared with the Atlas, and the
