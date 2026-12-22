@@ -573,7 +573,8 @@ reading depth `skim|swim|dive` every view shares) and `method`. The grammar did 
   scrubber's) and a second grid slot of the same layer at `t2` (`gridSlot`'s `instance`, ids `slot:grid@t2`, map 0.2.3) sits just above
   it: **one MapLibre map, two layer groups**, each slot's fill bracketed by two custom layers that set and clear the WebGL scissor
   box, the slot at `t2` left of the swipe handle and the slot at `t` right of it, so neither shows through the other at 0.9 opacity
-  (`swipeLayers.ts` places the pairs; MapLibre 6 uses the scissor only for its debug drawing). That is erddap-places'
+  (`@oceanmetrics/map/compare` `placeSwipePairs` places the pairs, and the handle's geometry, keys and words are that module's too,
+  since viewer 0.11.6 and map 0.7.0, shared with the Atlas; MapLibre 6 uses the scissor only for its debug drawing). That is erddap-places'
   `thenNow/swipe.ts` `clipFor` (a CSS clip of the right-hand map of two synced maps) inside one canvas: a straight screen line on the
   flat map and the globe, nothing re-laid-out while the handle or the camera moves. A `setFilter` on the cells' `lon` was the other
   one-map way and was not taken: it rebuilds every tile of a 100,000-square GeoJSON source each frame, and on the globe a meridian is
@@ -965,6 +966,13 @@ its WMTS requests stay a lazy chunk, **cmems JS** 3.5 kB of 6 (3.9 before), thro
 entry itself would move nothing out of the Map's chunk, which imports that entry statically too. If the package moves `unitText` out
 of `cmemsLayer.ts`, the legend rules can go back to the lazy chunk and this line can come down by about 1.6 kB. The entry is 106.9 kB
 (106.6), all JS but the map 217.4 (216.8). Time JS is 15.4 of 16 kB with `@oceanmetrics/timebar` 0.2.0's marks (13.5 at 0.1.0).
+
+Raised on 2026-12-22 (viewer 0.11.6): **cmems JS, 6 to 7 kB.** The swipe's rules moved to `@oceanmetrics/map/compare`, which is
+map 0.7.0's, and the viewer went from map 0.5.2 to 0.7.0. The lazy chunk of the `cmems` kind read 4,857 B at 0.5.2 and 6,347 B at
+0.7.0, over its 6 kB. Built with map 0.6.0 the chunk is 6,370 B: the growth is 0.6.0's (the slot reads the products registered at
+run time and steps a daily layer by day, which the places page's "Add a layer from a URL" uses), and 0.7.0 adds nothing to it. 7 kB
+is about 10 % over the measurement. The other lines moved by bytes: the entry 107,277 -> 107,282 B, all JS but the map 220,622 ->
+220,627 B (of 223 kB), the map JS 325,284 -> 325,634 B (map 0.7.0 in the Map's chunk, the swipe's placement through the package's `swipeRuns`).
 
 ## Analytics
 

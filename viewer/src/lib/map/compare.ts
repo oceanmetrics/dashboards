@@ -4,7 +4,8 @@
 // gridSource.ts runs the SQL.
 //
 // one map, two layer groups. the slot at `t2` sits just above the slot at `t`; each is cut to its side of the swipe handle
-// (t2 left, t right) by two custom layers around its fill that set and clear the WebGL scissor box (`scissorBox`). MapLibre 6
+// (t2 left, t right) by two custom layers around its fill that set and clear the WebGL scissor box (`@oceanmetrics/map/compare`
+// `scissorBox`). MapLibre 6
 // touches the scissor only in its debug drawing, so nothing else is clipped. that is erddap-places' `thenNow/swipe.ts`
 // `clipFor` (a CSS clip of the right-hand map of two maps) done inside one canvas: a straight screen line on the flat map
 // and on the globe alike, and nothing re-laid-out while the handle or the map moves (a `setFilter` on the cells' `lon`
@@ -17,38 +18,9 @@
 
 // ---- the swipe ----
 
-/** the swipe's share of the map width, kept off the edges so the handle stays in reach */
-export const SWIPE_MIN = 0.02
-export const SWIPE_MAX = 0.98
-export const clampSwipe = (f: number) => (Number.isFinite(f) ? Math.min(SWIPE_MAX, Math.max(SWIPE_MIN, f)) : 0.5)
-
-/** the handle's x in CSS pixels at a swipe fraction of a box `width` wide (erddap-places `clipFor`'s inset) */
-export const swipeX = (fraction: number, width: number) => Math.round(clampSwipe(fraction) * width)
-
-/**
- * the scissor box of a side of the swipe in drawing-buffer pixels, origin bottom-left as WebGL has it, the whole height:
- * `left` (the slot at t2) from the left edge to the handle, `right` (the slot at t) from the handle to the right edge. each
- * slot is cut to its own side, so neither shows through the other (both are drawn at 0.9 opacity). the buffer is the canvas
- * at the device pixel ratio, so the line lands on the handle at any ratio
- */
-export function scissorBox(fraction: number, bufferWidth: number, bufferHeight: number, side: 'left' | 'right' = 'left'): [number, number, number, number] {
-  const x = Math.round(clampSwipe(fraction) * bufferWidth)
-  return side === 'left' ? [0, 0, x, bufferHeight] : [x, 0, bufferWidth - x, bufferHeight]
-}
-
-/** the handle's keys: arrows move it 5 % (Shift 1 %), Home and End to the edges, PageUp/PageDown 25 %; null for any other key */
-export function keySwipe(key: string, shift: boolean, f: number): number | null {
-  const step = shift ? 0.01 : 0.05
-  switch (key) {
-    case 'ArrowLeft': case 'ArrowDown': return clampSwipe(f - step)
-    case 'ArrowRight': case 'ArrowUp': return clampSwipe(f + step)
-    case 'PageDown': return clampSwipe(f - 0.25)
-    case 'PageUp': return clampSwipe(f + 0.25)
-    case 'Home': return SWIPE_MIN
-    case 'End': return SWIPE_MAX
-    default: return null
-  }
-}
+// the swipe's rules (the handle's fraction kept off the edges, its x, the scissor box of each side, its keys, its words) and
+// the placement of the scissor pairs are `@oceanmetrics/map/compare`'s since map 0.7.0, moved from here and swipeLayers.ts
+// with their tests so the Atlas swipes the same way: MapCanvas.svelte and SwipeHandle.svelte import them from there.
 
 // ---- the second period ----
 

@@ -2,8 +2,9 @@
   // the swipe between the two periods of the compare mode: a line over the map at `value` (0..1 of its width) with a grip,
   // the period left of it (the slot at t2) and right of it (the slot at t) named at the top. drag the line or the grip, or
   // focus the grip and use the arrows (Shift for 1 %), Home/End, PageUp/PageDown. the map under it stays draggable: only the
-  // line and the grip take the pointer. the clip itself is MapCanvas's scissor; this only moves the fraction (compare.ts).
-  import { clampSwipe, keySwipe } from './compare.ts'
+  // line and the grip take the pointer. the clip itself is MapCanvas's scissor; this only moves the fraction. the rules and the
+  // slider's words are `@oceanmetrics/map/compare`'s (map 0.7.0), shared with the Atlas.
+  import { clampSwipe, keySwipe, swipeAt, swipeLabel, swipePercent, swipeValueText } from '@oceanmetrics/map/compare'
 
   interface Props {
     value: number
@@ -19,10 +20,7 @@
   let box = $state<HTMLDivElement>()
   let dragging = false
   let moved = false
-  const at = (e: PointerEvent) => {
-    const r = box!.getBoundingClientRect()
-    return clampSwipe(r.width ? (e.clientX - r.left) / r.width : 0.5)
-  }
+  const at = (e: PointerEvent) => swipeAt(e.clientX, box!.getBoundingClientRect())
   function down(e: PointerEvent) {
     if (e.button !== 0 || !box) return
     dragging = true
@@ -50,8 +48,8 @@
   <span class="cap l" style:right="calc(100% - {pct} + 0.5rem)">{left}</span>
   <span class="cap r" style:left="calc({pct} + 0.5rem)">{right}</span>
   <div class="line" style:left={pct} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => (dragging = false)} aria-hidden="true"></div>
-  <button type="button" class="grip" style:left={pct} role="slider" aria-label="swipe between {left} (left) and {right} (right)"
-    aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(clampSwipe(value) * 100)} aria-valuetext="{Math.round(clampSwipe(value) * 100)} % {left}"
+  <button type="button" class="grip" style:left={pct} role="slider" aria-label={swipeLabel(left, right)}
+    aria-valuemin={0} aria-valuemax={100} aria-valuenow={swipePercent(value)} aria-valuetext={swipeValueText(value, left)}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => (dragging = false)} onkeydown={key}>
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6 3 12l6 6M15 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
   </button>

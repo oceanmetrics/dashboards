@@ -134,7 +134,7 @@ indicators.json + coverage.parquet ──► viewer/ (imports @oceanmetrics/stat
   every other layer and source, a click tests those that are neither the basemap's nor `isSlotLayer`, and a theme flip is `setStyle(next, { diff: true, transformStyle: carryLayers(id => !basemap.has(id)) })`.
   Never key on an id prefix such as `base-`: no CARTO layer has one. **Compare** (`map/compare.ts`, hash `t2` shared like `t`, the Map's `anom=1`): a second grid slot of the same layer at `t2`
   (`companion()` in `gridKind.ts`, ids `slot:grid@t2`) above the first, each slot cut to its side of the swipe (t2 left, t right) by a pair of custom layers that set and clear the
-  WebGL scissor (`swipeLayers.ts`; one map, never a second canvas or a `setFilter` per frame); both slots on one scale (the union of their ranges), one slice per
+  WebGL scissor (`@oceanmetrics/map/compare` `placeSwipePairs`, `scissorBox`, and the handle's keys and words, since map 0.7.0, shared with the Atlas: never copy them back; one map, never a second canvas or a `setFilter` per frame); both slots on one scale (the union of their ranges), one slice per
   period (the engine's `sliceCache`, which since viewer 0.5.0 also fetches the steps either side of `t`), `t2 - t` in the engine's SQL (`gridAnomaly.ts`); `t` and `t2` are periods of the layer's grain, so erddap-places' `md` has no counterpart. `t2` may also be a year range
   (`2003-2012`): the mean per cell of its periods at the month of `t`, at most `MAX_MEAN_PERIODS` (12) slices, three at once, averaged in the engine's SQL
   (`meanRows`/`meanSql`). Build week 2's other parity rows: the cell readout (`GridSlot.cellAt`, map 0.3.1; words in `gridLayer.ts` `cellReadout`, a box

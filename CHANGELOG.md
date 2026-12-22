@@ -2,6 +2,16 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.6 (2026-12-22)
+
+- The compare swipe's rules come from `@oceanmetrics/map/compare` (`@oceanmetrics/map` ^0.7.0), shared with the Atlas, and the
+  viewer's copies are gone (`swipeLayers.ts` and the swipe part of `compare.ts`, with their tests): the placement of the scissor
+  pairs, the scissor box, the handle's fraction, keys and slider words. No change in behaviour: Then left, Now right, the same
+  keys (arrows 5 %, Shift 1 %, PageUp/PageDown 25 %, Home/End) and the same words.
+- `@oceanmetrics/map` 0.5.2 -> 0.7.0 also brings 0.6.0's Copernicus Marine slot (products registered at run time, daily layers),
+  which the Map's own list does not use yet.
+- Size budget: cmems JS 6 -> 7 kB (6,347 B: the growth is map 0.6.0's, README "Size budget"). All JS but the map 220.6 of 223 kB.
+
 ## 0.11.5 (2026-12-22)
 
 - `@oceanmetrics/nav` 0.5.1: a redraw of the top bar (a theme change, for one) keeps its phone menu open and the search field's
