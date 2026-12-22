@@ -1,0 +1,9 @@
+# days a dataset's server came to serve after published statistics were made (om-extract 0.7.1). `stats_unit.sh gate`
+# hands them to `om-extract compare --allow-filled`: the engine's file may add them inside the published window, where the
+# criterion would refuse a middle day. `stats_unit.sh compute` hands them to `om-extract run --refetch` when OM_REFETCH_FILLED
+# is true (the daily dispatch's `refetch_filled` input), so a unit whose chunks predate the day fetches it once.
+# Coral Reef Watch's 1996-04-03: missing from nine sanctuaries' published dhw_5km files (both variables), whose chunks
+# were fetched before the ERDDAP served it (measured 2026-12-22: CBNMS, CHNMS, CINMS, GRNMS, MBPR, MNMS, OCNMS, PMNM,
+# SBNMS); the ten units of config/mask_changes_2026-12.tsv got it with their new mask (dates_filled there).
+dataset	days
+dhw_5km	1996-04-03

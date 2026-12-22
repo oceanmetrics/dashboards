@@ -106,6 +106,11 @@ on:
         type: choice
         options: [all, due]
         default: all
+      refetch_filled:
+        description: "daily only: fetch again the chunks that hold the days of config/filled_days.tsv (a one-off: the day then reaches the published files)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -435,6 +440,8 @@ jobs:
           # the schedule runs the units due that day by their cadence column (daily, weekly on Mondays, monthly on the
           # 1st, ledger week 6); a dispatch every unit unless it asks for `due`
           OM_CADENCE: ${{ github.event_name == 'schedule' && 'due' || inputs.cadence }}
+          # a dispatch's one-off: the chunks holding config/filled_days.tsv's days are fetched again (never the schedule)
+          OM_REFETCH_FILLED: ${{ github.event_name == 'workflow_dispatch' && inputs.refetch_filled }}
         run: |
           export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
           rm -rf out

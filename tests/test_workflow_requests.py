@@ -149,11 +149,15 @@ ON = WF.get("on", WF.get(True))                      # PyYAML reads the key `on`
 def test_the_dispatch_takes_a_place_a_collection_a_dataset_a_variable_and_publish_off_by_default():
   inputs = ON["workflow_dispatch"]["inputs"]
   assert set(inputs) == {"place", "coll", "dataset", "variable", "publish", "reference_version", "daily", "units",
-                         "cadence"}
+                         "cadence", "refetch_filled"}
   for k in ("place", "coll", "dataset", "variable"):
     # not required since the daily dispatch (2026-10-24), which takes none; check-job refuses an empty one
     assert inputs[k]["required"] is False and inputs[k]["type"] == "string"
   assert inputs["publish"]["type"] == "boolean" and inputs["publish"]["default"] is False
+  # a one-off of the daily dispatch: fetch again the chunks that hold config/filled_days.tsv's days (never the schedule)
+  assert inputs["refetch_filled"]["type"] == "boolean" and inputs["refetch_filled"]["default"] is False
+  env = next(s for s in WF["jobs"]["daily"]["steps"] if s.get("id") == "units")["env"]
+  assert env["OM_REFETCH_FILLED"] == "${{ github.event_name == 'workflow_dispatch' && inputs.refetch_filled }}"
   assert "issues" in ON                                  # the issue events are still there
 
 

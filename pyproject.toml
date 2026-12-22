@@ -9,7 +9,7 @@ requires-python = ">=3.12"
 dependencies = [
   "duckdb>=1.4",
   "jsonschema>=4.23",
-  "om-extract>=0.7.0",
+  "om-extract>=0.7.1",
   "pyarrow>=21",
   "pyyaml>=6",
   "requests>=2.32",
@@ -29,7 +29,7 @@ cmems = ["copernicusmarine>=2.0", "xarray>=2024.1", "shapely>=2.0", "numpy>=1.26
 
 [tool.uv.sources]
 # om_extract.contract is the values contract (oceanmetrics/extract), pinned to a commit of its main
-om-extract = { git = "https://github.com/oceanmetrics/extract", rev = "d06e312484d96a2647e7c42df1346c5a1f0da5c2" }
+om-extract = { git = "https://github.com/oceanmetrics/extract", rev = "34874350792a0a0dfa438b39695b2616b9c76f3a" }
 
 [build-system]
 requires = ["hatchling"]
