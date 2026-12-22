@@ -45,7 +45,9 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // imported it too
 // jsSuggest (2026-12-22, 0.11.4): the bar's place suggestions (lib/navSuggest.ts with @oceanmetrics/nav 0.5.0's `./suggest`, loaded
 // after the first paint; 2.2 kB). without its line JS but map read 222.8 kB of 221; no other line raised
-const BUDGET = { jsSuggest: 3_000, jsEntry: 110_000, jsRest: 221_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, jsScale: 10_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+// jsRest 221 -> 223 kB on 2026-12-22 (0.11.4): the bar's suggestions wiring in the entry (+0.3 kB; the module itself has its own line)
+// read 220.6 kB on a laptop and 221.2 in CI, and the deploy stopped; 223 keeps CI's 1.6 kB of room (README "Size budget")
+const BUDGET = { jsSuggest: 3_000, jsEntry: 110_000, jsRest: 223_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, jsScale: 10_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))
