@@ -258,26 +258,7 @@ export function palOf(pal: string | null | undefined, ramps: Readonly<Record<str
   return Object.hasOwn(ramps, pal.replace(/_r$/, '')) ? pal : null
 }
 
-const KIND_GROUP: Record<string, string> = { sequential: 'Sequential', diverging: 'Diverging', cyclic: 'Cyclic' }
-
-/**
- * the palette select: the layer's default first (`''`, named), then every ramp of the map package by kind, each also
- * reversed where that reads (Spectral reversed is erddap-places' red = warm)
- */
-export function rampChoices(defaultId: string, ramps: Readonly<Record<string, { label: string; kind: string }>>): LayerChoice[] {
-  const lab = (id: string) => { const b = id.replace(/_r$/, ''); return `${ramps[b]?.label ?? b}${id.endsWith('_r') ? ', reversed' : ''}` }
-  const out: LayerChoice[] = [{ value: '', label: `Default (${lab(defaultId)})` }]
-  for (const kind of ['sequential', 'diverging', 'cyclic']) {
-    for (const [id, r] of Object.entries(ramps)) {
-      if (r.kind !== kind) continue
-      out.push({ value: id, label: lab(id), group: KIND_GROUP[kind] })
-      if (kind !== 'cyclic') out.push({ value: `${id}_r`, label: lab(`${id}_r`), group: KIND_GROUP[kind] })
-    }
-  }
-  return out
-}
-
-/** the palette select is shown with a layer, and not under the difference, which keeps its own diverging ramp (`balance`) */
+/** a palette is chosen (on the scale, <om-ramp>) with a layer, and not under the difference, which keeps its own diverging ramp (`balance`) */
 export const paletteShown = (layer: string | null | undefined, anom: boolean) => !!layer && !anom
 
 // ---- the cell readout (hover or tap) ----

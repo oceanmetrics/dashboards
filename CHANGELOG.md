@@ -2,6 +2,25 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.0 (2026-12-22)
+
+- **One colour scale, with the palette chosen on it.** The Map's layer scale is `@oceanmetrics/map` 0.5.0's `<om-ramp>`, the
+  same element as on the places pages and the Atlas. The bar has ticks under its ends with the low and high values and the
+  units. A click on it opens the palettes: first those that suit the layer (its own, then viridis, cividis, plasma, magma,
+  inferno and gray for a magnitude), then **All palettes**, with a **Reversed** switch. The new colours fade in. The choice
+  is the hash's `pal=` as before, so old links keep their palette. The Palette select is gone; its rule `rampChoices` went with it.
+- **Copernicus Marine's tiles take a palette too**, of the 19 its server draws, reversed by its `inverse` option
+  (`CmemsSlot.palettes`, `setRamp`). The layer's own palette is read from the slot before `pal=` is given to it.
+  `SERVER_DRAWN_LINE` now names Compare and Difference only.
+- Size: the scale has a line of its own, **scale JS** ≤ 10 kB (8.2 kB: the element and the ramps as data, which every
+  map root shares). The map JS reads 325.3 kB (327.8). Nothing was raised.
+- **The catalog build no longer reads USF IMaRS's re-serves of Copernicus Marine** (`erddap_places.is_usf_reserve`,
+  `drop_usf_reserves`). Items such as `cmems_altimetry` are still on the requests list and in the store, which is right:
+  they are never deleted. But they wrote `erddap:cmems_altimetry:*` values, metrics that config no longer has since the
+  `copernicus:` family replaced them, and the manifest refused the catalog after run 50933699611 (270 units published,
+  all PASS). They are skipped and named in the summary (`usf_reserves`). The Python package (`om-indicators`) goes to 0.3.1.
+  The test fixtures' stand-in datasets `cmems_phy` and `cmems_bgc` are now `coastal_phy` and `coastal_bgc`.
+
 ## 0.10.2 (2026-12-22)
 
 - **Sea ice only where it can occur, on the Map too.** "Layer under the map" offers Copernicus Marine's nine sea-ice

@@ -878,6 +878,11 @@ With the one time cursor of the Report and the card embed (viewer 0.9.0, 2026-12
 tried and read 1 kB more (one more shared chunk and its preload). What paid for it: the charts' state is a module-level
 `current.cursor` rather than a Svelte context, and the embed sets it where it reads its hash rather than in a `$effect.pre`; each of
 those brought one more export of the Svelte runtime chunk, and the renamed imports in every chunk cost 0.3 and 0.6 kB of this line.
+
+With the layer's colour scale as `@oceanmetrics/map` 0.5.0's `<om-ramp>` (viewer 0.11.0, 2026-12-22) one more lazy line: **scale JS** ≤ 10 kB.
+It holds the element (`rampDefine`, 5.5 kB, loaded when a layer is drawn) and the ramps as data (`ramps`, 2.8 kB). Every map root
+shares the ramps, and they sat in the map chunk until the element imported them too. The map JS reads 325.3 kB (327.8 at viewer 0.10.2),
+2.5 kB less: the ramps moved out and the Palette select went (the scale's menu replaces it). Nothing was raised.
 Nothing was raised; the line has 0.1 kB left.
 
 With the order (2026-10-20: the ordering rules, the Matrix's drag and drop and keys, the hash keys) the entry is 96.7 kB of 110 (+4.1), the CSS 14.5 kB of 15 (+1.5: the move buttons, the drop bars and the touch rules of the Matrix, the Order control reuses `om-*` classes), the other JS 195.9 kB of 200 (the Order panel, the picker orders and the table order; the map chunk 290.7 kB);

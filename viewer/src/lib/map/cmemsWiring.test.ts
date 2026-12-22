@@ -80,8 +80,8 @@ describe('"Layer under the map"', () => {
     expect(choosePatch('grid:dhw_5km:CRW_SST')).toEqual({ layer: 'grid:dhw_5km:CRW_SST', layerDepth: null })
     expect(choosePatch('')).toEqual({ layer: null, layerDepth: null })
   })
-  it('says why Compare, Difference and Palette are off for the tiles', () => {
-    expect(SERVER_DRAWN_LINE).toMatch(/^Compare, Difference and Palette need a layer sliced in the browser/)
+  it('says why Compare and Difference are off for the tiles (map 0.5.0: their palettes are Copernicus Marine\'s)', () => {
+    expect(SERVER_DRAWN_LINE).toMatch(/^Compare and Difference need a layer sliced in the browser/)
   })
 })
 

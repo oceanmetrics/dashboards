@@ -49,7 +49,7 @@
   import { choosePatch, depthChoices, depthPatch, depthValue, drawnLayer, isCmemsLayer, layerMenu, redirectPatch, SERVER_DRAWN_LINE, menuBox } from './cmemsWiring.ts'
   import type { CmemsSlot, CmemsSlotOptions } from '@oceanmetrics/map/cmems'
   import type { GridLayerSlot } from './gridKind.ts'
-  import { cellCountLine, cellReadout, cellRows, clampLine, dayWords, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, placesBigEnough, rampChoices, readoutPlace, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, waitingPlacesLine, waitingWords } from './gridLayer.ts'
+  import { cellCountLine, cellReadout, cellRows, clampLine, dayWords, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, placesBigEnough, readoutPlace, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, waitingPlacesLine, waitingWords } from './gridLayer.ts'
   import { defaultRampFor, RAMPS } from '@oceanmetrics/map'
   import type { CellProps, GridSlot } from '@oceanmetrics/map'
   import { compareToggle, keyTarget, shortcutFor } from '../keys.ts'
@@ -233,6 +233,7 @@
   const haveParts = $derived(!!built)
   const slotT = $derived(stepDate(view.t))
   let slot = $state.raw<LayerSlot | null>(null)
+  let slotOwn = $state<string | null>(null)
   let slotError = $state('')
   // the slot says when its legend changes (a new period, the slice in, an error); the legend line reads it again
   let slotTick = $state(0)
@@ -250,6 +251,7 @@
     void sliceKey
     void slotTry
     slot = null
+    slotOwn = null
     slotError = ''
     if (!spec || !haveParts) return
     let live = true
@@ -257,7 +259,8 @@
     const opts: CmemsSlotOptions = { onchange: () => { if (live) slotTick++ }, depth: depthSent }
     try {
       slotFor(spec, opts).then(
-        sl => { if (live) slot = sl },
+        // the layer's own palette, read before the hash's `pal` is given to it (a Copernicus Marine layer's is its style's)
+        sl => { if (live) { slotOwn = (sl as Partial<GridSlot>).ramp?.() ?? null; slot = sl } },
         e => { if (live) slotError = `The layer ${layerKey} did not load (${e instanceof Error ? e.message : String(e)}).` },
       )
     } catch (e) { slotError = `The layer ${layerKey} cannot be drawn here (${e instanceof Error ? e.message : String(e)}).` }
@@ -269,7 +272,7 @@
   // the grids of the metrics (less the gone ones and those with a tile equivalent), then the Copernicus Marine tiles by product
   // with the box of the places drawn: Copernicus Marine's sea-ice layers only where sea ice can occur (map 0.4.3)
   const layerOptions = $derived(layerMenu(withDefaultLayer(layerChoices(m.indicators, ind, layerKey)), gone, layerKey, menuBox(parts, idx?.places ?? [])))
-  // Copernicus Marine's tiles are drawn by its server: no second period, no difference, no palette of ours (SERVER_DRAWN_LINE)
+  // Copernicus Marine's tiles are drawn by its server: no second period, no difference (SERVER_DRAWN_LINE); its palettes only
   const serverDrawn = $derived(isCmemsLayer(layerKey))
   const cm = $derived((slot as CmemsSlot | null)?.serverDrawn ? (slot as CmemsSlot) : null)
   // a 3-D layer's levels (none for a 2-D one: no select), and the one drawn
@@ -392,8 +395,11 @@
   // ---- the palette (the hash's `pal`): the slot and the compare slot repaint, the anomaly keeps its diverging ramp ----
   const pal = $derived(palOf(view.pal, RAMPS))
   const slotVar = $derived(parseLayerKey(layerKey)?.variable ?? '')
-  const palDefault = $derived((slot as GridLayerSlot | null)?.defaultRamp ?? defaultRampFor(slotVar))
-  const palOptions = $derived(rampChoices(palDefault, RAMPS))
+  const palDefault = $derived((slot as GridLayerSlot | null)?.defaultRamp ?? slotOwn ?? defaultRampFor(slotVar))
+  // a palette is chosen on the scale (<om-ramp> in MapLegend), not under the difference (its own balance); Copernicus Marine's
+  // tiles offer the palettes its server draws (map 0.5.0: `CmemsSlot.palettes`, reversed by its `inverse`)
+  const palChoose = $derived(paletteShown(layerKey, anomOn) ? (id: string) => onpatch({ pal: palOf(id, RAMPS) }) : null)
+  const palServer = $derived(serverDrawn ? (slot as Partial<CmemsSlot> | null)?.palettes ?? null : null)
   $effect(() => {
     const r = pal, a = anomOn
     const s1 = slot as GridSlot | null, s2 = slot2 as GridSlot | null
@@ -615,12 +621,6 @@
     {#if !layerKey}
       <div class="group go"><Button size="sm" onclick={() => onpatch({ layer: DEFAULT_LAYER, t: null })}>{DEFAULT_BUTTON}</Button></div>
     {/if}
-    <!-- the difference keeps its own diverging ramp: no palette to choose then -->
-    {#if paletteShown(layerKey, anomOn) && !serverDrawn}
-      <div class="group pal">
-        <Select label="Palette" value={pal ?? ''} options={palOptions} onchange={(v: string) => onpatch({ pal: v || null })} />
-      </div>
-    {/if}
     <div class="group compare" role="group" aria-label="Compare two periods">
       <Toggle label="Compare" hint={serverDrawn ? 'not for Copernicus Marine’s tiles' : layerKey ? undefined : COMPARE_HINT} checked={compareOn}
         disabled={!layerKey || serverDrawn || periods.length < 2} onchange={(on: boolean) => onpatch(on ? { t2: t2Default ? periodToT(t2Default, model.grain) : null } : { t2: null, anom: false, swipe: null })} />
@@ -674,6 +674,7 @@
 
     <aside class="side">
       <MapLegend {model} unit={ind.unit_label ?? ''} layer={slotLine} ramp={(anomOn ? slot2Legend?.ramp : slotLegend?.ramp) ?? null} rampUnit={slotLegend?.units ?? ''}
+        palette={anomOn ? '' : pal ?? ''} ownPalette={anomOn ? 'balance' : palDefault} palettes={palServer} onpalette={palChoose}
         counts={countLine} rows={countRows} cell={readout ? `Cell: ${readout.join(' · ')}` : clicked} onretry={canRetry ? retry : null} alt={altLayer} />
       <section class="pick" aria-labelledby="pick-h" aria-live="polite">
         <h2 id="pick-h" class="mbon-label">Selected place</h2>
@@ -716,7 +717,6 @@
   .controls { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-end; }
   .group { display: grid; gap: var(--space-2); min-width: 0; }
   .group.layer { width: min(19rem, 100%); }
-  .group.pal { width: min(13rem, 100%); }
   .group.depth { width: min(11.5rem, 100%); }
   .group.go { align-self: flex-end; padding-bottom: 2px; }
   .group.compare { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); min-width: 0; }
@@ -792,7 +792,7 @@
     }
     .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .controls.shut { display: none; }
-    .group.layer, .group.pal, .group.depth, .group.compare .with { width: auto; }
+    .group.layer, .group.depth, .group.compare .with { width: auto; }
     .group.compare { grid-column: 1 / -1; }
   }
 </style>
