@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { Button, Header, Menu, Notice, ThemeToggle, currentTheme, onThemeChange } from '@marinebon/ui'
-  import { fetchAll, fetchGroups, groupsOf, loadCatalog, loadLayers, missingGroups, resolveDataBase, collTitle, withAll, withGroups } from './lib/data.ts'
+  import { fetchAll, fetchGroups, groupsOf, loadCatalog, loadLayers, missingGroups, placesPageHref, resolveDataBase, collTitle, withAll, withGroups } from './lib/data.ts'
   import type { Catalog, Indicator, Layers } from './lib/data.ts'
   import { carryOver, DEFAULT_STATE, groupHref, historyStep, mapToMatrixHref, matrixHref, matrixToMapHref, parseHash, placeToMapHref, serializeHash } from './lib/hash.ts'
   import type { ViewState } from './lib/hash.ts'
@@ -22,7 +22,7 @@
   import { stepHref, tourAt } from './lib/tour.ts'
   import { placeCoverage } from './lib/place.ts'
   import { computedGroups } from './lib/nextSteps.ts'
-  import { findPlace, loadGazetteerPlaces, placeUniverse, selectionNeedsGazetteer } from './lib/gazetteerPlaces.ts'
+  import { findPlace, loadGazetteerPlaces, pickerClient, placeUniverse, selectionNeedsGazetteer } from './lib/gazetteerPlaces.ts'
   import type { GazetteerPlaces } from './lib/gazetteerPlaces.ts'
   import { groupSelection, includeIndicator, includePlace, namedIndicators, selectionOf, withSelection } from './lib/selection.ts'
   import { catalogNames, renameState } from './lib/names.ts'
@@ -37,6 +37,16 @@
   let theme = $state(currentTheme())
   onMount(() => onThemeChange(t => (theme = t)))
   const nav = $derived(navAttrs(brand, theme))
+  // the bar's "Search places" suggests places as one types (nav 0.5.0; lib/navSuggest.ts, a lazy chunk after the first paint), from
+  // the place picker's client of the gazetteer; a pick opens the place's page on the places site, where the bar's search goes
+  let navEl = $state<HTMLElement | undefined>()
+  $effect(() => {
+    const el = navEl
+    if (!el) return
+    let off: (() => void) | undefined, gone = false
+    import('./lib/navSuggest.ts').then(m => { if (!gone) off = m.attachPlaceSuggest(el, pickerClient, placesPageHref) }).catch(() => {})
+    return () => { gone = true; off?.() }
+  })
 
   let selectBar = $state<{ showIndicators: () => void } | undefined>()
   let matrixBar = $state<{ showKey: () => void } | undefined>()
@@ -306,7 +316,7 @@
 {#if brand === 'mbon'}
   <Header appName={APP_NAME} tagline={TAGLINE} lens={lensWord} help={helpItems} {feedback} />
 {:else}
-  <om-nav {...nav}>
+  <om-nav {...nav} bind:this={navEl}>
     <div class="nav-end">
       <span class="nav-lens">{@render lensWord()}</span>
       <Menu label="Help" align="end" variant="plain">

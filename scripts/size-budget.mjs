@@ -43,7 +43,9 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // jsScale (2026-12-22, viewer 0.11.0): the layer's colour scale, @oceanmetrics/map 0.5.0's <om-ramp> (rampDefine, 5.5 kB, import()ed when a
 // layer is drawn) and the ramps as data (ramps, 2.8 kB), which every map root shares and which sat in the map chunk until the element
 // imported it too
-const BUDGET = { jsEntry: 110_000, jsRest: 221_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, jsScale: 10_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+// jsSuggest (2026-12-22, 0.11.4): the bar's place suggestions (lib/navSuggest.ts with @oceanmetrics/nav 0.5.0's `./suggest`, loaded
+// after the first paint; 2.2 kB). without its line JS but map read 222.8 kB of 221; no other line raised
+const BUDGET = { jsSuggest: 3_000, jsEntry: 110_000, jsRest: 221_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 6_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, jsScale: 10_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))
@@ -57,6 +59,7 @@ const onlyFrom = test => f => { const rs = reachedBy.get(f) ?? []; return rs.len
 const isEngine = onlyFrom(r => r.endsWith('src/lib/map/gridSource.ts'))
 const isCmems = onlyFrom(r => r.endsWith('src/lib/map/cmemsLazy.ts'))
 const isPicture = onlyFrom(r => r.endsWith('src/lib/map/picture.ts'))
+const isSuggest = onlyFrom(r => r.endsWith('src/lib/navSuggest.ts'))
 // the grid kind's chunk is reached from the engine's chunk too (the rules they share): what only those two reach and is not the engine's
 const isGrid = f => !isEngine(f) && onlyFrom(r => /src\/lib\/map\/grid(Kind|Source)\.ts$/.test(r))(f)
 // the layer's time under the Map: the LayerTime chunk and the time bar's element, which it import()s
@@ -89,11 +92,12 @@ if (!upfront.size) throw new Error('size budget: found no script in viewer/dist/
 const entry = { gz: sum(js.filter(x => upfront.has(x.f))) }
 const rows = [
   ['entry JS', entry?.gz ?? 0, BUDGET.jsEntry],
-  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f) && !isCmems(x.f) && !isExport(x.f) && !isPicture(x.f) && !isGrid(x.f) && !isTime(x.f) && !isPicker(x.f) && !isScale(x.f))), BUDGET.jsRest],
+  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f) && !isCmems(x.f) && !isExport(x.f) && !isPicture(x.f) && !isGrid(x.f) && !isTime(x.f) && !isPicker(x.f) && !isScale(x.f) && !isSuggest(x.f))), BUDGET.jsRest],
   ['map JS', sum(js.filter(x => isMap(x.f))), BUDGET.jsMap],
   ['engine JS', sum(js.filter(x => isEngine(x.f))), BUDGET.jsEngine],
   ['cmems JS', sum(js.filter(x => isCmems(x.f))), BUDGET.jsCmems],
   ['picture JS', sum(js.filter(x => isPicture(x.f))), BUDGET.jsPicture],
+  ['suggest JS', sum(js.filter(x => isSuggest(x.f))), BUDGET.jsSuggest],
   ['grid kind JS', sum(js.filter(x => isGrid(x.f))), BUDGET.jsGrid],
   ['time JS', sum(js.filter(x => isTime(x.f))), BUDGET.jsTime],
   ['picker JS', sum(js.filter(x => isPicker(x.f))), BUDGET.jsPicker],

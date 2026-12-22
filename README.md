@@ -825,6 +825,10 @@ MapLibre is about 230 kB gzip and is loaded only when the Map view is opened. Wi
 icon map was 31.5 kB of it, 19.4 kB of that the traced eov- paths, which most views never draw. The generator now writes them
 to `src/icons/icon-paths-eov.ts`, loaded the first time an eov- glyph draws, and the entry is 92.6 kB. Raise a budget only with the reason here. Raised to 221 kB on 2026-12-21 for the Report's one time cursor (viewer 0.9.0: 219.8 kB on CI, the deploy of #33 stopped at 219).
 
+With the bar's place suggestions (2026-12-22, viewer 0.11.4) `viewer/src/lib/navSuggest.ts` with `@oceanmetrics/nav/suggest` has a line of
+its own, **suggest JS** ≤ 3 kB (2.2 kB, loaded after the first paint). It reaches `@oceanmetrics/places` only through the gazetteer
+client's dynamic import: a static import of `layerLabel` moved the package's chunks and read 303.8 kB on the line below. Nothing was raised.
+
 With Copernicus Marine's tiles (2026-12-20) the lazy chunk of the `cmems` kind (`cmemsKind.ts` with its rules and requests, 3.9 kB) has a
 line of its own, **cmems JS** ≤ 6 kB, as the engine has: it loads only when a Copernicus Marine layer is chosen. The Map's chunk took the
 curated list and the wiring (+0.9 kB, 326.6 of 330), the entry the viewer's own key codec in `layerSlot.ts` (103.1 of 110), the rest 210.3 of 212.
