@@ -48,7 +48,13 @@ const DIST = new URL('../viewer/dist/assets/', import.meta.url).pathname
 // after the first paint; 2.2 kB). without its line JS but map read 222.8 kB of 221; no other line raised
 // jsRest 221 -> 223 kB on 2026-12-22 (0.11.4): the bar's suggestions wiring in the entry (+0.3 kB; the module itself has its own line)
 // read 220.6 kB on a laptop and 221.2 in CI, and the deploy stopped; 223 keeps CI's 1.6 kB of room (README "Size budget")
-const BUDGET = { jsSuggest: 3_000, jsEntry: 110_000, jsRest: 223_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 7_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, jsScale: 10_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
+// jsRange (2026-12-23, viewer 0.11.8): the colour scale under the Map's layer, its state (map/scaleState.ts, what <om-ramp>'s
+// chooser is handed, with `@oceanmetrics/map/scale`'s rules and words, import()ed with the first layer that has a scale) and the reader of a place's statistics
+// (`@oceanmetrics/map/scale/read`, import()ed when a fixed mode needs it, and its ZSTD codec, import()ed only for a column read);
+// what the reader shares with the place picker's client and the engine (fzstd) stays on the picker's line. with map 0.10.0 the
+// chooser's own colour scale section (rampScaleMenu.js, import()ed by <om-ramp>) and the words it shares with the state count here
+// too: 8.3 kB measured, budget 11 kB (about 1.3 times; a new line of this change, no budget raised)
+const BUDGET = { jsRange: 11_000, jsSuggest: 3_000, jsEntry: 110_000, jsRest: 223_000, jsMap: 332_000, jsEngine: 160_000, jsCmems: 7_000, jsExport: 140_000, jsPicture: 3_000, jsGrid: 6_000, jsTime: 16_000, jsPicker: 105_000, jsScale: 10_000, css: 15_000, cssMap: 15_000, cssReport: 8_000 }   // bytes, gzip
 
 const files = readdirSync(DIST)
 const manifest = JSON.parse(readFileSync(join(DIST, '..', '.vite', 'manifest.json'), 'utf8'))
@@ -70,7 +76,11 @@ const isTime = onlyFrom(r => /src\/lib\/map\/LayerTime\.svelte$|@oceanmetrics\/t
 // the place picker: what only its roots reach, and what they share with the engine alone (hyparquet's codecs: the gazetteer
 // client reads the places index with them, the engine its GeoParquet)
 const isPickerRoot = r => /src\/lib\/pick\/(PlacePanel|PickerMap)\.svelte$|@oceanmetrics\/places\/dist\//.test(r)
-const isPicker = f => (reachedBy.get(f) ?? []).some(isPickerRoot) && onlyFrom(r => isPickerRoot(r) || r.endsWith('src/lib/map/gridSource.ts'))(f)
+// the colour scale's range: its state (what <om-ramp>'s chooser is handed), the chooser's own colour scale section (map 0.10.0's
+// rampScaleMenu.js, which <om-ramp> import()s), the words they share, the statistics reader and its ZSTD codec (import()ed for a column read)
+const isRangeRoot = r => /src\/lib\/map\/scaleState\.ts$|@oceanmetrics\/map\/dist\/(scaleRead|parquetCodecs|rampScaleMenu)\.js$/.test(r)
+const isRange = onlyFrom(isRangeRoot)
+const isPicker = f => (reachedBy.get(f) ?? []).some(isPickerRoot) && onlyFrom(r => isPickerRoot(r) || r.endsWith('src/lib/map/gridSource.ts') || isRangeRoot(r))(f)
 const EXPORT_LIBS = /node_modules\/(docx|qrcode-generator)\//
 const isExport = onlyFrom(r => /src\/report\/export\/|src\/lib\/report\/exportRun\.ts$/.test(r) || EXPORT_LIBS.test(r))
 const isCog = onlyFrom(r => /maplibre-cog-protocol|geotiff/.test(r))
@@ -80,7 +90,8 @@ const gz = f => gzipSync(readFileSync(join(DIST, f)), { level: 9 }).length
 // MapTable is the Map view's table, which the Map sheet shows too
 const isMap = f => f.startsWith('MapView-') || f.startsWith('MapCanvas-') || f.startsWith('MapTable-')
 // the colour scale and the ramps as data (@oceanmetrics/map's rampDefine.js and ramps.js, Vite's chunks of the same names)
-const isScale = f => f.startsWith('rampDefine-') || f.startsWith('ramps-')
+// (and what the element shares with the colour scale's range alone: the number format, rampNumber.js)
+const isScale = f => f.startsWith('rampDefine-') || f.startsWith('ramps-') || (!isRange(f) && (reachedBy.get(f) ?? []).some(r => /@oceanmetrics\/map\/dist\/rampDefine\.js$/.test(r)) && onlyFrom(r => /@oceanmetrics\/map\/dist\/rampDefine\.js$/.test(r) || isRangeRoot(r))(f))
 const isReport = f => ['ReportView-', 'LocatorMap-', 'MapSheet-', 'PrintableMap-'].some(p => f.startsWith(p))
 const all = files.filter(f => f.endsWith('.js')).map(f => ({ f, gz: gz(f) }))
 const outside = all.filter(x => isDuck(x.f) || isCog(x.f))
@@ -95,7 +106,7 @@ if (!upfront.size) throw new Error('size budget: found no script in viewer/dist/
 const entry = { gz: sum(js.filter(x => upfront.has(x.f))) }
 const rows = [
   ['entry JS', entry?.gz ?? 0, BUDGET.jsEntry],
-  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f) && !isCmems(x.f) && !isExport(x.f) && !isPicture(x.f) && !isGrid(x.f) && !isTime(x.f) && !isPicker(x.f) && !isScale(x.f) && !isSuggest(x.f))), BUDGET.jsRest],
+  ['JS but map', sum(js.filter(x => !isMap(x.f) && !isEngine(x.f) && !isCmems(x.f) && !isExport(x.f) && !isPicture(x.f) && !isGrid(x.f) && !isTime(x.f) && !isPicker(x.f) && !isScale(x.f) && !isSuggest(x.f) && !isRange(x.f))), BUDGET.jsRest],
   ['map JS', sum(js.filter(x => isMap(x.f))), BUDGET.jsMap],
   ['engine JS', sum(js.filter(x => isEngine(x.f))), BUDGET.jsEngine],
   ['cmems JS', sum(js.filter(x => isCmems(x.f))), BUDGET.jsCmems],
@@ -105,6 +116,7 @@ const rows = [
   ['time JS', sum(js.filter(x => isTime(x.f))), BUDGET.jsTime],
   ['picker JS', sum(js.filter(x => isPicker(x.f))), BUDGET.jsPicker],
   ['scale JS', sum(js.filter(x => isScale(x.f))), BUDGET.jsScale],
+  ['range JS', sum(js.filter(x => isRange(x.f))), BUDGET.jsRange],
   ['export JS', sum(js.filter(x => isExport(x.f))), BUDGET.jsExport],
   ['CSS but map', sum(css.filter(x => !isMap(x.f) && !isReport(x.f))), BUDGET.css],
   ['report CSS', sum(css.filter(x => isReport(x.f))), BUDGET.cssReport],

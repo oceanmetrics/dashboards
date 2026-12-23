@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carryOver, DEFAULT_STATE, groupHref, historyStep, mapHref, mapToMatrixHref, matrixHref, matrixToMapHref, placeToMapHref, parseHash, placeHref, reportHref, serializeHash } from './hash.ts'
+import { carryOver, DEFAULT_STATE, groupHref, historyStep, mapHref, mapToMatrixHref, matrixHref, matrixToMapHref, placeToMapHref, parseHash, placeHref, reportHref, scaleFor, serializeHash } from './hash.ts'
 import { DEFAULT_SPEC } from '../../../src/report/spec.ts'
 import type { ReportSpec } from '../../../src/report/spec.ts'
 import type { ViewState } from './hash.ts'
@@ -488,6 +488,42 @@ describe('week 2: t2 as a year range, and the layer\'s palette (pal=)', () => {
     expect(parseHash('#view=map&pal=viridis').pal).toBeNull()
     expect(parseHash('#view=map&layer=grid:a:b&pal=Viridis').pal).toBeNull()
     expect(serializeHash(st({ view: 'map', pal: 'viridis' }))).toBe('view=map')
+  })
+})
+
+describe('the colour scale\'s range (scale=, viewer 0.11.8)', () => {
+  it('written after pal, read only with a grid layer, by @oceanmetrics/map\'s own read of the link value', () => {
+    const s = parseHash('#view=map&layer=grid:dhw_5km:CRW_SST&pal=thermal&scale=place&t=2026-11-15')
+    expect(s.scale).toBe('place')
+    expect(serializeHash(s)).toBe('view=map&layer=grid:dhw_5km:CRW_SST&pal=thermal&scale=place&t=2026-11-15')
+    expect(serializeHash(parseHash('#view=map&layer=grid:dhw_5km:CRW_SST&scale=20:30'))).toBe('view=map&layer=grid:dhw_5km:CRW_SST&scale=20:30')
+    expect(parseHash('#view=map&layer=grid:dhw_5km:CRW_SST&scale=dataset').scale).toBe('dataset')
+  })
+  it('this day, or anything the package does not read, is left out; a typographic minus is read', () => {
+    expect(parseHash('#view=map&layer=grid:dhw_5km:CRW_SST&scale=day').scale).toBeNull()
+    expect(parseHash('#view=map&layer=grid:dhw_5km:CRW_SST&scale=30:20').scale).toBeNull()
+    expect(parseHash('#view=map&layer=grid:dhw_5km:CRW_SST&scale=wide').scale).toBeNull()
+    expect(parseHash('#view=map&layer=grid:dhw_5km:CRW_SST&scale=%E2%88%922:30').scale).toBe('-2:30')
+  })
+  it('no layer: no scale; a Copernicus Marine one keeps only a custom pair (its server draws over it; its own range is the default)', () => {
+    expect(parseHash('#view=map&scale=place').scale).toBeNull()
+    expect(parseHash('#view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao&scale=place').scale).toBeNull()
+    expect(parseHash('#view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao&scale=dataset').scale).toBeNull()
+    expect(parseHash('#view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao&scale=5:25').scale).toBe('5:25')
+    expect(serializeHash(st({ view: 'map', scale: 'place' }))).toBe('view=map')
+    expect(serializeHash(st({ view: 'map', layer: 'cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao', scale: 'place' }))).toBe('view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao')
+    expect(serializeHash(st({ view: 'map', layer: 'cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao', scale: '5:25' }))).toBe('view=map&layer=cmems:cmems_mod_glo_phy_my_0.083deg_P1M-m:thetao&scale=5:25')
+  })
+  it('scaleFor: a grid any mode, tiles a custom pair, any other kind none', () => {
+    expect(scaleFor('grid', 'place')).toBe('place')
+    expect(scaleFor('grid', 'day')).toBeNull()
+    expect(scaleFor('cmems', '1:2')).toBe('1:2')
+    expect(scaleFor('cmems', 'dataset')).toBeNull()
+    expect(scaleFor('cog', '1:2')).toBeNull()
+    expect(scaleFor(undefined, '1:2')).toBeNull()
+  })
+  it('kept through a compare, with the difference too (the picker waits under it, the link keeps the choice)', () => {
+    expect(serializeHash(parseHash('#view=map&layer=grid:dhw_5km:CRW_SST&scale=14:34&t=2026-11-15&t2=2025-11-15&anom=1'))).toBe('view=map&layer=grid:dhw_5km:CRW_SST&scale=14:34&t=2026-11-15&t2=2025-11-15&anom=1')
   })
 })
 
