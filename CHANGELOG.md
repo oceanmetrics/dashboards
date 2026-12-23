@@ -2,6 +2,12 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.9 (2026-12-24)
+
+- **More numbers on the colour bar** (asked for by Frank Muller-Karger): the layer's bar on the Map labels its ends and its
+  middle on a phone, and the quarters too on a larger screen, five values in all, fewer only when they would not fit in the
+  legend's width (`@oceanmetrics/map` ^0.10.3).
+
 ## 0.11.8 (2026-12-23)
 
 - **One control for the layer's colours, the same in every app** (Ben: "We need consistency across apps"; Frank Muller-Karger had
