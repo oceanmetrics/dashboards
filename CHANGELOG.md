@@ -6,7 +6,7 @@ The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) 
 
 - **One control for the layer's colours, the same in every app** (Ben: "We need consistency across apps"; Frank Muller-Karger had
   asked whether the scale under the SST was rescaled every day: it was, and that stays the default). A click or a tap on the
-  layer's colours under the Map opens `@oceanmetrics/map` 0.10.1's `<om-ramp>` chooser, as on the places pages and in the Atlas: the
+  layer's colours under the Map opens `@oceanmetrics/map` 0.10.2's `<om-ramp>` chooser, as on the places pages and in the Atlas: the
   palettes and Reversed, then the **colour scale**, each choice with its numbers and where they come from, carried in the hash as
   `scale`:
   - **This day** (or This month; the default, no key): the slice's own range, in a compare the union of both periods, as before.
@@ -21,7 +21,7 @@ The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) 
   and say why: the difference keeps its own scale, centred on zero. Choosing another layer keeps the mode but drops a custom pair.
 - **Copernicus Marine's tiles**: the same chooser offers their server's range (Whole dataset, the default) and Custom, which their
   server then draws over (`scale=<min>:<max>`, `CmemsSlot.setRange`; the hash keeps only a custom pair for a `cmems:` layer).
-- The rules, the words, the chooser and the reads are `@oceanmetrics/map` 0.10.1's (`/ramp`, `/scale`, `/scale/read`, and
+- The rules, the words, the chooser and the reads are `@oceanmetrics/map` 0.10.2's (`/ramp`, `/scale`, `/scale/read`, and
   `parseScale`/`formatScale` from `/layers` for the hash), shared with the places pages and the Atlas; the earlier ids of a place
   come from `@oceanmetrics/places/alias` (`earlierPlaceIds`, places 0.8.5). None is copied here. `map/scaleState.ts` (plain TS,
   tested) only hands the chooser its state and reads the ranges. `@oceanmetrics/catalog` 0.8.3 and `@oceanmetrics/places-ui` 0.3.3
@@ -29,6 +29,8 @@ The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) 
 - Keyboard: Tab reaches the colours, Enter opens the chooser, Tab and Enter on a colour scale choice set it (the history entry is
   replaced) and the focus comes back to the colours; Esc closes it (`keys.mjs`). On a phone a tap opens it.
 - Reversed turns the layer's own palette round (map 0.10.1): with no `pal` it did nothing; now `CRW_SST` gives `pal=thermal_r`.
+- The colours open their chooser whichever loads first (map 0.10.2): Svelte sets a defined element's property from `choose=""`,
+  which 0.10.1 read as false, so the chooser did not open when the element was defined before the legend rendered.
 - Size budget: one new lazy line, **range JS** ≤ 11 kB (8.3 kB: the scale's state, the chooser's own colour scale section that
   `<om-ramp>` loads, the words they share and the statistics reader). The hash's read of the key costs the entry 0.4 kB (107.9 of
   110). All JS but the map is 221.5 of 223 kB on a laptop (220.9 on main); scale JS 9.4 of 10. No budget was raised.

@@ -36,7 +36,7 @@
     "@mdi/js": "7.4.47",
     "@oceanmetrics/catalog": "^0.8.3",
     "@oceanmetrics/engine": "^0.2.0",
-    "@oceanmetrics/map": "^0.10.1",
+    "@oceanmetrics/map": "^0.10.2",
     "@oceanmetrics/nav": "^0.6.0",
     "@oceanmetrics/places": "^0.8.5",
     "@oceanmetrics/places-ui": "^0.3.3",
