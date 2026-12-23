@@ -113,6 +113,41 @@ describe('the compare slot of the grid kind', () => {
     expect(anom.legend()!.ramp!.colors).toEqual(interpolateColors(7, 'balance'))
     expect(first.legend()!.ramp).toMatchObject({ min: 18, max: 22 })
   })
+  it('the held scale (viewer 0.11.8): every slot but the anomaly draws on it, across periods; repaintScale paints them again; null is this day\'s own', async () => {
+    const m = strictMap()
+    const hold: { d: [number, number] | null } = { d: [10, 30] }
+    const first = (await gridKind(() => ({ places: [{ coll: 'noaa_sanctuaries', id: 'ONMS:CINMS' }], without: [] }), () => hold.d)({ kind: 'grid', id: 'mur', variable: 'sst' }, { fetch: fetchJson })) as GridLayerSlot
+    first.mount(m as never, null, '2024-07-01')
+    await settle()
+    expect(first.legend()!.ramp).toMatchObject({ min: 10, max: 30 })
+    expect(first.dayRange()).toEqual([18, 22])
+    first.update('2016-07-01')                                         // another period: the scale is held
+    await settle()
+    expect(first.legend()!.ramp).toMatchObject({ min: 10, max: 30 })
+    first.update('2024-07-01')
+    await settle()
+    const second = first.companion({ anom: false })
+    second.mount(m as never, null, '2016-07-01')
+    await settle()
+    expect(second.legend()!.ramp).toMatchObject({ min: 10, max: 30 })
+    expect(first.dayRange()).toEqual([15, 22])                         // this day's own in a compare: the union of both periods
+    hold.d = null
+    first.repaintScale()
+    expect(first.legend()!.ramp).toMatchObject({ min: 15, max: 22 })
+    expect(second.legend()!.ramp).toMatchObject({ min: 15, max: 22 })
+    second.unmount(m as never)
+    hold.d = [10, 30]
+    first.repaintScale()
+    const anom = first.companion({ anom: true })
+    anom.mount(m as never, null, '2016-07-01')
+    await settle()
+    expect(anom.legend()!.ramp).toMatchObject({ min: -3, max: 3 })     // the anomaly keeps its symmetric domain
+    expect(first.legend()!.ramp).toMatchObject({ min: 10, max: 30 })
+  })
+  it('the layer as the colour scale reads it: the statistics\' dataset and variable, its ERDDAP and dataset there, the unit and grain', async () => {
+    const first = await make()
+    expect(first.scaleLayer).toEqual({ dataset: 'mur', variable: 'sst', baseUrl: 'https://erddap.example.org/erddap', erddapId: 'mur', unit: 'degree_C', grain: 'day' })
+  })
   it('regression: a source that fails once (the mirror 404 on a lobe\'s axis) is asked once more before the slot says so', async () => {
     const m = strictMap()
     fail.next = 1

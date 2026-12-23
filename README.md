@@ -422,7 +422,7 @@ one class. The Period scrubber walks the periods. Hash keys: `ind` (the metric: 
 values in the selected places), the selection (`pi`, `px`, `ii`, `ix`), `place` (the place selected), `color` (`value|departure|status|trend|record|class|share`), `t`
 (shared by every view: `2024` or `2024-07`; none = each place's latest), `t2` (the second period of the compare mode, shared like `t`, or a year range `2003-2012`; absent = off),
 `anom` (`1`: the compare mode draws `t2 - t`), `swipe` (the compare handle, 0..1), `cls` (the class `share` maps), `grain`, `proj` (`globe`; absent = the flat map), `bm` (`carto`: CARTO's own basemap without the GEBCO tiers), `layer`
-(the layer under the map, below), `pal` (its palette), `lvl` (with a `cmems:` layer only: metres down, the level of a 3-D layer; viewer 0.6.0; not `depth`, which is the
+(the layer under the map, below), `pal` (its palette), `scale` (what the layer's colours stretch over, chosen in their chooser: with a `grid:` layer `place`, `dataset` or `<min>:<max>`, absent = this day; with a `cmems:` layer a custom pair only; viewer 0.11.8), `lvl` (with a `cmems:` layer only: metres down, the level of a 3-D layer; viewer 0.6.0; not `depth`, which is the
 reading depth `skim|swim|dive` every view shares) and `method`. The grammar did not change with the packages below.
 - **The map stack** is `@oceanmetrics/map` (the slot contract, `setupMapLibre`, the basemap, the ramps, the grid provider) and
   `@oceanmetrics/engine` (the mask, the lobes, the ERDDAP requests, DuckDB-WASM, the slice) on MapLibre 6 (named imports: it has no
@@ -618,6 +618,21 @@ reading depth `skim|swim|dive` every view shares) and `method`. The grammar did 
   and every ramp of `@oceanmetrics/map` by kind, each also reversed (`rampChoices`); `pal=<ramp>[_r]` in the hash (`pal=spectral_r` is
   erddap-places' red = warm Spectral), read only with a layer, absent = the default. The slot and the compare slot repaint without a
   new slice (`GridSlot.setRamp`), the legend's ramp follows; the difference keeps its diverging `balance`.
+- **The colour scale** (viewer 0.11.8; a reader asked whether the scale was rescaled every day: it was, and that stays the
+  default). A click or a tap on the layer's colours opens `@oceanmetrics/map` 0.10.0's `<om-ramp>` chooser, the same control as on
+  the places pages and in the Atlas: the palettes and Reversed, then the colour scale, each choice with its numbers and what it is:
+  **This day** (This month on a monthly layer; no key: the slice's own range, in a compare the union of both periods), **This place,
+  whole record** (`scale=place`: the lowest and highest daily cell value over the record of the places drawn, from their published
+  statistics, read when the chooser opens; with several places drawn the union of their records, said as "the 3 places drawn (2 more
+  have no published statistics)"), **Whole dataset** (`scale=dataset`: the ERDDAP's `colorBarMinimum`/`colorBarMaximum`, else
+  `actual_range`) and **Custom** (`scale=<min>:<max>`, filled with the range drawn and checked). A fixed mode holds the scale across
+  days and months, in a compare for both periods (`gridKind.ts`: the grid kind's `scaleHeld` getter, read by every slot but the
+  anomaly; `repaintScale()` when it changes). Cells beyond it take its end colours and the line under the colours says how many.
+  Under the difference the colour scale's choices are disabled and say why (its scale stays centred on zero). Another layer keeps
+  the mode and drops a custom pair (`cmemsWiring.ts` `choosePatch`). Copernicus Marine's tiles offer their server's range (the
+  default) and Custom, which their server draws over (`CmemsSlot.setRange`). `map/scaleState.ts` hands the chooser its state from
+  `MapLegend.svelte`; every rule, read and word is `@oceanmetrics/map` 0.10.0's (`/ramp`, `/scale`, `/scale/read`; the hash's
+  `parseScale`/`formatScale` from `/layers`), the earlier ids `@oceanmetrics/places/alias`'s `earlierPlaceIds`: none is copied here.
 - **The keyboard** (row 58): `l`, erddap-places' lens key, turns the compare mode on (at the default second period) and off, the place
   kept; with no layer under the map it goes to the "Layer under the map" select and says so (`viewer/src/lib/keys.ts`). Help ▾ →
   *Keyboard shortcuts* lists it with the keys of the Period scrubber, the compare handle, the Matrix headers and Esc.
@@ -973,6 +988,17 @@ map 0.7.0's, and the viewer went from map 0.5.2 to 0.7.0. The lazy chunk of the 
 run time and steps a daily layer by day, which the places page's "Add a layer from a URL" uses), and 0.7.0 adds nothing to it. 7 kB
 is about 10 % over the measurement. The other lines moved by bytes: the entry 107,277 -> 107,282 B, all JS but the map 220,622 ->
 220,627 B (of 223 kB), the map JS 325,284 -> 325,634 B (map 0.7.0 in the Map's chunk, the swipe's placement through the package's `swipeRuns`).
+
+With the colour scale (viewer 0.11.8, 2026-12-23) one more lazy line: **range JS** ≤ 11 kB (8.3 kB on a laptop, about 1.3 times). It
+is the scale's state (`map/scaleState.ts`, what `<om-ramp>`'s chooser is handed, loaded with the first layer that has a scale), the
+chooser's own colour scale section (`@oceanmetrics/map` 0.10.0's `rampScaleMenu.js`, which `<om-ramp>` `import()`s), the
+`@oceanmetrics/map/scale` words they share, and the reader of the places' statistics (`@oceanmetrics/map/scale/read`, loaded when a
+fixed mode or the open chooser needs it; its ZSTD codec only for a file read by its columns). fzstd, which the reader shares with the
+place picker's client and the engine, stays on the picker's line (102.0); the number format the element shares with the section stays
+on scale JS (9.4 of 10). The state is plain TS, so it takes no Svelte helper into the entry, and it has no styles (the chooser's are
+the element's). The hash reads the key with the package's own `parseScale` and `formatScale` (`@oceanmetrics/map/layers`, its link
+module alone): the entry reads 107.9 kB (107.5 on main), the other JS 221.5 (220.9; map 0.9.0's `GridSlot.outside()` in the chunk the
+Map's lazy parts share). Nothing was raised.
 
 ## Analytics
 

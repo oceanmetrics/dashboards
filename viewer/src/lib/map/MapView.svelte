@@ -12,7 +12,9 @@
   // the group's members that are not computed are drawn faint (and as a small hollow circle from far away), and a click on one offers
   // the next steps. Compare (the hash's t2, compare.ts) draws the same layer at a second period left of a swipe handle, or with
   // anom=1 the difference t2 - t per cell; the legend names both periods. t2 may be a year range (2003-2012): the mean of its
-  // periods at the month of t, at most 12 (compare.ts). the layer's palette is the hash's `pal` (a ramp of @oceanmetrics/map);
+  // periods at the month of t, at most 12 (compare.ts). the layer's palette is the hash's `pal` (a ramp of @oceanmetrics/map),
+  // what its colours stretch over the hash's `scale` (this day, the places' whole records, the dataset, a custom pair; chosen in the
+  // colours' own chooser, <om-ramp>, with the palettes: scaleState.ts);
   // the cell under the pointer (or a tap) is read out beside it and in the legend, the legend counts the cells sliced (in all
   // and per place), and a failed slice gets a Retry. `l` turns the compare mode on and off (keys.ts).
   // the layout (audit 2026-12-19: the map started below five strips of controls): one sentence of what is drawn (sentence.ts),
@@ -49,8 +51,9 @@
   import { choosePatch, depthChoices, depthPatch, depthValue, drawnLayer, isCmemsLayer, layerMenu, redirectPatch, SERVER_DRAWN_LINE, menuBox } from './cmemsWiring.ts'
   import type { CmemsSlot, CmemsSlotOptions } from '@oceanmetrics/map/cmems'
   import type { GridLayerSlot } from './gridKind.ts'
-  import { cellCountLine, cellReadout, cellRows, clampLine, dayWords, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, placesBigEnough, readoutPlace, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, waitingPlacesLine, waitingWords } from './gridLayer.ts'
+  import { cellCountLine, cellReadout, cellRows, clampLine, dayWords, GAZETTEER_STAC, latLonText, layerChoices, leftOutLine, sliceAt, palOf, paletteShown, placesBigEnough, readoutPlace, slicedIds, sliceOrder, slicePlaces, slicePlacesKey, slotLegendLine, stepDate, waitingPlacesLine, waitingWords } from './gridLayer.ts'
   import { defaultRampFor, RAMPS } from '@oceanmetrics/map'
+  import { parseScale } from '@oceanmetrics/map/layers'
   import type { CellProps, GridSlot } from '@oceanmetrics/map'
   import { compareToggle, keyTarget, shortcutFor } from '../keys.ts'
   import { defaultWindow, periodIndex } from './timeWindow.ts'
@@ -95,7 +98,10 @@
   // that come into view (addPlaces, below); a new set of places makes a new slot
   // (a lazy chunk, `grid kind JS` in scripts/size-budget.mjs, as the cmems kind: it loads with the first grid layer)
   const noPlacesYet = () => untrack(() => ({ places: [], without: sliceSel.without }))
-  registerSlotKind('grid', (spec, opts) => import('./gridKind.ts').then(k => k.gridKind(noPlacesYet)(spec, opts)))
+  // the domain the colour scale holds the grid to (the hash's `scale`, read by the lazy scaleState.ts): null is this day's own
+  // range. a plain variable the grid kind reads at each slice and repaint, never a reactive one (the slot is not made again for it)
+  let heldNow: [number, number] | null = null
+  registerSlotKind('grid', (spec, opts) => import('./gridKind.ts').then(k => k.gridKind(noPlacesYet, () => heldNow)(spec, opts)))
   // Copernicus Marine's own tiles, `@oceanmetrics/map/cmems` (map 0.4.0): the slot and its WMTS requests are a lazy chunk
   // (cmemsLazy.ts, `cmems JS` in scripts/size-budget.mjs), loaded with the first such layer; the menu and the old links are cmemsWiring.ts
   registerSlotKind('cmems', (spec, opts) => import('./cmemsLazy.ts').then(k => k.cmemsKind(spec, opts)))
@@ -255,6 +261,7 @@
     slotError = ''
     if (!spec || !haveParts) return
     let live = true
+    heldNow = null
     depthSent = untrack(() => view.layerDepth)
     const opts: CmemsSlotOptions = { onchange: () => { if (live) slotTick++ }, depth: depthSent }
     try {
@@ -406,6 +413,35 @@
     s1?.setRamp?.(r)
     if (s2 && !a) s2.setRamp?.(r)
   })
+
+  // ---- the colour scale (the hash's `scale`), chosen in the layer's <om-ramp> with its palettes (MapLegend; its state scaleState.ts, a
+  // lazy chunk) ----
+  // a grid: this day, the places' whole records, the dataset or a custom pair, disabled under the difference with the reason;
+  // Copernicus Marine's tiles: their server's range (the default) or a custom pair, which their server draws over (`setRange`)
+  const STATS_ROOT = `${GAZETTEER_STAC}stats/`
+  const scaleProps = $derived.by(() => {
+    void slotTick; void slot2Tick
+    if (cm) {
+      return {
+        value: view.scale, layer: null, tiles: { variable: slotVar, range: cm.ownRange?.() ?? null }, root: STATS_ROOT, placeIds: [], placeName,
+        slice: null, units: slotLegend?.units ?? null, outside: null, anomaly: false, ondomain: () => {},
+      }
+    }
+    const g = slot as GridLayerSlot | null
+    if (!g?.scaleLayer) return null
+    const s2 = slot2 as GridSlot | null
+    const ol = [g.outside?.(), s2 && !anomOn ? s2.outside?.() : null]
+    const outside = ol.some(Boolean) ? { below: ol.reduce((n, o) => n + (o?.below ?? 0), 0), above: ol.reduce((n, o) => n + (o?.above ?? 0), 0) } : null
+    return {
+      value: view.scale, layer: g.scaleLayer, root: STATS_ROOT, placeIds: g.added(), placeName, slice: g.dayRange(), units: slotLegend?.units ?? null,
+      outside, anomaly: anomOn,
+      ondomain: (d: [number, number] | null) => { heldNow = d; g.repaintScale() },
+    }
+  })
+  // a choice in the chooser: the hash's `scale` (scaleFor: on tiles only a custom pair stays)
+  const scaleChoose = (v: string | null) => onpatch({ scale: v })
+  // the tiles' custom pair, drawn by their server (map 0.9.0 `CmemsSlot.setRange`; null: their own range)
+  $effect(() => { const s = cm, v = view.scale; if (s) untrack(() => s.setRange(parseScale(v).custom)) })
 
   // ---- the cells sliced: in all, at each period, and per place ----
   const countLine = $derived.by(() => {
@@ -610,7 +646,7 @@
     {/if}
     <!-- the layer: the select, and with none yet one click to Coral Reef Watch SST at its latest day (startLayer.ts) -->
     <div class="group layer" bind:this={layerBox}>
-      <Select label="Layer under the map" value={layerKey ?? ''} options={layerOptions} onchange={(v: string) => onpatch(choosePatch(v))} />
+      <Select label="Layer under the map" value={layerKey ?? ''} options={layerOptions} onchange={(v: string) => onpatch(choosePatch(v, view.scale))} />
     </div>
     <!-- a 3-D Copernicus Marine layer: the level drawn (the hash's lvl; the top level by default) -->
     {#if depthOptions.length}
@@ -675,7 +711,7 @@
     <aside class="side">
       <MapLegend {model} unit={ind.unit_label ?? ''} layer={slotLine} ramp={(anomOn ? slot2Legend?.ramp : slotLegend?.ramp) ?? null} rampUnit={slotLegend?.units ?? ''}
         palette={anomOn ? '' : pal ?? ''} ownPalette={anomOn ? 'balance' : palDefault} palettes={palServer} onpalette={palChoose}
-        counts={countLine} rows={countRows} cell={readout ? `Cell: ${readout.join(' · ')}` : clicked} onretry={canRetry ? retry : null} alt={altLayer} />
+        scale={scaleProps} onscale={scaleChoose} counts={countLine} rows={countRows} cell={readout ? `Cell: ${readout.join(' · ')}` : clicked} onretry={canRetry ? retry : null} alt={altLayer} />
       <section class="pick" aria-labelledby="pick-h" aria-live="polite">
         <h2 id="pick-h" class="mbon-label">Selected place</h2>
         {#if selectedId}

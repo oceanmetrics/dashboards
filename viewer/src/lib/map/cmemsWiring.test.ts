@@ -75,6 +75,11 @@ describe('"Layer under the map"', () => {
     const out = layerMenu([{ value: '', label: 'None' }, { value: SO, label: 'x', group: 'From the link' }], null, SO)
     expect(out.filter(c => c.value === SO)).toEqual([{ value: SO, label: 'Salinity (PSU)', group: 'Copernicus Marine Global Ocean Physics Reanalysis, monthly' }])
   })
+  it('the colour scale\'s mode carries over to another layer, a custom pair does not (viewer 0.11.8)', () => {
+    expect(choosePatch('grid:jplMURSST41mday:sst', 'place')).toEqual({ layer: 'grid:jplMURSST41mday:sst', layerDepth: null })
+    expect(choosePatch('grid:jplMURSST41mday:sst', 'dataset')).toEqual({ layer: 'grid:jplMURSST41mday:sst', layerDepth: null })
+    expect(choosePatch('grid:jplMURSST41mday:sst', '20:30')).toEqual({ layer: 'grid:jplMURSST41mday:sst', layerDepth: null, scale: null })
+  })
   it('a depth carries over to another tile layer, not to a grid or to none', () => {
     expect(choosePatch(`cmems:${PHY}:thetao`)).toEqual({ layer: `cmems:${PHY}:thetao` })
     expect(choosePatch('grid:dhw_5km:CRW_SST')).toEqual({ layer: 'grid:dhw_5km:CRW_SST', layerDepth: null })

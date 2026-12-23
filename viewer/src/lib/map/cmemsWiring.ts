@@ -6,6 +6,7 @@
 // `layer=grid:cmems_salinity:so`, draws its tile equivalent: `gridToCmems`), the patch that rewrites such a link, the menu of
 // "Layer under the map", and the depth choices of a 3-D layer (the hash's `lvl`, metres down, with a cmems layer only).
 import { gridToCmems, isCmemsLayer, withCmemsChoices } from '@oceanmetrics/map/cmems'
+import { parseScale } from '@oceanmetrics/map/layers'
 export { isCmemsLayer, SERVER_DRAWN_LINE } from '@oceanmetrics/map/cmems'
 import type { ViewState } from '../hash.ts'
 import type { Place } from '../matrix.ts'
@@ -30,9 +31,15 @@ export function redirectPatch(layer: string | null): Pick<ViewState, 'layer' | '
   return k ? { layer: k, pal: null } : null
 }
 
-/** the patch of a layer chosen in the menu: a depth asked carries over to another Copernicus Marine layer (its nearest level), not to any other */
-export const choosePatch = (value: string): Pick<ViewState, 'layer'> & Partial<Pick<ViewState, 'layerDepth'>> =>
-  (isCmemsLayer(value) ? { layer: value } : { layer: value || null, layerDepth: null })
+/**
+ * the patch of a layer chosen in the menu: a depth asked carries over to another Copernicus Marine layer (its nearest level), not
+ * to any other; the colour scale's mode carries over (the place's record and the dataset's range are each layer's own), a custom
+ * pair does not (its numbers are the last variable's)
+ */
+export const choosePatch = (value: string, scale: string | null = null): Pick<ViewState, 'layer'> & Partial<Pick<ViewState, 'layerDepth' | 'scale'>> => ({
+  ...(isCmemsLayer(value) ? { layer: value } : { layer: value || null, layerDepth: null }),
+  ...(parseScale(scale).mode === 'custom' ? { scale: null } : {}),
+})
 
 // ---- the menu ----
 

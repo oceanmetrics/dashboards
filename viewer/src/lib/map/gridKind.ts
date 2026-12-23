@@ -9,6 +9,10 @@
 // (compare.ts) asks the slot for a `companion`: a second grid slot of the same layer at `t2` (ids `slot:grid@t2`), or the
 // anomaly `t2 - t` per cell, over the same source, the same engine and the same slices (each batch's `@oceanmetrics/engine`
 // `sliceCache`, gridSource.ts); the slot at `t` and the slice at `t2` share one colour scale, the union of their ranges.
+// the colour scale's range (viewer 0.11.8, the hash's `scale`): the host hands `gridKind` a getter of the domain the scale is held
+// to (`scaleHeld`) (the lazy scaleState.ts reads the place's record or the dataset's range; null is this day's own range), and every
+// slot of the layer but the anomaly draws on it, the first and the companion's slice at t2 alike; `repaintScale()` paints them again
+// when the choice changes. the anomaly keeps its range symmetric about zero, whatever the scale.
 // the layer's own steps (engine 0.2.0): once the first slice is drawn the dataset's whole time axis is read, the slot says where
 // a period stands on it and the steps either side (`steps`, layerSteps.ts: the Map's ◀ ▶ and Latest), and after each slice of
 // the slot at `t` the steps either side of it are fetched beforehand (`prefetch`), so a step back or on draws at once.
@@ -81,7 +85,28 @@ export interface GridLayerSlot extends GridSlot {
   added(): string[]
   /** what the slot waits on while its slice is not drawn (null once it is, or failed), since when (performance.now()), and the server asked */
   waiting(): { stage: Stage; since: number; host: string } | null
+  /** the layer as the colour scale reads it: the statistics' dataset and variable, its ERDDAP and dataset there, the unit, the grain */
+  scaleLayer: ScaleLayer
+  /** this day's own range: the slice's lowest and highest cell, in a compare the union of both periods (null until a slice) */
+  dayRange(): [number, number] | null
+  /** paint every slot of the layer's scale again (the held domain changed); the anomaly keeps its own */
+  repaintScale(): void
 }
+
+/** the layer as the colour scale reads it (scaleState.ts) */
+export interface ScaleLayer {
+  /** the gazetteer's dataset id, which names the place statistics (`<dataset>_<variable>_<place>`) */
+  dataset: string
+  variable: string
+  /** the ERDDAP that serves it and the dataset's id there (its `info/<id>/index.json` states the dataset's range) */
+  baseUrl: string
+  erddapId: string
+  unit: string | null
+  grain: 'day' | 'month'
+}
+
+/** the held domain: none, so the slots draw this day's own range */
+const NO_HOLD = (): [number, number] | null => null
 
 /** the pause before the slice's axes and polygons are asked for a second time */
 export const RETRY_MS = 1500
@@ -105,8 +130,8 @@ export async function settledPool<T, R>(items: readonly T[], n: number, fn: (x: 
   return out
 }
 
-/** the factory of the `grid` kind over the places `places()` names when the slot is made */
-export function gridKind(places: () => SlicePlaces): SlotFactory {
+/** the factory of the `grid` kind over the places `places()` names when the slot is made; `scaleHeld()` is the domain the colour scale is held to (null: this day's own range) */
+export function gridKind(places: () => SlicePlaces, scaleHeld: () => [number, number] | null = NO_HOLD): SlotFactory {
   return async (spec, opts) => {
     const coll = await loadCollection(spec.id, opts.fetch ?? fetch)
     const vars = Object.entries(coll['cube:variables'] ?? {}).filter(([, v]) => (v.type ?? 'data') === 'data')
@@ -328,7 +353,7 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
         ...base,
         ramp: anomOf ? defaultRampFor(name, { units: unit, anomaly: true }) : base.ramp,
         instance: o.instance,
-        domain: anomOf ? () => anomalyDomain(slot.cellRange()) : shared,
+        domain: anomOf ? () => anomalyDomain(slot.cellRange()) : () => scaleHeld() ?? shared(),
         onchange: () => {
           o.onchange?.()
           // the other slot of the scale paints again under the union (a no-op when it did not move)
@@ -382,6 +407,9 @@ export function gridKind(places: () => SlicePlaces): SlotFactory {
         },
         added: () => batches.flatMap(b => b.places.map(p => p.id)),
         waiting: () => (busy ? { stage: stage ?? { what: 'slice', day: null }, since, host } : null),
+        scaleLayer: { dataset: spec.id, variable: name, baseUrl: coll['erddap:base_url']!, erddapId: coll['erddap:dataset_id']!, unit: unit ?? null, grain: monthly ? 'month' : 'day' },
+        dayRange: shared,
+        repaintScale: () => { for (const s of scale) s.repaint() },
       }
       return out
     }

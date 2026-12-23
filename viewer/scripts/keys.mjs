@@ -9,7 +9,10 @@
 // last, build week 2: `l` turns the Map's compare mode on and off (t2), Back and Forward walk it (each turn is a history entry), `l` does
 // nothing while typing, goes to the layer select without a layer, and Help ▾ → Keyboard shortcuts lists it. then round 3 (2026-12-21):
 // a daily layer's own steps under the Map: Tab reaches "Next step", Enter steps a day (t=2024-07-16, the history entry replaced),
-// and Latest leaves t out. last of all, the Report's one time cursor (2026-12-21): Tab reaches a chart's slider, its focus
+// and Latest leaves t out. then the colour scale (viewer 0.11.8, in the layer's <om-ramp> chooser of map 0.10.0): Tab reaches the
+// colours, Enter opens the chooser, Tab and Enter on a colour scale choice set scale= (the history entry replaced) and the focus
+// returns to the colours, Esc closes it, Custom applies two numbers by Enter.
+// last of all, the Report's one time cursor (2026-12-21): Tab reaches a chart's slider, its focus
 // shows a date on every chart, → moves it on every chart, Enter pins it as t (the history entry replaced), Esc unpins.
 //   node viewer/scripts/keys.mjs [--url https://oceanmetrics.io/dashboards/] [--data <catalog base URL>]
 import puppeteer from 'puppeteer-core'
@@ -607,6 +610,63 @@ if (stepsIn) {
   check(!!latest, 'Tab from Next step reaches Latest')
   await page.keyboard.press('Enter')
   check(await page.waitForFunction(() => !/[#&]t=/.test(location.hash), { timeout: 10000 }).then(() => true, () => false), 'Enter on Latest: t left out of the hash')
+}
+
+// the colour scale (viewer 0.11.8; map 0.10.0's <om-ramp> chooser, one control in every app), keys only: Tab reaches the layer's
+// colours, Enter opens the chooser, Tab and Enter choose "This place, whole record" (scale=place, the history entry replaced) and
+// the focus comes back to the colours; opened again, Esc closes it and gives the focus back; Custom takes two numbers and Enter
+// applies them. the chooser is in the element's shadow root: the focus is read through it
+const deepFocus = () => page.evaluate(() => {
+  let e = document.activeElement
+  while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement
+  return e ? { tag: e.tagName, cls: e.className?.toString() ?? '', label: e.getAttribute('aria-label') ?? e.textContent?.trim().slice(0, 60), mode: e.dataset?.mode ?? null } : null
+})
+const tabDeep = async (pred, max = 80) => {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab')
+    const f = await deepFocus()
+    if (f && pred(f)) return { f, presses: i + 1 }
+  }
+  return null
+}
+const rampOpen = () => page.evaluate(() => document.querySelector('.side om-ramp')?.isOpen === true)
+await page.goto('about:blank')
+await page.goto(`${URL_BASE}${Q}#view=map&pi=ONMS:FKNMS&place=ONMS:FKNMS&layer=grid:dhw_5km:CRW_SST&t=2024-07-15`, { waitUntil: 'domcontentloaded' })
+const scaleIn = await page.waitForSelector('.side om-ramp[scale-modes*="place"]', { timeout: 120000 }).then(() => true, () => false)
+check(scaleIn, 'a grid layer\'s colours offer the colour scale in their chooser (scale-modes)')
+if (scaleIn) {
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
+  const len0 = await page.evaluate(() => history.length)
+  const sb = await tabDeep(f => /colour scale$/.test(f.label ?? '') && /\bbar\b/.test(f.cls), 600)
+  check(!!sb, `Tab reaches the layer's colours${sb ? ` (${sb.presses} presses: "${sb.f.label}")` : ''}`)
+  await page.keyboard.press('Enter')
+  check(await rampOpen(), 'Enter opens the chooser')
+  const ready = await page.waitForFunction(() => {
+    const b = document.querySelector('.side om-ramp')?.shadowRoot?.querySelector('.sc .m[data-mode=place]')
+    return b && !b.disabled && /\d/.test(b.querySelector('.v')?.textContent ?? '')
+  }, { timeout: 30000 }).then(() => true, () => false)
+  check(ready, 'the place\'s record is read: its choice shows its numbers')
+  const placeOpt = await tabDeep(f => f.mode === 'place', 40)
+  check(!!placeOpt, 'Tab reaches "This place, whole record" in the chooser')
+  await page.keyboard.press('Enter')
+  check(await page.waitForFunction(() => /[#&]scale=place(&|$)/.test(location.hash), { timeout: 5000 }).then(() => true, () => false), `Enter chooses it: scale=place (${await page.evaluate(() => location.hash)})`)
+  check(await page.evaluate(() => history.length) === len0, 'a scale replaces the history entry (no new one)')
+  check(!(await rampOpen()) && /\bbar\b/.test((await deepFocus())?.cls ?? ''), 'the chooser closes and the focus is back on the colours')
+  check(await page.waitForFunction(() => [...document.querySelectorAll('.side .note')].some(n => /held at the lowest and highest daily cell value/.test(n.textContent ?? '')), { timeout: 30000 }).then(() => true, () => false), 'the line under the colours says what the scale is held at')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  check(!(await rampOpen()) && /\bbar\b/.test((await deepFocus())?.cls ?? ''), 'Esc closes the chooser and gives the focus back to the colours')
+  await page.keyboard.press('Enter')
+  const customOpt = await tabDeep(f => f.mode === 'custom', 40)
+  check(!!customOpt, 'Tab reaches "Custom"')
+  await page.keyboard.press('Enter')
+  check((await deepFocus())?.tag === 'INPUT', 'Enter on Custom puts the focus in Min')
+  await page.evaluate(() => { const [a, b] = document.querySelector('.side om-ramp').shadowRoot.querySelectorAll('.sc input'); a.value = ''; b.value = '' })
+  await page.keyboard.type('20')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('31')
+  await page.keyboard.press('Enter')
+  check(await page.waitForFunction(() => /[#&]scale=20:31(&|$)/.test(location.hash), { timeout: 5000 }).then(() => true, () => false), `Enter applies the custom pair: scale=20:31 (${await page.evaluate(() => location.hash)})`)
 }
 
 // the Report's one time cursor, keys only: a chart's slider, the date on every chart, Enter pins t, Esc unpins

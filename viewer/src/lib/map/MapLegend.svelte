@@ -1,12 +1,14 @@
 <script lang="ts">
   // the key to the colours: one row per class with its swatch, its words and (status, trend) its glyph, the places in
   // it, and the outline that means "no value". it reads without colour: the words and glyphs say everything the
-  // swatch says. under it the layer: its line, a Retry when its slice failed (and another layer to show instead, when one can stand in), the cells sliced (in all and per place), and the
+  // swatch says. under it the layer: its colours (a click or a tap opens <om-ramp>'s own chooser: the palettes, Reversed and the colour scale, whose state is scaleState.ts, a lazy chunk), the scale held, its line, a Retry when its slice failed (and another layer to show instead, when one can stand in), the cells sliced (in all and per place), and the
   // cell under the pointer.
+  import { untrack } from 'svelte'
   import { Button } from '@marinebon/ui'
   import { Icon } from '../../../../src/icons/index.ts'
   import { MODE_LABELS } from './classes.ts'
   import type { MapModel } from './classes.ts'
+  import type { ScaleProps, ScaleState, ScaleView } from './scaleState.ts'
 
   interface Props {
     model: MapModel
@@ -32,11 +34,28 @@
     onretry?: (() => void) | null
     /** set when another layer can stand in for a failed one (startLayer.ts `fallbackLayer`): its button */
     alt?: { label: string; onclick: () => void } | null
+    /** the layer's colour scale: what its state reads (MapView `scaleProps`); null for none */
+    scale?: ScaleProps | null
+    /** a colour scale chosen in the chooser: the hash's `scale` (null: this day, or the tiles' own range) */
+    onscale?: ((value: string | null) => void) | null
   }
-  let { model, unit = '', layer = '', ramp = null, rampUnit = '', palette = '', ownPalette = '', palettes = null, onpalette = null, counts = null, rows = [], cell = '', onretry = null, alt = null }: Props = $props()
+  let { model, unit = '', layer = '', ramp = null, rampUnit = '', palette = '', ownPalette = '', palettes = null, onpalette = null, counts = null, rows = [], cell = '', onretry = null, alt = null, scale = null, onscale = null }: Props = $props()
   // the scale is @oceanmetrics/map's <om-ramp> (as on the places pages and the Atlas), defined by a chunk of its own
   $effect(() => { if (ramp) import('@oceanmetrics/map/ramp/define').catch(() => {}) })
   const none = $derived(model.items.filter(i => i.k == null).length)
+  // the colour scale's state: plain TS from its own chunk, made once there is a layer with a scale, then handed each change; its
+  // view goes to <om-ramp> (scale-modes, scale, scale-context, scale-note), a choice comes back as `scalechange`
+  let st = $state.raw<ScaleState | null>(null)
+  let sv = $state.raw<ScaleView | null>(null)
+  const hasScale = $derived(!!scale)
+  $effect(() => {
+    if (!hasScale) return
+    let live = true
+    let made: ScaleState | null = null
+    import('./scaleState.ts').then(m => { if (live) { made = m.scaleState(untrack(() => scale!), v => { if (live) sv = v }); st = made } }, () => {})
+    return () => { live = false; made?.destroy(); st = null; sv = null }
+  })
+  $effect(() => { const s = scale; if (st && s) st.update(s) })
 </script>
 
 <section class="legend" aria-labelledby="map-legend-h">
@@ -63,8 +82,11 @@
     <!-- the layer's colours, low and high at ticks under the ends; with a palette to choose, a click opens the palettes -->
     <om-ramp class="ramp" label="Layer colours" colors={ramp.colors.join(',')} min={ramp.min} max={ramp.max} units={rampUnit ?? ''}
       choose={onpalette ? '' : undefined} palette={palette} default-palette={ownPalette} palettes={palettes?.join(',') ?? ''}
-      onpalettechange={(e: CustomEvent<{ palette: string }>) => onpalette?.(e.detail.palette)}></om-ramp>
+      scale-modes={scale && sv ? sv.modes.join(' ') : ''} scale={sv?.value ?? ''} scale-context={sv ? JSON.stringify(sv.context) : ''} scale-note={sv?.note ?? ''}
+      onpalettechange={(e: CustomEvent<{ palette: string }>) => onpalette?.(e.detail.palette)}
+      onscalechange={(e: CustomEvent<{ scale: string | null }>) => onscale?.(e.detail.scale)} onchooseropen={() => st?.open()}></om-ramp>
   {/if}
+  {#if scale && sv?.line}<p class="note" aria-live="polite">{sv.line}</p>{/if}
   {#if layer}<p class="note">{layer}</p>{/if}
   {#if onretry || alt}
     <p class="retry">
