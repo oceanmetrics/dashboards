@@ -2,6 +2,11 @@
 
 The viewer's version is `package.json`'s; the Python package (`pyproject.toml`) has its own and changes only when its code does.
 
+## 0.11.10 (2026-12-24)
+
+- **The Data menu item stays in the top bar.** It was missing here while the site's other pages showed it
+  (`@oceanmetrics/nav` ^0.7.0, whose default items now include it).
+
 ## 0.11.9 (2026-12-24)
 
 - **More numbers on the colour bar** (asked for by Frank Muller-Karger): the layer's bar on the Map labels its ends and its
